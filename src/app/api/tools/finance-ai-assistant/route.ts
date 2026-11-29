@@ -348,7 +348,22 @@ function isFinanceSchema(value: unknown): value is FinanceSchema {
     Array.isArray(record.excludedMetricColumns) &&
     Array.isArray(record.requiredIssues) &&
     typeof profile.rowCount === "number" &&
-    isPeriodList(profile.periods);
+    isPeriodList(profile.periods) &&
+    Boolean(profile.dimensionValueCounts && typeof profile.dimensionValueCounts === "object" && !Array.isArray(profile.dimensionValueCounts)) &&
+    Object.values(asRecord(profile.dimensionValueCounts)).every((count) => typeof count === "number" && Number.isSafeInteger(count) && count >= 0);
+}
+
+function planningSchema(value: unknown): FinanceSchema | null {
+  const record = asRecord(value);
+  const profile = asRecord(record.profile);
+  const schema = {
+    headers: [], excludedMetricColumns: [], requiredIssues: [],
+    monthColumn: record.monthColumn, salesColumn: record.salesColumn,
+    dimensionColumns: record.dimensionColumns,
+    totalMetrics: record.totalMetrics, unitMetrics: record.unitMetrics,
+    profile: { rowCount: 0, periods: profile.periods, dimensionValueCounts: profile.dimensionValueCounts },
+  };
+  return isFinanceSchema(schema) ? schema : null;
 }
 
 function normalizeFilterState(value: unknown): Record<string, string[]> {
@@ -464,6 +479,7 @@ async function callFirstConfiguredProvider(
   return callFirstConfiguredChatProvider(getChatProviders(timeoutMs), messages, {
     ...options,
     timeoutMs,
+    totalTimeoutMs: timeoutMs,
     timeoutMessage: "AI 服务分析超时了，请稍后重试，或把问题缩窄到一个月份、一个指标或一个维度。",
     emptyResponseMessage: "AI 服务这次没有返回正文内容。",
     notConfiguredMessage: "No finance AI provider is configured.",
@@ -534,13 +550,11 @@ export async function POST(req: Request) {
   }
 
   if (mode === "plan") {
-    const schema = body.schema as FinanceSchema | undefined;
-
-    if (!schema) {
+    if (!body.schema) {
       return errorResponse(requestId, 400, "missing_schema", "缺少财务数据结构。");
     }
-
-    if (!isFinanceSchema(schema)) {
+    const schema = planningSchema(body.schema);
+    if (!schema) {
       return errorResponse(requestId, 400, "invalid_schema", "财务数据结构无效。");
     }
 
@@ -564,11 +578,11 @@ export async function POST(req: Request) {
           content: `${planningContext}\n\n用户问题：${question}`,
         },
       ],
-      { jsonMode: true },
+      { jsonMode: true, signal: req.signal, requestId },
     );
 
     if (!providerResult.ok) {
-      console.error(JSON.stringify({ event: "finance_ai_provider_error", requestId, ...providerResult }));
+      console.error(JSON.stringify({ event: "finance_ai_provider_error", requestId, status: providerResult.status, errorCode: providerResult.errorCode }));
       return errorResponse(requestId, providerResult.status, providerResult.errorCode, "AI 服务暂时不可用，请稍后重试。");
     }
 
@@ -607,7 +621,7 @@ export async function POST(req: Request) {
       const validated = validateFinanceActionPlan(schema, plan);
 
       if (!validated.ok) {
-        console.error(JSON.stringify({ event: "finance_ai_invalid_plan", requestId, errors: validated.errors }));
+        console.error(JSON.stringify({ event: "finance_ai_invalid_plan", requestId, errorCount: validated.errors.length }));
         return errorResponse(requestId, 502, "provider_invalid_plan", "AI 返回的分析计划未通过校验，请重试。");
       }
 
@@ -638,11 +652,11 @@ export async function POST(req: Request) {
         },
         { role: "user", content: prompt },
       ],
-      { jsonMode: false, timeoutMs: FINANCE_AI_EXPLAIN_TIMEOUT_MS, maxTokens: 700 },
+      { jsonMode: false, timeoutMs: FINANCE_AI_EXPLAIN_TIMEOUT_MS, maxTokens: 700, signal: req.signal, requestId },
     );
 
     if (!providerResult.ok) {
-      console.error(JSON.stringify({ event: "finance_ai_provider_error", requestId, ...providerResult }));
+      console.error(JSON.stringify({ event: "finance_ai_provider_error", requestId, status: providerResult.status, errorCode: providerResult.errorCode }));
       return errorResponse(requestId, providerResult.status, providerResult.errorCode, "AI 服务暂时不可用，请稍后重试。");
     }
 

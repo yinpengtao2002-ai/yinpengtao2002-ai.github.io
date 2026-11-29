@@ -89,7 +89,7 @@ test("chat client and server share incremental SSE parsing and cancellation", as
   assert.match(client, /chatAbortControllerRef/);
   assert.match(client, /chatAbortControllerRef\.current\?\.abort\(\)/);
   assert.doesNotMatch(client, /decoder\.decode\(value\);/);
-  assert.match(route, /createSseDataDecoder/);
+  assert.match(route, /createProviderSseDecoder/);
   assert.match(route, /STREAM_IDLE_TIMEOUT_MS\s*=\s*30_000/);
   assert.match(route, /STREAM_TOTAL_TIMEOUT_MS\s*=\s*120_000/);
   assert.equal((route.match(/data: \[DONE\]/g) ?? []).length, 1);
@@ -170,12 +170,12 @@ test("private access tokens use a separate signing secret and scoped payload", a
       verifyPrivateToolAccessToken,
     } = await import("../src/lib/security/private-tool-access.ts");
     const now = 1_782_493_900_000;
-    const token = createPrivateToolAccessToken(now);
+    const token = createPrivateToolAccessToken("lucas:stock-decision", now);
     const payload = decodePrivateToolAccessToken(token);
 
-    assert.equal(payload.v, 1);
+    assert.equal(payload.v, 2);
     assert.equal(payload.aud, "lucas-private-tools");
-    assert.deepEqual(payload.scope, ["lucas:stock-decision", "finance:profit-structure"]);
+    assert.deepEqual(payload.scope, ["lucas:stock-decision"]);
     assert.equal(payload.iat, Math.floor(now / 1000));
     assert.equal(payload.exp, Math.floor((now + 2 * 60 * 60 * 1000) / 1000));
     assert.equal(verifyPrivateToolAccessToken(token, now, { audience: payload.aud, scope: "lucas:stock-decision" }), true);

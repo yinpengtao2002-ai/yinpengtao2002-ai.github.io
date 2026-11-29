@@ -4,14 +4,19 @@ import { readFile } from "node:fs/promises";
 import {
   buildFinanceAIExplanationPrompt,
   buildFinanceAIPlanningContext,
+  buildPlanningSchema,
+  compactExplanationFacts,
 } from "../src/lib/finance-ai/context.ts";
 import { buildDirectChartSpec } from "../src/lib/finance/charts/index.ts";
 import { filterTableValueBySearchText } from "../src/components/finance/financeAIDetailTableFilters.ts";
 import { POST } from "../src/app/api/tools/finance-ai-assistant/route.ts";
 import { POST as POSTAccess } from "../src/app/api/private-tool-access/route.ts";
+import { resetRateLimitForTests } from "../src/lib/security/rate-limit.ts";
 
 process.env.PRIVATE_TOOL_ACCESS_KEY = "test-private-tool-access-key";
 process.env.PRIVATE_TOOL_TOKEN_SECRET = "test-private-tool-token-secret";
+
+test.beforeEach(resetRateLimitForTests);
 
 async function readProjectFile(path) {
   return readFile(new URL(`../${path}`, import.meta.url), "utf8");
@@ -373,6 +378,34 @@ test("finance AI assistant API validates provider action plans before returning 
   }, JSON.stringify({
     modules: [{ type: "bar_rank", metric: "不存在指标", dimension: "国家", period: "2026-03" }],
   }));
+});
+
+test("planning accepts only analytical field definitions, periods and member counts", async () => {
+  const local = makeSchema({ headers: ["内部文件介绍"], excludedMetricColumns: ["保密备注"] });
+  const schema = buildPlanningSchema(local);
+  assert.deepEqual(Object.keys(schema.profile).sort(), ["dimensionValueCounts", "periods"]);
+  assert.doesNotMatch(JSON.stringify(schema), /保密备注|内部文件介绍|headers/);
+  await withMockedProvider(async (calls) => {
+    const response = await POST(makeRequest({ mode: "plan", question: "3月边际", schema }));
+    assert.equal(response.status, 200);
+    assert.equal(calls.length, 1);
+    const invalid = await POST(makeRequest({
+      mode: "plan", question: "3月边际", schema: { ...schema, profile: { ...schema.profile, dimensionValueCounts: { 国家: "客户甲" } } },
+    }));
+    assert.equal(invalid.status, 400);
+    assert.equal(calls.length, 1);
+  }, JSON.stringify({ modules: [{ type: "metric_snapshot", metric: "边际", period: "2026-03" }] }));
+});
+
+test("explanation facts limit large grouped results before leaving the browser", () => {
+  const facts = compactExplanationFacts({
+    type: "detail_table", result: { totalItemCount: 1000, items: Array.from({ length: 1000 }, (_, index) => [`客户${index}`, index]) },
+  });
+  assert.equal(facts.summaryIsPartial, true);
+  assert.equal(facts.result.totalItemCount, 1000);
+  assert.deepEqual(facts.result.items[0], ["客户0", 0]);
+  assert.doesNotMatch(JSON.stringify(facts), /客户999/);
+  assert.ok(JSON.stringify(facts).length < 4300);
 });
 
 test("finance AI assistant rejects unknown provider plan fields", async () => {
@@ -938,7 +971,7 @@ test("finance AI assistant uses lighter provider settings for explanation calls"
   assert.match(providerHelper, /maxTokens\?: number/);
   assert.match(route, /const timeoutMs = options\.timeoutMs \?\? FINANCE_AI_PLAN_TIMEOUT_MS/);
   assert.match(providerHelper, /max_tokens: options\.maxTokens \?\? \(options\.jsonMode \? 1800 : 1200\)/);
-  assert.match(route, /callFirstConfiguredProvider\([\s\S]*\{ jsonMode: false, timeoutMs: FINANCE_AI_EXPLAIN_TIMEOUT_MS, maxTokens: 700 \}/s);
+  assert.match(route, /jsonMode: false, timeoutMs: FINANCE_AI_EXPLAIN_TIMEOUT_MS, maxTokens: 700, signal: req\.signal/);
 });
 
 test("finance AI assistant API rejects the removed public provider diagnostic", async () => {
@@ -1012,7 +1045,7 @@ test("finance AI assistant page is an independent chat workbench", async () => {
   assert.match(client, /rehypeKatex/);
   assert.match(client, /normalizeChatMathMarkdown/);
   assert.match(client, /normalizeMarkdownStrongEmphasis/);
-  assert.match(client, /数据仅保留在当前页面会话中，刷新后清空/);
+  assert.match(client, /发送问题时，模型服务会收到问题、相关对话、字段和期间/);
   assert.match(client, /上传一张经营明细后，可以直接问单车边际/);
   assert.match(client, /inferFinanceSchema/);
   assert.match(client, /FinanceRawWorkbook/);
@@ -1029,7 +1062,7 @@ test("finance AI assistant page is an independent chat workbench", async () => {
   assert.match(client, /analysisContext/);
   assert.match(client, /buildAnalysisContext/);
   assert.match(client, /answerItems/);
-  assert.match(client, /visibleItemCount 只是图表可见项限制/);
+  assert.match(client, /hasCompleteDetailTable/);
   assert.match(client, /provider_timeout/);
   assert.match(client, /AI 服务分析超时/);
   assert.match(client, /const provisionalAssistantId = `assistant-\$\{Date\.now\(\)\}`/);
@@ -1301,7 +1334,7 @@ test("finance AI assistant supports conjunctive multi-metric growth questions", 
   assert.match(context, /多个指标.*都增长|都增长.*多个指标/);
   assert.match(context, /detail_table/);
   assert.match(context, /comparison:"mom"/);
-  assert.match(client, /module\.metrics\.forEach/);
+  assert.match(client, /buildMomComparisonDetailRows/);
   assert.match(client, /\`\$\{metric\}环比变化\`/);
   assert.doesNotMatch(client, /columns\.push\(\`\$\{primaryMetric\}环比变化\`\)/);
 });

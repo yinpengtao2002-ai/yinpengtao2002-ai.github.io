@@ -53,6 +53,46 @@ const PERIOD_LABEL_RULE_LINES = [
   "内部计算可以使用期间 key；用户可见月份请使用可用期间里的 label 或底稿原始月份写法，不要把 M04/M05 这类内部期间 key 写给用户。",
 ];
 
+export function buildPlanningSchema(schema: FinanceSchema) {
+  return {
+    monthColumn: schema.monthColumn,
+    salesColumn: schema.salesColumn,
+    dimensionColumns: schema.dimensionColumns,
+    totalMetrics: schema.totalMetrics,
+    unitMetrics: schema.unitMetrics,
+    profile: {
+      periods: schema.profile.periods,
+      dimensionValueCounts: schema.profile.dimensionValueCounts,
+    },
+  };
+}
+
+// Only locally constructed analytical results are passed here. Budget each module separately
+// so a long table cannot crowd a second metric or a comparison out of the request.
+export function compactExplanationFacts(value: unknown): unknown {
+  let partial = false;
+  function compact(item: unknown, limit: number): unknown {
+    if (typeof item === "string") {
+      if (item.length > 120) partial = true;
+      return truncateText(item, 120);
+    }
+    if (Array.isArray(item)) {
+      if (item.length > limit) partial = true;
+      return item.slice(0, limit).map((entry) => compact(entry, limit));
+    }
+    if (!item || typeof item !== "object") return item;
+    return Object.fromEntries(Object.entries(item).map(([key, entry]) => [key, compact(entry, limit)]));
+  }
+  for (const limit of [16, 8, 4, 2, 1]) {
+    partial = false;
+    const facts = compact(value, limit);
+    if (JSON.stringify(facts).length <= 4200 && facts && typeof facts === "object") {
+      return { ...facts, ...(partial ? { summaryIsPartial: true } : {}) };
+    }
+  }
+  return { notice: "结果过长，完整数据见本页图表。" };
+}
+
 function compactList(values: string[], emptyLabel = "无") {
   const normalized = values.map((value) => value.trim()).filter(Boolean);
 
@@ -302,6 +342,7 @@ export function buildFinanceAIExplanationPrompt(input: ExplanationPromptInput) {
     "bar_rank 如果有 allItems 或 answerItems，代表完整明细表会在消息下方展示；不要说“只返回了前 N”“只能看到 Top N”“明细只给了可见项”。",
     "用户指定 Top/Bottom N 时，按 answerItems 或 allItems 的前 N 项回答；正文只给结论和口径，不要再手写完整 Markdown 表格，以免和下方表格重复。",
     "如果结果里出现不可计算、缺少上月或缺少年同期，需要直接说明。",
+    "summaryIsPartial 表示当前解读只收到精简摘要。完整图表和明细保留在页面，只能对摘要中实际出现的对象和期间下结论。",
     "不要把本轮没有覆盖的切片说成“看不到底稿”或“结果里未包含”；本工具上传后始终可以围绕当前底稿重新规划计算。",
     "回复应像聊天消息，先给结论，再补一句口径。可以用 Markdown 加粗关键数字，必要时可用 LaTeX 公式。",
     `用户问题：${input.userQuestion.trim() || "无"}`,

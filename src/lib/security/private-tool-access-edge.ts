@@ -1,4 +1,4 @@
-import { PRIVATE_TOOL_ACCESS_HEADER } from "../private-tool-access/constants.ts";
+import { isPrivateToolScope, PRIVATE_TOOL_ACCESS_HEADER } from "../private-tool-access/constants.ts";
 
 function readTokenSecret() {
   return process.env.PRIVATE_TOOL_TOKEN_SECRET?.trim() || "";
@@ -53,13 +53,13 @@ function decodePayload(encodedPayload: string) {
     const binary = atob(`${base64}${padding}`);
     const bytes = Uint8Array.from(binary, (character) => character.charCodeAt(0));
     const payload = JSON.parse(new TextDecoder().decode(bytes)) as Record<string, unknown>;
-    return payload.v === 1 &&
+    return payload.v === 2 &&
       typeof payload.aud === "string" &&
       Array.isArray(payload.scope) &&
-      payload.scope.every((item) => typeof item === "string") &&
+      payload.scope.length === 1 && isPrivateToolScope(payload.scope[0]) &&
       typeof payload.iat === "number" &&
       typeof payload.exp === "number"
-      ? payload as { v: 1; aud: string; scope: string[]; iat: number; exp: number }
+      ? payload as { v: 2; aud: string; scope: string[]; iat: number; exp: number }
       : null;
   } catch {
     return null;

@@ -33,6 +33,7 @@ test("AI environment documentation matches the server configuration", async () =
     "UPSTASH_REDIS_REST_URL",
     "UPSTASH_REDIS_REST_TOKEN",
     "PRIVATE_TOOL_ACCESS_KEY",
+    "LUCAS_WORKBENCH_ACCESS_KEY",
     "PRIVATE_TOOL_TOKEN_SECRET",
   ]) {
     assert.match(documented, new RegExp(`\\b${variable}\\b`), `${variable} must be documented`);

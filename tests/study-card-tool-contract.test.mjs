@@ -320,3 +320,23 @@ test("AI vocabulary card pronunciation uses server-side high quality audio first
   assert.match(client, /new Audio\(audioUrl\)/);
   assert.match(client, /audio\.play\(\)/);
 });
+
+test("speech failures return a support ID without provider diagnostics in responses or logs", async (t) => {
+  const { POST } = await import("../src/app/api/tools/study-cards/pronunciation/route.ts");
+  const previousKey = process.env.AI_PRIMARY_API_KEY;
+  process.env.AI_PRIMARY_API_KEY = "test-only-key";
+  t.after(() => {
+    if (previousKey === undefined) delete process.env.AI_PRIMARY_API_KEY;
+    else process.env.AI_PRIMARY_API_KEY = previousKey;
+  });
+  const logger = t.mock.method(console, "error", () => {});
+  t.mock.method(globalThis, "fetch", async () => new Response("example internal diagnosis", { status: 502 }));
+  const response = await POST(new Request("http://localhost/api/tools/study-cards/pronunciation/", {
+    method: "POST", body: JSON.stringify({ word: "red apple" }),
+  }));
+  const payload = await response.json();
+  assert.equal(response.status, 502);
+  assert.equal(payload.errorCode, "TTS_UPSTREAM_FAILED");
+  assert.match(payload.requestId, /^[\w-]+$/);
+  assert.doesNotMatch(JSON.stringify([payload, logger.mock.calls.map((call) => call.arguments)]), /internal diagnosis/);
+});

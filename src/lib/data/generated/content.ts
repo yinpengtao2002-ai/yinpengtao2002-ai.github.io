@@ -1,5 +1,5 @@
 // Auto-generated content data from markdown + Notion
-// Generated at: 2026-10-04T02:27:23.310Z
+// Generated at: 2026-11-29T11:35:03.150Z
 // DO NOT EDIT MANUALLY - run 'npm run prebuild' to regenerate
 
 export interface ContentItem {
@@ -43,7 +43,7 @@ export const financeContent: ContentItem[] = [
     "description": "上传经营明细后，用持续聊天生成趋势图、横向排名和瀑布桥分析。",
     "date": "2026-06-06",
     "href": "/finance/finance-ai-assistant",
-    "content": "用于上传经营明细后的对话式财务分析，让 AI 直接读取当前底稿并在聊天内生成图表展示。\n\n使用步骤：\n1. 打开模型后上传一张 CSV、XLS 或 XLSX 经营明细。\n2. 在聊天框直接提问，例如某月某国家的单车边际、环比同比或维度排名。\n3. 查看 AI 回复里的趋势图、横向排名和瀑布桥，再继续追问同一份底稿。",
+    "content": "上传经营明细后即可用自然语言提问。浏览器计算指标并生成图表，AI 规划分析和解读汇总结果。\n\n使用步骤：\n1. 打开模型后上传一张 CSV、XLS 或 XLSX 经营明细。\n2. 在聊天框直接提问，例如某月某国家的单车边际、环比同比或维度排名。\n3. 查看 AI 回复里的趋势图、横向排名和瀑布桥，再继续追问同一份底稿。",
     "source": "registry",
     "id": 3
   },

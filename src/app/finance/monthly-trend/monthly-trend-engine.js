@@ -5,7 +5,9 @@ import {
 } from "../../../lib/finance/template-workbook.ts";
 import { FINANCE_WORKBENCH_MOBILE_QUERY } from "../../../lib/finance/workbench-breakpoints.ts";
 import {
+    aggregateMetricRows,
     inferFinanceFieldRoles,
+    inferMetricAggregation,
     normalizeFinancePeriod,
     parseFinanceNumber
 } from "../../../lib/finance/core.ts";
@@ -59,6 +61,40 @@ function normalizedMonthlyHeader(value) {
 function findMonthlyAlias(headers, aliases) {
     const aliasSet = new Set(aliases.map(normalizedMonthlyHeader));
     return headers.find((header) => aliasSet.has(normalizedMonthlyHeader(header))) || "";
+}
+
+function isPercentMetric(metric) {
+    return /[%％]|率|占比|比例|rate|ratio/i.test(metric);
+}
+
+const revenueAliases = ["净收入", "净收入总额", "营业收入", "销售收入", "收入", "netrevenue", "revenue"];
+const incomeRatios = [
+    [/^(?:毛利率|销售毛利率|grossmarginrate)$/, ["毛利", "毛利额", "毛利总额", "grossprofit", "grossmargin"]],
+    [/^(?:边际率|贡献边际率|contributionmarginrate|marginrate)$/, ["边际", "边际总额", "贡献边际", "contributionmargin", "margin"]],
+    [/^(?:净利率|销售净利率|净利润率|netprofitrate)$/, ["净利润", "净利", "netprofit"]],
+    [/^(?:利润率|销售利润率|profitrate)$/, ["利润", "利润总额", "profit"]],
+    [/^(?:成本率|costrate)$/, ["成本", "成本总额", "cost"]]
+];
+
+function monthlyAggregation(metric, columns) {
+    const stripUnits = (column) => normalizedMonthlyHeader(column.replace(/[(（][^）)]*[）)]/g, ""));
+    const name = stripUnits(metric);
+    const incomeRatio = incomeRatios.find(([pattern]) => pattern.test(name));
+    if (incomeRatio) {
+        // Prefer the basis matching the metric even if another finance amount appears first.
+        const lookup = (aliases) => aliases.map((alias) => columns.find((column) => stripUnits(column) === alias)).find(Boolean);
+        const denominatorColumn = lookup(revenueAliases);
+        const numeratorColumn = lookup(incomeRatio[1]);
+        if (denominatorColumn && numeratorColumn) return { mode: "ratio", numeratorColumn, denominatorColumn };
+        if (denominatorColumn) return { mode: "weighted_average", weightColumn: denominatorColumn };
+        return { mode: "non_aggregatable" };
+    }
+    if (isPercentMetric(metric)) return { mode: "non_aggregatable" };
+    const volume = findMonthlyAlias(columns, MONTHLY_VOLUME_ALIASES);
+    if (volume && !isPercentMetric(metric) && /单价|均价|售价|平均售价|单车|每辆|每台|单位(?:收入|成本|毛利|边际|利润)|perunit|unitprice|averageprice/i.test(name)) {
+        return { mode: "weighted_average", weightColumn: volume };
+    }
+    return inferMetricAggregation(name, columns);
 }
 
 function findMonthlyYearColumn(rows, headers) {
@@ -130,7 +166,8 @@ export function validateMonthlyUploadRows(rows, schema, source = {}) {
         (schema.metricColumns || []).forEach((column) => {
             const parsed = parseFinanceNumber(row?.[column]);
             if (parsed.status === "valid") {
-                normalized[column] = parsed.value;
+                const plainPercentagePoints = isPercentMetric(column) && Math.abs(parsed.value) > 1.5 && !/[%％]/.test(String(row[column]));
+                normalized[column] = plainPercentagePoints ? parsed.value / 100 : parsed.value;
                 return;
             }
             issues.push({
@@ -183,7 +220,7 @@ export function validateMonthlyUploadRows(rows, schema, source = {}) {
         metricColumns: [],
         dimensionColumns: [],
         selectedMetric: "",
-        aggregation: "auto",
+        aggregations: new Map(),
         unitScale: "raw",
         selectedDimensions: [],
         filters: {}
@@ -469,34 +506,29 @@ export function validateMonthlyUploadRows(rows, schema, source = {}) {
 
     function inferMetricMeta(metric) {
         const normalized = normalizeToken(metric);
-        const isPercent = metric.includes("%") || normalized.includes("率") || normalized.includes("rate") || normalized.includes("ratio");
-        const isAverage = normalized.includes("单") || normalized.includes("均") || normalized.includes("价") || isPercent;
+        const isPercent = isPercentMetric(metric);
         const isAmount = ["收入", "成本", "毛利", "利润", "费用", "金额", "边际", "revenue", "cost", "profit", "margin", "amount"].some((token) => normalized.includes(normalizeToken(token)));
         const isVolume = ["销量", "数量", "台数", "件数", "volume", "qty", "quantity"].some((token) => normalized.includes(normalizeToken(token)));
 
         return {
-            unit: isPercent ? "percent" : isAmount ? "amount" : isVolume ? "volume" : "number",
-            aggregation: isAverage ? "avg" : "sum"
+            unit: isPercent ? "percent" : isAmount ? "amount" : isVolume ? "volume" : "number"
         };
     }
 
     function currentAggregation(metric = state.selectedMetric) {
-        if (state.aggregation && state.aggregation !== "auto") return state.aggregation;
-        return inferMetricMeta(metric).aggregation;
+        return state.aggregations.get(metric) || { mode: "sum" };
     }
 
     function aggregateRows(rows, metric = state.selectedMetric, aggregation = currentAggregation(metric)) {
-        if (!rows.length) return 0;
-        const values = rows.map((row) => {
-            if (metric === state.selectedMetric) return row.metricValue;
-            return toNumber(row.raw[metric]);
-        }).filter((value) => Number.isFinite(value));
-
-        if (!values.length) return 0;
-        if (aggregation === "avg") {
-            return values.reduce((sum, value) => sum + value, 0) / values.length;
+        if (!rows.length) return null;
+        if (aggregation.mode === "non_aggregatable") {
+            return rows.length === 1 ? rows[0].raw[metric] : null;
         }
-        return values.reduce((sum, value) => sum + value, 0);
+        if (aggregation.mode === "snapshot") {
+            const lastMonth = rows.reduce((last, row) => Math.max(last, row.period.sort), 0);
+            return aggregateMetricTotal(rows.filter((row) => row.period.sort === lastMonth), metric);
+        }
+        return aggregateMetricRows(rows.map((row) => row.raw), aggregation, metric);
     }
 
     function aggregateMetricTotal(rows, metric) {
@@ -593,13 +625,16 @@ export function validateMonthlyUploadRows(rows, schema, source = {}) {
         }
 
         totalMetrics.forEach((metric, index) => {
+            const deriveUnit = currentAggregation(metric).mode === "sum";
+            const label = deriveUnit ? unitMetricLabel(metric) : metric;
+            if (deriveUnit && totalMetrics.includes(label)) return;
             definitions.push({
-                key: `unit-${normalizeToken(metric) || index}`,
+                key: `metric-${normalizeToken(metric) || index}`,
                 metric,
-                label: unitMetricLabel(metric),
+                label,
                 sourceLabel: metric,
                 color: palette(index + 1),
-                mode: "unit"
+                mode: deriveUnit ? "unit" : "metric"
             });
         });
 
@@ -637,18 +672,18 @@ export function validateMonthlyUploadRows(rows, schema, source = {}) {
 
     function displayValue(value, metric = state.selectedMetric, options = {}) {
         const meta = inferMetricMeta(metric);
-        if (!Number.isFinite(value)) return "-";
+        if (!Number.isFinite(value)) return "—";
         if (meta.unit === "percent") {
-            const percent = Math.abs(value) <= 1.5 ? value * 100 : value;
-            return `${formatNumber(percent, options.digits ?? 1)}%`;
+            return `${formatNumber(value * 100, options.digits ?? 1)}%`;
         }
         const scaled = scaleAmount(value, meta.unit);
         return formatNumber(scaled, options.digits ?? (Math.abs(scaled) >= 100 ? 0 : 1));
     }
 
     function plotValue(value, metric = state.selectedMetric) {
+        if (!Number.isFinite(value)) return null;
         const meta = inferMetricMeta(metric);
-        if (meta.unit === "percent") return Math.abs(value) <= 1.5 ? value * 100 : value;
+        if (meta.unit === "percent") return value * 100;
         return scaleAmount(value, meta.unit);
     }
 
@@ -1120,7 +1155,8 @@ export function validateMonthlyUploadRows(rows, schema, source = {}) {
         const host = byId("monthly-kpi-strip");
         if (!host) return;
         const metric = state.selectedMetric;
-        const series = indexedMonthValues(currentRows());
+        const rows = currentRows();
+        const series = indexedMonthValues(rows);
         const latest = series.months[series.months.length - 1];
         if (!metric || !latest) {
             host.innerHTML = "";
@@ -1128,7 +1164,7 @@ export function validateMonthlyUploadRows(rows, schema, source = {}) {
         }
 
         const unit = axisUnitLabel(metric);
-        const unitText = unit ? ` ${unit}` : "";
+        const unitText = unit && unit !== "%" ? ` ${unit}` : "";
         const valueOf = (key) => (series.valueByMonth.has(key) ? series.valueByMonth.get(key) : Number.NaN);
         const latestValue = valueOf(latest.key);
         const previousKey = previousMonthKey(latest.key);
@@ -1140,19 +1176,18 @@ export function validateMonthlyUploadRows(rows, schema, source = {}) {
         const [latestYear, latestMonth] = latest.key.split("-").map(Number);
         const ytdKeys = Array.from({ length: latestMonth }, (_, index) => makePeriod(latestYear, index + 1)?.key).filter(Boolean);
         const lastYtdKeys = ytdKeys.map(previousYearKey);
-        const isAverage = currentAggregation(metric) === "avg";
+        const aggregation = currentAggregation(metric);
         const combine = (keys) => {
-            const values = keys.filter((key) => series.valueByMonth.has(key)).map(valueOf);
-            if (values.length !== keys.length) return Number.NaN;
-            const total = values.reduce((sum, value) => sum + value, 0);
-            return isAverage ? total / values.length : total;
+            if (keys.some((key) => !series.valueByMonth.has(key))) return null;
+            const periods = new Set(keys);
+            return aggregateRows(rows.filter((row) => periods.has(row.period.key)), metric, aggregation);
         };
         const ytd = combine(ytdKeys);
         const lastYtd = combine(lastYtdKeys);
         const ytdYoy = percentChange(ytd, lastYtd);
 
         const volumeMetric = volumeMetricColumn();
-        const showUnit = Boolean(volumeMetric) && metric !== volumeMetric && !isAverage;
+        const showUnit = Boolean(volumeMetric) && metric !== volumeMetric && aggregation.mode === "sum";
         const unitSeries = showUnit ? unitMetricSeries(metric) : null;
         const unitLatest = unitSeries?.valueByMonth.get(latest.key);
         const unitPrevious = unitSeries?.valueByMonth.get(previousKey);
@@ -1162,7 +1197,7 @@ export function validateMonthlyUploadRows(rows, schema, source = {}) {
             {
                 label: `${metric} · ${formatMonthKey(latest.key)}`,
                 value: `${displayValue(latestValue, metric)}${unitText}`,
-                note: "最新月份"
+                note: Number.isFinite(latestValue) ? "最新月份" : "缺少可用的汇总分母"
             },
             {
                 label: "环比",
@@ -1177,9 +1212,9 @@ export function validateMonthlyUploadRows(rows, schema, source = {}) {
                 note: series.valueByMonth.has(lastYearKey) ? `去年同月 ${displayValue(valueOf(lastYearKey), metric)}${unitText}` : "缺少去年同月数据"
             },
             {
-                label: `年累计 1–${latestMonth}月${isAverage ? "均值" : ""}`,
+                label: `年累计 1–${latestMonth}月`,
                 value: Number.isFinite(ytd) ? `${displayValue(ytd, metric)}${unitText}` : "—",
-                note: ytdYoy === null ? "缺少完整的去年同期月份" : `同比 ${formatChange(ytdYoy)}`,
+                note: !Number.isFinite(ytd) ? "本期月份或汇总依据不完整" : ytdYoy === null ? "去年同期缺少可比基数" : `同比 ${formatChange(ytdYoy)}`,
                 noteTone: changeTone(ytdYoy)
             },
             ...(showUnit ? [{
@@ -1447,6 +1482,12 @@ export function validateMonthlyUploadRows(rows, schema, source = {}) {
             const volumeMetric = volumeMetricColumn() || "销量";
             return `<b>${escapeHtml(item.label)}</b><br><span style="font-size:10px;color:${COLORS.muted}">${escapeHtml(item.sourceLabel)} ÷ ${escapeHtml(volumeMetric)}</span>`;
         }
+        if (item.mode === "metric") {
+            const aggregation = currentAggregation(item.metric);
+            const basis = aggregation.mode === "ratio" ? `${aggregation.numeratorColumn} ÷ ${aggregation.denominatorColumn}`
+                : aggregation.mode === "weighted_average" ? `按${aggregation.weightColumn}加权` : "按期展示";
+            return `<b>${escapeHtml(item.label)}</b><br><span style="font-size:10px;color:${COLORS.muted}">${escapeHtml(basis)}</span>`;
+        }
         return `<b>${escapeHtml(item.label)}（原值）</b><br><span style="font-size:10px;color:${COLORS.muted}">原始指标</span>`;
     }
 
@@ -1462,7 +1503,7 @@ export function validateMonthlyUploadRows(rows, schema, source = {}) {
         const unitCount = metrics.filter((item) => item.mode === "unit").length;
         if (caption) {
             caption.textContent = unitCount
-                ? `第一段是销量原值，后面 ${unitCount} 段为总额指标除以销量后的单车趋势。`
+                ? "第一段是销量原值，总额指标除以销量后的单车趋势按月展示。"
                 : `${state.selectedMetric || "指标"}月度走势。`;
         }
         if (!metrics.length) return renderEmptyChart("monthly-trend-chart", "暂无趋势数据");
@@ -1588,29 +1629,21 @@ export function validateMonthlyUploadRows(rows, schema, source = {}) {
     function renderMomChart() {
         const { months, valueByMonth } = indexedMonthValues();
         const caption = byId("monthly-mom-caption");
-        const comparableYear = latestComparableYear(months, valueByMonth);
-        const analysisMonths = comparableYear
-            ? months.filter((month) => Number(month.key.slice(0, 4)) === comparableYear && valueByMonth.has(previousMonthKey(month.key)))
-            : months.slice(1);
-        if (caption) {
-            caption.textContent = comparableYear
-                ? `${comparableYear} 年${state.selectedMetric || "指标"}环比 / 同比变化率。`
-                : `${state.selectedMetric || "指标"}环比变化率；上传去年同月数据后显示同比。`;
-        }
+        if (caption) caption.textContent = `${state.selectedMetric || "指标"}相对上月和去年同月的变化率。`;
         if (months.length <= 1) return renderEmptyChart("monthly-mom-chart", "至少需要两个月数据");
-        if (!analysisMonths.length) return renderEmptyChart("monthly-mom-chart", "暂无环比同比数据");
-
-        const points = analysisMonths.map((month) => {
+        const points = months.map((month) => {
             const current = valueByMonth.get(month.key);
             const previous = valueByMonth.get(previousMonthKey(month.key));
             const previousYear = valueByMonth.get(previousYearKey(month.key));
             const momRate = Number.isFinite(current) && Number.isFinite(previous) && previous !== 0 ? (current - previous) / Math.abs(previous) * 100 : null;
             const yoyRate = Number.isFinite(current) && Number.isFinite(previousYear) && previousYear !== 0 ? (current - previousYear) / Math.abs(previousYear) * 100 : null;
             return { month, current, momRate, yoyRate };
-        });
+        }).filter((point) => point.momRate !== null || point.yoyRate !== null);
+        if (!points.length) return renderEmptyChart("monthly-mom-chart", "暂无环比同比数据");
         const monthAxis = groupedMonthAxis(points.map((point) => point.month));
 
-        const traces = [{
+        const traces = [];
+        if (points.some((point) => point.momRate !== null)) traces.push({
             type: "scatter",
             mode: "lines+markers",
             name: "环比变化率",
@@ -1620,7 +1653,7 @@ export function validateMonthlyUploadRows(rows, schema, source = {}) {
             marker: { size: 6 },
             customdata: points.map((point) => point.month.label),
             hovertemplate: `%{customdata}<br>环比变化率：%{y:.1f}%<extra></extra>`
-        }];
+        });
 
         if (points.some((point) => Number.isFinite(point.yoyRate))) {
             traces.push({
@@ -1726,6 +1759,10 @@ export function validateMonthlyUploadRows(rows, schema, source = {}) {
         const { months } = monthSeries(rows);
         const caption = byId("monthly-structure-caption");
         if (!dimension || !months.length) return renderEmptyChart("monthly-structure-chart", "暂无结构数据");
+        if (currentAggregation().mode !== "sum") {
+            if (caption) caption.textContent = "切换到总额指标可查看各维度的占比。";
+            return renderEmptyChart("monthly-structure-chart", "当前指标不适用结构占比");
+        }
 
         const categoryTotals = new Map();
         rows.forEach((row) => {
@@ -1810,7 +1847,8 @@ export function validateMonthlyUploadRows(rows, schema, source = {}) {
                 const previousRows = rows.filter((row) => row.period.key === previousYearKey(month.key) && (row.dimensions[dimension] || "未分类") === category);
                 const current = aggregateRows(currentRows);
                 const previous = aggregateRows(previousRows);
-                return previous !== 0 ? (current - previous) / Math.abs(previous) * 100 : null;
+                const change = percentChange(current, previous);
+                return change === null ? null : change * 100;
             });
         });
         const heatValues = z.flat().filter((value) => Number.isFinite(value));
@@ -1861,8 +1899,8 @@ export function validateMonthlyUploadRows(rows, schema, source = {}) {
         const rows = currentRows();
         const { months, valueByMonth } = indexedMonthValues(rows);
         const caption = byId("monthly-mom-heatmap-caption");
-        const years = Array.from(new Set(months.map((month) => Number(month.key.slice(0, 4))).filter(Number.isFinite))).sort((a, b) => a - b);
-        const comparableYear = latestComparableYear(months, valueByMonth) || years.at(-1);
+        const comparableMonths = months.filter((month) => valueByMonth.has(previousMonthKey(month.key)));
+        const comparableYear = Number(comparableMonths.at(-1)?.key.slice(0, 4));
 
         if (caption) {
             caption.textContent = comparableYear
@@ -1881,7 +1919,7 @@ export function validateMonthlyUploadRows(rows, schema, source = {}) {
             .sort((a, b) => b[1] - a[1])
             .slice(0, 10)
             .map(([key]) => key);
-        const analysisMonths = months.filter((month) => Number(month.key.slice(0, 4)) === comparableYear && valueByMonth.has(previousMonthKey(month.key)));
+        const analysisMonths = comparableMonths.filter((month) => Number(month.key.slice(0, 4)) === comparableYear);
 
         const z = categories.map((category) => {
             return analysisMonths.map((month) => {
@@ -1889,7 +1927,8 @@ export function validateMonthlyUploadRows(rows, schema, source = {}) {
                 const previousRows = rows.filter((row) => row.period.key === previousMonthKey(month.key) && (row.dimensions[dimension] || "未分类") === category);
                 const current = aggregateRows(currentRows);
                 const previous = aggregateRows(previousRows);
-                return previous !== 0 ? (current - previous) / Math.abs(previous) * 100 : null;
+                const change = percentChange(current, previous);
+                return change === null ? null : change * 100;
             });
         });
         const heatValues = z.flat().filter((value) => Number.isFinite(value));
@@ -2002,7 +2041,7 @@ export function validateMonthlyUploadRows(rows, schema, source = {}) {
         state.selectedMetric = inferred.selectedMetric;
         state.selectedDimensions = inferred.selectedDimensions;
         state.filters = {};
-        state.aggregation = "auto";
+        state.aggregations = new Map(inferred.metricColumns.map((metric) => [metric, monthlyAggregation(metric, inferred.metricColumns)]));
         state.unitScale = "raw";
         renderColumnControls();
         renderAll();
@@ -2073,10 +2112,14 @@ export function validateMonthlyUploadRows(rows, schema, source = {}) {
         const headerIndex = findTemplateHeaderRowIndex(rows);
         const headers = safeArray(rows[headerIndex]).map((cell) => String(cell ?? "").trim());
 
-        const records = rows.slice(headerIndex + 1).map((row) => {
+        const records = rows.slice(headerIndex + 1).map((row, indexInData) => {
             const item = {};
             headers.forEach((header, index) => {
-                if (header) item[header] = row[index] ?? "";
+                if (!header) return;
+                const value = row[index] ?? "";
+                const formatted = displayRows[headerIndex + 1 + indexInData]?.[index];
+                item[header] = typeof value === "number" && isPercentMetric(header) && /[%％]/.test(formatted)
+                    ? `${value * 100}%` : value;
             });
             return item;
         });

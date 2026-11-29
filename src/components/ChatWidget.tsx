@@ -42,6 +42,7 @@ interface Message {
     role: "user" | "assistant";
     content: string;
     isTyping?: boolean;
+    retryQuestion?: string;
     contentCards?: ContentCard[];
     cardType?: ContentCardType;
 }
@@ -513,7 +514,7 @@ export default function ChatWidget() {
         };
     }, [isMobileLike]);
 
-    const callChatAPI = async (allMessages: Message[], assistantMsgId: string): Promise<boolean> => {
+    const callChatAPI = async (allMessages: Message[], assistantMsgId: string): Promise<"complete" | "interrupted" | "offline"> => {
         let fullText = "";
         chatAbortControllerRef.current?.abort();
         const controller = new AbortController();
@@ -521,7 +522,7 @@ export default function ChatWidget() {
         const timeoutId = window.setTimeout(() => controller.abort(), CHAT_API_TIMEOUT_MS);
 
         try {
-            const request = buildPublicChatRequest(allMessages.filter((message) => !message.isTyping), {
+            const request = buildPublicChatRequest(allMessages.filter((message) => !message.isTyping && !message.retryQuestion), {
                 currentFinanceModelSlug: currentFinanceModel?.slug ?? null,
                 currentThinkingArticleHref: currentThinkingArticleCard?.href ?? null,
             });
@@ -531,16 +532,19 @@ export default function ChatWidget() {
                 body: JSON.stringify(request),
                 signal: controller.signal,
             });
-            if (!res.ok || !res.body) return false;
+            if (!res.ok || !res.body) return "offline";
             const reader = res.body.getReader();
             let streamFinished = false;
+            let streamFailed = false;
             const decoder = createSseDecoder((event) => {
+                if (streamFinished) return;
                 if ("done" in event) {
                     streamFinished = true;
                     return;
                 }
                 if ("error" in event) {
                     streamFinished = true;
+                    streamFailed = true;
                     return;
                 }
                 fullText += event.text;
@@ -559,9 +563,9 @@ export default function ChatWidget() {
                 }
             }
             decoder.finish();
-            return fullText.length > 0;
+            return streamFinished && !streamFailed && fullText ? "complete" : "interrupted";
         } catch {
-            return fullText.length > 0;
+            return fullText || controller.signal.aborted ? "interrupted" : "offline";
         } finally {
             window.clearTimeout(timeoutId);
             if (chatAbortControllerRef.current === controller) {
@@ -570,21 +574,32 @@ export default function ChatWidget() {
         }
     };
 
-    const sendMessage = async (content: string) => {
+    const sendMessage = async (content: string, retryId?: string) => {
         const trimmed = content.trim();
         if (!trimmed || isProcessing) return;
         setCompletionAnnouncement("");
         const userMessage: Message = { id: `user-${messages.length}`, role: "user", content: trimmed };
-        const updatedMessages = [...messages, userMessage];
+        const replacesLastReply = retryId !== undefined && messages.at(-1)?.id === retryId;
+        const updatedMessages = replacesLastReply ? messages.slice(0, -1) : [...messages, userMessage];
         setMessages(updatedMessages);
-        setInputValue("");
+        if (!retryId) setInputValue("");
         setIsProcessing(true);
         window.requestAnimationFrame(() => resizeChatInput(inputRef.current, inputMaxHeight));
         setMessages((prev) => [...prev, { id: "typing", role: "assistant", content: "", isTyping: true }]);
-        const assistantMsgId = `assistant-${messages.length}`;
-        const success = await callChatAPI(updatedMessages, assistantMsgId);
-        setAiAvailable(success);
-        if (success) {
+        const assistantMsgId = replacesLastReply ? retryId : `assistant-${messages.length}`;
+        const outcome = await callChatAPI(updatedMessages, assistantMsgId);
+        setAiAvailable(outcome !== "offline");
+        if (outcome === "interrupted") {
+            setMessages((prev) => prev.map((message) =>
+                message.id === assistantMsgId || message.id === "typing"
+                    ? { ...message, id: assistantMsgId, isTyping: false, retryQuestion: trimmed }
+                    : message
+            ));
+            setCompletionAnnouncement("回答中断，可重新生成");
+            setIsProcessing(false);
+            return;
+        }
+        if (outcome === "complete") {
             setCompletionAnnouncement("回复已完成");
             setIsProcessing(false);
             return;
@@ -1130,6 +1145,16 @@ export default function ChatWidget() {
                                                                             }
                                                                     }
                                                                 />
+                                                                {message.retryQuestion && (
+                                                                    <p>
+                                                                        回答中断。
+                                                                        <button type="button" disabled={isProcessing}
+                                                                            style={{ color: "var(--accent)", textDecoration: "underline" }}
+                                                                            onClick={() => void sendMessage(message.retryQuestion!, message.id)}>
+                                                                            重新生成
+                                                                        </button>
+                                                                    </p>
+                                                                )}
                                                             </div>
                                                             {message.id === "greeting" && introState && !compactMobileChat && (
                                                                 <QuickPromptRow

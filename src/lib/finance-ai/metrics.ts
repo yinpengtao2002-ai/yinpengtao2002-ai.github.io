@@ -83,7 +83,14 @@ export function buildMetricSnapshot(
   const filters = cloneFilters(request.filters);
   const compiledFilters = compileFilters(filters);
   const period = normalizePeriodKey(request.period);
-  const base = aggregateMetric(rows, schema, metric, period, compiledFilters);
+  function readSnapshotPeriod(key: string) {
+    const value = aggregateMetric(rows, schema, metric, key, compiledFilters);
+    if (value.rowCount === 0 && metric.kind === "total" && compiledFilters.length > 0 && hasFinancePeriod(rows, schema, key, filters)) {
+      return { ...value, value: 0, isComputable: true };
+    }
+    return value;
+  }
+  const base = readSnapshotPeriod(period);
   const result: MetricSnapshotResult = {
     metric: request.metric,
     filters,
@@ -92,12 +99,12 @@ export function buildMetricSnapshot(
   };
 
   if (request.comparisons?.includes("mom")) {
-    const comparison = aggregateMetric(rows, schema, metric, shiftPeriodKey(period, -1), compiledFilters);
+    const comparison = readSnapshotPeriod(shiftPeriodKey(period, -1));
     result.mom = buildComparison(base, comparison);
   }
 
   if (request.comparisons?.includes("yoy")) {
-    const comparison = aggregateMetric(rows, schema, metric, shiftPeriodKey(period, -12), compiledFilters);
+    const comparison = readSnapshotPeriod(shiftPeriodKey(period, -12));
     result.yoy = buildComparison(base, comparison);
   }
 
@@ -135,8 +142,13 @@ export function buildBarRank(
   const compiledFilters = compileFilters(filters);
   const period = request.period ? normalizePeriodKey(request.period) : undefined;
   const groups = aggregateByDimension(rows, schema, metric, request.dimension, period, compiledFilters);
-  const previousGroups = request.comparison === "mom" && period
-    ? aggregateByDimension(rows, schema, metric, request.dimension, shiftPeriodKey(period, -1), compiledFilters)
+  const previousPeriod = request.comparison === "mom" && period ? shiftPeriodKey(period, -1) : undefined;
+  const missingComparisonPeriod = previousPeriod && !hasFinancePeriod(rows, schema, previousPeriod, filters)
+    ? previousPeriod
+    : undefined;
+  const canCompare = Boolean(previousPeriod && !missingComparisonPeriod && period && hasFinancePeriod(rows, schema, period, filters));
+  const previousGroups = canCompare && previousPeriod
+    ? aggregateByDimension(rows, schema, metric, request.dimension, previousPeriod, compiledFilters)
     : new Map<string, Accumulator>();
   const labels = request.comparison === "mom" && period
     ? mergeGroupLabels(groups, previousGroups)
@@ -152,7 +164,7 @@ export function buildBarRank(
     const value = getRankValue(metric, accumulator);
     const comparisonValue = getComparisonValue(metric, accumulator);
     const previousValue = getComparisonValue(metric, previousAccumulator);
-    const changeValue = request.comparison === "mom" && period && comparisonValue !== null && previousValue !== null
+    const changeValue = canCompare && comparisonValue !== null && previousValue !== null
       ? comparisonValue - previousValue
       : null;
 
@@ -186,7 +198,8 @@ export function buildBarRank(
     totalItemCount: items.length,
     visibleItemCount: visibleItems.length,
     sort,
-    ...(request.comparison === "mom" && period ? { fullScan: buildBarRankFullScan(items, visibleItems.length) } : {}),
+    ...(canCompare ? { fullScan: buildBarRankFullScan(items, visibleItems.length) } : {}),
+    ...(missingComparisonPeriod ? { missingComparisonPeriod } : {}),
     filters,
     ...(period ? { period } : {}),
     ...(request.comparison ? { comparison: request.comparison } : {}),
@@ -624,7 +637,15 @@ function getPeriodLabel(schema: FinanceSchema, periodKey: string) {
   return schema.profile.periods.find((period) => period.key === periodKey)?.label ?? periodKey;
 }
 
-function shiftPeriodKey(periodKey: string, monthOffset: number): string {
+export function hasFinancePeriod(rows: FinanceRow[], schema: FinanceSchema, period: string, filters?: FinanceFilter): boolean {
+  if (!schema.profile.periods.some((item) => item.key === period)) return false;
+  const scenario = getScenarioDimension(schema);
+  const selected = scenario ? filters?.[scenario] : undefined;
+  if (!scenario || !selected?.length) return true;
+  return rows.some((row) => matchesPeriod(row, schema, period) && selected.includes(normalizeDimensionValue(row[scenario])));
+}
+
+export function shiftPeriodKey(periodKey: string, monthOffset: number): string {
   const period = normalizePeriodValue(periodKey);
 
   if (!period) {

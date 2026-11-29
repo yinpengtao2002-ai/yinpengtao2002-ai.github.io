@@ -82,6 +82,7 @@ export default function ThinkingLabIndex({ articles, requestedCategory = "全部
             </div>
 
             <div className="thinking-article-list">
+              {visibleArticles.length === 0 && <p>暂无已发布文章。</p>}
               {visibleArticles.map((article) => (
                 <article key={article.slug}>
                   <Link href={article.href} className="thinking-article-card">

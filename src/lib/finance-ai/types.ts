@@ -185,6 +185,7 @@ export type BarRankResult = {
   visibleItemCount: number;
   sort: BarRankSort;
   fullScan?: BarRankFullScan;
+  missingComparisonPeriod?: string;
   filters: FinanceFilter;
   period?: string;
   comparison?: "mom";

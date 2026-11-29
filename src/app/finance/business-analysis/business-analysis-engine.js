@@ -469,9 +469,12 @@ const {
     }
 
     function ratioValue(actual, budget) {
-        if (!Number.isFinite(actual) || !Number.isFinite(budget)) return 0;
-        if (!budget) return actual ? 1 : 0;
+        if (!Number.isFinite(actual) || !Number.isFinite(budget) || budget <= 1e-9) return null;
         return actual / budget;
+    }
+
+    function formatAchievement(ratio) {
+        return Number.isFinite(ratio) ? formatPercent(ratio) : "不适用";
     }
 
     function fixedSubjectName(subject) {
@@ -684,10 +687,10 @@ const {
         return {
             actual,
             budget,
-            volumeAchievement: budget.salesVolume ? actual.salesVolume / budget.salesVolume : 0,
-            revenueAchievement: budget.netRevenue ? actual.netRevenue / budget.netRevenue : 0,
-            contributionMarginAchievement: budget.contributionMargin ? actual.contributionMargin / budget.contributionMargin : 0,
-            profitAchievement: budget.profit ? actual.profit / budget.profit : 0,
+            volumeAchievement: ratioValue(actual.salesVolume, budget.salesVolume),
+            revenueAchievement: ratioValue(actual.netRevenue, budget.netRevenue),
+            contributionMarginAchievement: ratioValue(actual.contributionMargin, budget.contributionMargin),
+            profitAchievement: ratioValue(actual.profit, budget.profit),
             revenueGap: actual.netRevenue - budget.netRevenue,
             materialCostImpact: -(actual.materialCost - budget.materialCost),
             variableManufacturingCostImpact: -(actual.variableManufacturingCost - budget.variableManufacturingCost),
@@ -1778,9 +1781,7 @@ const {
         // A completion rate over a negative budget (a planned loss) reads backwards: a larger loss
         // would show >100%. Judge those cards by the direction of the gap instead.
         const negativeBudget = budget < -1e-9;
-        const ratio = negativeBudget
-            ? Number.NaN
-            : metric.ratioKey ? summary[metric.ratioKey] : ratioValue(actual, budget);
+        const ratio = metric.ratioKey ? summary[metric.ratioKey] : ratioValue(actual, budget);
         const band = negativeBudget
             ? { className: favorable ? "green" : "red", label: favorable ? "优于预算" : "差于预算" }
             : gaugeBand(ratio, hasBudget);
@@ -1819,7 +1820,7 @@ const {
                     <div class="metric-label">${metric.driver.label}</div>
                     <span class="metric-status ${metric.meta.statusClass}">${metric.meta.status}</span>
                 </div>
-                <div class="metric-gauge-wrap" aria-label="${metric.driver.label}完成率 ${formatPercent(metric.meta.ratio)}">
+                <div class="metric-gauge-wrap" aria-label="${metric.driver.label}完成率 ${formatAchievement(metric.meta.ratio)}">
                     <div class="gauge-budget-line">
                         <span>预算</span>
                         <strong>${formatDriverValue(metric.meta.budget, metric.driver)}</strong>
@@ -1830,7 +1831,7 @@ const {
                             <path class="gauge-fill" pathLength="100" style="stroke-dasharray: ${metric.meta.gaugeProgress} 100;" d="M 30 112 A 90 90 0 0 1 210 112"></path>
                         </svg>
                         <div class="gauge-center">
-                            <strong>${formatPercent(metric.meta.ratio)}</strong>
+                            <strong>${formatAchievement(metric.meta.ratio)}</strong>
                             <span>完成率</span>
                         </div>
                     </div>
@@ -2284,7 +2285,7 @@ const {
                 </div>
                 <div class="waterfall-tooltip-hero">
                     <span>边际达成率</span>
-                    <strong>${formatPercent(achievement)}</strong>
+                    <strong>${formatAchievement(achievement)}</strong>
                     <em class="${gapClass}">${item.contributionMarginGap >= 0 ? "优于预算" : "低于预算"}</em>
                 </div>
                 ${waterfallComparisonHtml(item)}
@@ -2416,7 +2417,7 @@ const {
                     <strong>${escapeHtml(item.name)}</strong>
                 </div>
                 <div class="waterfall-touch-summary">
-                    <span>边际达成率 <strong>${formatPercent(ratioValue(item.actual.contributionMargin, item.budget.contributionMargin))}</strong></span>
+                    <span>边际达成率 <strong>${formatAchievement(ratioValue(item.actual.contributionMargin, item.budget.contributionMargin))}</strong></span>
                     <b class="${varianceClass(item.contributionMarginGap)}">${formatGap(item.contributionMarginGap)}</b>
                 </div>
                 ${waterfallComparisonHtml(item)}
@@ -2979,7 +2980,7 @@ const {
             .join("；");
         const lines = [
             ["指标", "实际", "预算", "差异/达成"],
-            ["发车量", formatVolume(summary.actual.salesVolume), formatVolume(summary.budget.salesVolume), formatPercent(summary.volumeAchievement)],
+            ["发车量", formatVolume(summary.actual.salesVolume), formatVolume(summary.budget.salesVolume), formatAchievement(summary.volumeAchievement)],
             ["净收入", formatAmount(summary.actual.netRevenue), formatAmount(summary.budget.netRevenue), formatGap(summary.revenueGap)],
             ["边际", formatAmount(summary.actual.contributionMargin), formatAmount(summary.budget.contributionMargin), formatGap(summary.contributionMarginGap)],
             ["利润总额", formatAmount(summary.actual.profit), formatAmount(summary.budget.profit), formatGap(summary.profitGap)],

@@ -17,6 +17,9 @@ export type ProviderCallOptions = {
   jsonMode: boolean;
   responseFormat?: boolean;
   timeoutMs?: number;
+  totalTimeoutMs?: number;
+  signal?: AbortSignal;
+  requestId?: string;
   maxTokens?: number;
   timeoutMessage?: string;
   emptyResponseMessage?: string;
@@ -144,11 +147,7 @@ function getUpstreamErrorMessage(error: unknown, options: ProviderCallOptions) {
     return options.emptyResponseMessage ?? "AI response was empty";
   }
 
-  return error instanceof ProviderHttpError
-    ? "AI provider request failed."
-    : error instanceof Error
-      ? error.message
-      : "AI provider request failed.";
+  return "AI provider request failed.";
 }
 
 export async function callProvider(
@@ -176,16 +175,16 @@ export async function callProvider(
         ...(shouldUseProviderJsonMode ? { response_format: { type: "json_object" } } : {}),
         messages,
       }),
-      signal: controller.signal,
+      signal: options.signal ? AbortSignal.any([options.signal, controller.signal]) : controller.signal,
     });
 
     if (!response.ok) {
-      const detail = await response.text().catch(() => "");
+      await response.body?.cancel().catch(() => undefined);
       console.error(JSON.stringify({
         event: "ai_provider_http_error",
         provider: provider.model,
         status: response.status,
-        detail: detail.slice(0, 500),
+        requestId: options.requestId,
       }));
       throw new ProviderHttpError(response.status);
     }
@@ -195,7 +194,9 @@ export async function callProvider(
     const content = asRecord(choice.message).content;
 
     if (typeof content !== "string" || !content.trim()) {
-      const finishReason = typeof choice.finish_reason === "string" ? choice.finish_reason : undefined;
+      const finishReason = typeof choice.finish_reason === "string" &&
+        ["stop", "length", "content_filter", "tool_calls", "function_call"].includes(choice.finish_reason)
+        ? choice.finish_reason : undefined;
       throw new ProviderEmptyResponseError(finishReason);
     }
 
@@ -211,9 +212,21 @@ export async function callFirstConfiguredProvider(
   options: ProviderCallOptions,
 ): Promise<ProviderResult> {
   const attempts: ProviderAttempt[] = [];
+  const deadline = options.totalTimeoutMs === undefined ? undefined : AbortSignal.timeout(options.totalTimeoutMs);
+  const signal = deadline && options.signal ? AbortSignal.any([deadline, options.signal]) : deadline ?? options.signal;
+  function stopped(): ProviderFailure | undefined {
+    if (options.signal?.aborted) {
+      return { ok: false, status: 499, errorCode: "request_cancelled", error: "Request cancelled.", attempts };
+    }
+    if (deadline?.aborted) {
+      return { ok: false, status: 504, errorCode: "provider_timeout", error: options.timeoutMessage ?? "AI generation timed out", attempts };
+    }
+  }
   let calledConfiguredProvider = false;
 
   for (const provider of providers) {
+    const stoppedBeforeCall = stopped();
+    if (stoppedBeforeCall) return stoppedBeforeCall;
     if (!provider.apiKey || !provider.apiUrl) {
       attempts.push({
         model: provider.model,
@@ -227,10 +240,14 @@ export async function callFirstConfiguredProvider(
     calledConfiguredProvider = true;
 
     try {
-      const content = await callProvider(provider, messages, options);
+      const content = await callProvider(provider, messages, { ...options, signal });
+      const stoppedAfterCall = stopped();
+      if (stoppedAfterCall) return stoppedAfterCall;
       options.contentValidator?.(content);
       return { ok: true, content, provider: provider.model };
     } catch (error) {
+      const stoppedAfterError = stopped();
+      if (stoppedAfterError) return stoppedAfterError;
       attempts.push({
         model: provider.model,
         status: getUpstreamStatus(error),

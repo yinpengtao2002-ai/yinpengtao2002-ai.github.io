@@ -77,7 +77,7 @@ export default function ProfitStructureTool() {
             const response = await fetch(PRIVATE_TOOL_ACCESS_ENDPOINT, {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ key }),
+                body: JSON.stringify({ key, scope: "finance:profit-structure" }),
             });
             const payload = await response.json().catch(() => ({})) as AccessResponse;
 

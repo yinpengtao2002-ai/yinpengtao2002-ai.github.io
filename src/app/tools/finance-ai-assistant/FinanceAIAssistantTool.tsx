@@ -25,9 +25,12 @@ import {
   buildMetricSnapshot,
   buildTrendSeries,
   buildWaterfallBridge,
+  hasFinancePeriod,
+  shiftPeriodKey,
 } from "@/lib/finance-ai/metrics";
 import { buildMomComparisonDetailRows } from "@/lib/finance-ai/detail-table";
 import { inferFinanceSchema, normalizePeriodValue } from "@/lib/finance-ai/schema";
+import { buildPlanningSchema, compactExplanationFacts } from "@/lib/finance-ai/context";
 import { normalizeChatMathMarkdown } from "@/lib/markdown/normalizeChatMathMarkdown";
 import { normalizeMarkdownStrongEmphasis } from "@/lib/markdown/normalizeStrongEmphasis";
 import FinanceAIDetailTable from "@/components/finance/FinanceAIDetailTable";
@@ -39,6 +42,8 @@ import type {
   FinanceRawWorkbookSheet,
   FinanceRow,
   FinanceSchema,
+  MetricSnapshotResult,
+  TrendResult,
   WaterfallBridgeResult,
 } from "@/lib/finance-ai/types";
 import type { FinanceChartSpec, FinanceTableMeta, FinanceTableVariant } from "@/lib/finance/charts/types";
@@ -61,6 +66,8 @@ type ChatMessage = {
   chartCards?: ChartCard[];
   analysisContext?: NonNullable<FinanceAIChatState["analysisContext"]>;
   meta?: string;
+  modelReply?: boolean;
+  notices?: string[];
   suggestions?: string[];
 };
 
@@ -78,6 +85,7 @@ type ComputedModule = {
   request: FinanceActionModule;
   result: unknown;
   chartSpec?: FinanceChartSpec;
+  unavailable?: boolean;
 };
 
 type AnalysisContextItem = NonNullable<FinanceAIChatState["analysisContext"]>[number];
@@ -635,17 +643,6 @@ function getTableMetricValue(
   return value ?? (isUnitMetric(schema, metric) ? null : 0);
 }
 
-function getTableComparisonMetricValue(
-  rows: FinanceRow[],
-  schema: FinanceSchema,
-  metric: string,
-  period: string,
-  filters?: FinanceFilter,
-) {
-  const value = getNullableMetricValue(rows, schema, metric, period, filters);
-  return value ?? (isUnitMetric(schema, metric) ? null : 0);
-}
-
 function rowMatchesFilters(row: FinanceRow, filters?: FinanceFilter, ignoredField?: string) {
   return Object.entries(filters ?? {}).every(([field, values]) => {
     if (field === ignoredField || values.length === 0) {
@@ -870,7 +867,7 @@ function buildSmallMultiplesTrendPlanChart(rows: FinanceRow[], schema: FinanceSc
   return { result, spec };
 }
 
-function buildStackedPlanChart(rows: FinanceRow[], schema: FinanceSchema, module: FinanceActionModule, title: string): FinanceChartSpec | null {
+function buildStackedPlanChart(rows: FinanceRow[], schema: FinanceSchema, module: FinanceActionModule, title: string) {
   if (module.type !== "stacked_bar" && module.type !== "percent_stacked_bar") {
     return null;
   }
@@ -923,7 +920,7 @@ function buildStackedPlanChart(rows: FinanceRow[], schema: FinanceSchema, module
       }))
     : rawMatrix;
 
-  return buildDirectChartSpec({
+  const spec = buildDirectChartSpec({
     type: module.type,
     title,
     xLabel: module.dimension,
@@ -933,9 +930,10 @@ function buildStackedPlanChart(rows: FinanceRow[], schema: FinanceSchema, module
       ? "按主维度和系列维度计算结构占比，适合比较构成差异。"
       : "按主维度和系列维度堆叠展示绝对结构。",
   });
+  return { spec, result: { series: series.map(({ name, items }) => ({ name, items: items.map(({ label, value }) => ({ label, value })) })) } };
 }
 
-function buildHeatmapPlanChart(rows: FinanceRow[], schema: FinanceSchema, module: FinanceActionModule, title: string): FinanceChartSpec | null {
+function buildHeatmapPlanChart(rows: FinanceRow[], schema: FinanceSchema, module: FinanceActionModule, title: string) {
   if (module.type !== "heatmap") {
     return null;
   }
@@ -950,7 +948,7 @@ function buildHeatmapPlanChart(rows: FinanceRow[], schema: FinanceSchema, module
     })))
   ));
 
-  return buildDirectChartSpec({
+  const spec = buildDirectChartSpec({
     type: "heatmap",
     title,
     xLabels,
@@ -958,9 +956,10 @@ function buildHeatmapPlanChart(rows: FinanceRow[], schema: FinanceSchema, module
     values,
     note: "按两个维度交叉计算指标，用颜色定位高低表现。",
   });
+  return { spec, result: { xLabels, yLabels, values } };
 }
 
-function buildScatterPlanChart(rows: FinanceRow[], schema: FinanceSchema, module: FinanceActionModule, title: string): FinanceChartSpec | null {
+function buildScatterPlanChart(rows: FinanceRow[], schema: FinanceSchema, module: FinanceActionModule, title: string) {
   if (module.type !== "scatter_bubble") {
     return null;
   }
@@ -984,7 +983,7 @@ function buildScatterPlanChart(rows: FinanceRow[], schema: FinanceSchema, module
     };
   });
 
-  return buildDirectChartSpec({
+  const spec = buildDirectChartSpec({
     type: "scatter_bubble",
     title,
     xLabel: module.xMetric,
@@ -992,9 +991,10 @@ function buildScatterPlanChart(rows: FinanceRow[], schema: FinanceSchema, module
     items,
     note: "每个点代表一个维度成员，用横轴、纵轴和气泡大小同时观察规模与质量。",
   });
+  return { spec, result: { items } };
 }
 
-function buildDetailTablePlanChart(rows: FinanceRow[], schema: FinanceSchema, module: FinanceActionModule, title: string): FinanceChartSpec | null {
+function buildDetailTablePlanChart(rows: FinanceRow[], schema: FinanceSchema, module: FinanceActionModule, title: string) {
   if (module.type !== "detail_table") {
     return null;
   }
@@ -1011,13 +1011,9 @@ function buildDetailTablePlanChart(rows: FinanceRow[], schema: FinanceSchema, mo
     limit,
   ), module.dimension, module.filters, limit);
   const shouldCompareMom = module.comparison === "mom" && primaryMetric;
-  const currentPeriodSort = schema.profile.periods.find((item) => item.key === module.period)?.sort ?? 0;
-  const previousPeriod = shouldCompareMom
-    ? schema.profile.periods
-        .filter((period) => period.sort < currentPeriodSort)
-        .at(-1)
-    : undefined;
-  const comparisonDetail = shouldCompareMom && previousPeriod && module.metrics.length > 1
+  const previousKey = shiftPeriodKey(module.period, -1);
+  const previousAvailable = Boolean(shouldCompareMom && hasFinancePeriod(rows, schema, previousKey, module.filters));
+  const comparisonDetail = shouldCompareMom && module.metrics.length > 1
     ? buildMomComparisonDetailRows({
         dimension: module.dimension,
         labels,
@@ -1026,13 +1022,13 @@ function buildDetailTablePlanChart(rows: FinanceRow[], schema: FinanceSchema, mo
           const filters = mergeFilters(module.filters, { [module.dimension]: [label] });
 
           return {
-            previous: getTableComparisonMetricValue(rows, schema, metric, previousPeriod.key, filters),
-            current: getTableComparisonMetricValue(rows, schema, metric, module.period, filters),
+            previous: previousAvailable ? getNullableMetricValue(rows, schema, metric, previousKey, filters) : null,
+            current: getNullableMetricValue(rows, schema, metric, module.period, filters),
           };
         },
       })
     : null;
-  const columns = comparisonDetail?.columns ?? (shouldCompareMom && previousPeriod
+  const columns = comparisonDetail?.columns ?? (shouldCompareMom
     ? [
         module.dimension,
         ...module.metrics.flatMap((metric) => [
@@ -1046,7 +1042,7 @@ function buildDetailTablePlanChart(rows: FinanceRow[], schema: FinanceSchema, mo
   const rowsData = comparisonDetail?.rows ?? labels.map((label) => {
     const filters = mergeFilters(module.filters, { [module.dimension]: [label] });
 
-    if (!shouldCompareMom || !previousPeriod) {
+    if (!shouldCompareMom) {
       return [
         label,
         ...module.metrics.map((metric) => getTableMetricValue(rows, schema, metric, module.period, filters)),
@@ -1056,8 +1052,8 @@ function buildDetailTablePlanChart(rows: FinanceRow[], schema: FinanceSchema, mo
     return [
       label,
       ...module.metrics.flatMap((metric) => {
-        const current = getTableComparisonMetricValue(rows, schema, metric, module.period, filters);
-        const previous = getTableComparisonMetricValue(rows, schema, metric, previousPeriod.key, filters);
+        const current = getNullableMetricValue(rows, schema, metric, module.period, filters);
+        const previous = previousAvailable ? getNullableMetricValue(rows, schema, metric, previousKey, filters) : null;
         const change = current !== null && previous !== null ? current - previous : null;
         const changeRate = previous !== null && previous !== 0 && change !== null ? change / previous : null;
 
@@ -1065,20 +1061,6 @@ function buildDetailTablePlanChart(rows: FinanceRow[], schema: FinanceSchema, mo
       }),
     ];
   });
-
-  if (module.comparison === "mom" && !previousPeriod) {
-    const currentPeriodSort = schema.profile.periods.find((item) => item.key === module.period)?.sort ?? 0;
-    if (currentPeriodSort > 0) {
-      module.metrics.forEach((metric) => {
-        columns.push(`${metric}环比变化`);
-      });
-      rowsData.forEach((row) => {
-        module.metrics.forEach(() => {
-          row.push(null);
-        });
-      });
-    }
-  }
 
   const inferTableVariant = (): FinanceTableVariant => {
     const context = `${title} ${module.dimension} ${module.metrics.join(" ")} ${Object.keys(module.filters ?? {}).join(" ")}`;
@@ -1097,7 +1079,7 @@ function buildDetailTablePlanChart(rows: FinanceRow[], schema: FinanceSchema, mo
     return "generic";
   };
 
-  return buildDirectChartSpec({
+  const spec = buildDirectChartSpec({
     type: "detail_table",
     title,
     variant: inferTableVariant(),
@@ -1105,7 +1087,7 @@ function buildDetailTablePlanChart(rows: FinanceRow[], schema: FinanceSchema, mo
       primaryDimension: module.dimension,
       metrics: module.metrics,
       period: module.period,
-      periods: previousPeriod ? [previousPeriod.key, module.period] : [module.period],
+      periods: previousAvailable ? [previousKey, module.period] : [module.period],
       ...(module.comparison ? { comparison: module.comparison } : {}),
       ...(module.filters ? { filters: module.filters } : {}),
       focusValues: buildTableFocusValues(module.dimension, labels),
@@ -1114,6 +1096,7 @@ function buildDetailTablePlanChart(rows: FinanceRow[], schema: FinanceSchema, mo
     rows: rowsData,
     note: "按用户要求列出可核对的维度明细。",
   });
+  return { spec, result: { columns, items: rowsData, totalItemCount: rowsData.length } };
 }
 
 function buildExpandedPlanChart(rows: FinanceRow[], schema: FinanceSchema, module: FinanceActionModule, title: string): { result: unknown; spec: FinanceChartSpec } | null {
@@ -1122,12 +1105,11 @@ function buildExpandedPlanChart(rows: FinanceRow[], schema: FinanceSchema, modul
     return grouped;
   }
 
-  const spec = buildStackedPlanChart(rows, schema, module, title) ??
+  return buildStackedPlanChart(rows, schema, module, title) ??
     buildHeatmapPlanChart(rows, schema, module, title) ??
     buildScatterPlanChart(rows, schema, module, title) ??
     buildDetailTablePlanChart(rows, schema, module, title);
 
-  return spec ? { result: spec.data, spec } : null;
 }
 
 function getRequestedRankLimit(question: string) {
@@ -1141,12 +1123,38 @@ function executeFinancePlan(
   rows: FinanceRow[],
   schema: FinanceSchema,
   modules: FinanceActionModule[],
-): { computedModules: ComputedModule[]; chartCards: ChartCard[] } {
+  question: string,
+) {
   const computedModules: ComputedModule[] = [];
   const chartCards: ChartCard[] = [];
+  const notices = new Set<string>();
 
   modules.forEach((module, index) => {
+    const monthlyBridge = module.type === "waterfall_bridge" && module.comparison !== "scenario" && module.toPeriod && /环比|上个?月|month.over.month|\bMoM\b/i.test(question);
+    if (monthlyBridge && module.type === "waterfall_bridge" && module.toPeriod) {
+      module = { ...module, fromPeriod: shiftPeriodKey(module.toPeriod, -1) };
+    }
     const title = getModuleTitle(module, schema);
+    const comparisonPeriod = monthlyBridge && module.type === "waterfall_bridge"
+      ? module.toPeriod
+      : "period" in module && (
+        ("comparison" in module && module.comparison === "mom") ||
+        (module.type === "metric_snapshot" && module.comparisons?.includes("mom")) ||
+        (module.type === "grouped_bar" && !module.seriesDimension)
+      ) ? module.period : undefined;
+    if (comparisonPeriod) {
+      const previous = shiftPeriodKey(comparisonPeriod, -1);
+      if (!hasFinancePeriod(rows, schema, previous, module.filters)) {
+        const month = previous.match(/^(?:(\d{4})-|M)(\d{2})/);
+        const label = month ? `${month[1] ? month[1] + "年" : ""}${Number(month[2])}月` : "上月";
+        const notice = `缺少${label}数据，无法计算环比。`;
+        notices.add(notice);
+        if (module.type !== "detail_table" && module.type !== "metric_snapshot") {
+          computedModules.push({ type: module.type, title, request: module, result: { notice }, unavailable: true });
+          return;
+        }
+      }
+    }
 
     if (module.type === "metric_snapshot") {
       const result = buildMetricSnapshot(rows, schema, module);
@@ -1222,51 +1230,47 @@ function executeFinancePlan(
     }
   });
 
-  return { computedModules, chartCards };
+  return { computedModules, chartCards, notices: [...notices] };
 }
 
-function buildComputedSummary(question: string, schema: FinanceSchema, computedModules: ComputedModule[]) {
-  const requestedRankLimit = getRequestedRankLimit(question);
-
-  return {
-    question,
-    answerRules: [
-      "items/visibleItemCount 只是图表可见项限制，不代表回答只能覆盖这些项。",
-      "bar_rank 如果有 allItems 或 answerItems，说明完整明细表会在消息下方展示；不要说只返回、只能看到或仅给了可见 Top N。",
-      "用户指定 Top/Bottom N 时，按 answerItems 或 allItems 的前 N 项回答；正文不要重复手写完整 Markdown 表格。",
-      "scatter_bubble、heatmap、stacked_bar、percent_stacked_bar 通常只是可视子集或交叉截面；除非 detail_table 明确覆盖全量，否则不要说所有国家/所有车型/完整全量都已展示。",
-      "对用户可见的月份使用 schema.periods.periodLabels 或 result 里的 label，不要直接写 M03/M04 这类内部期间 key。",
-    ],
-    schema: {
-      rowCount: schema.profile.rowCount,
-      periods: schema.profile.periods,
-      periodLabels: Object.fromEntries(schema.profile.periods.map((period) => [period.key, period.label])),
-      dimensions: schema.dimensionColumns,
-      totalMetrics: schema.totalMetrics,
-      unitMetrics: schema.unitMetrics,
-    },
-    modules: computedModules.map((module) => {
-      if (module.type !== "bar_rank" && module.type !== "pareto_rank") {
-        return module;
-      }
-
-      const result = module.result as BarRankResult;
-      const allRankItems = result.allItems ?? result.items;
-      const answerLimit = requestedRankLimit ?? allRankItems.length;
-
+function buildComputedSummary(question: string, computedModules: ComputedModule[], notices: string[]) {
+  function explanationResult(module: ComputedModule) {
+    if (module.unavailable) return module.result;
+    if (module.type === "trend_chart") {
+      const { points } = module.result as TrendResult;
       return {
-        ...module,
-        answerGuidance: {
-          requestedRankLimit,
-          chartVisibleItemCount: result.visibleItemCount,
-          totalItemCount: result.totalItemCount,
-          hasCompleteDetailTable: Boolean(result.allItems?.length),
-          answerItemCount: Math.min(answerLimit, allRankItems.length),
-          instruction: "用 answerItems 回答用户要的排名或 Pareto 集中度；visibleItemCount 只解释图表展示，不要说结果只返回了可见 Top N。",
-        },
-        answerItems: allRankItems.slice(0, answerLimit),
+        totalPoints: points.length,
+        points: [...points].reverse().map(({ periodLabel, value }) => ({ period: periodLabel, value })),
       };
-    }),
+    }
+    if (module.type === "metric_snapshot") {
+      const { base, mom, yoy } = module.result as MetricSnapshotResult;
+      const comparison = (item: typeof mom) => item && ({
+        period: item.period, value: item.value, changeValue: item.changeValue, changeRate: item.changeRate,
+      });
+      return { period: base.period, value: base.value, mom: comparison(mom), yoy: comparison(yoy) };
+    }
+    if (module.type === "bar_rank" || module.type === "pareto_rank") {
+      const result = module.result as BarRankResult;
+      const answerItems = (result.allItems ?? result.items).slice(0, getRequestedRankLimit(question) ?? result.visibleItemCount);
+      return {
+        totalItemCount: result.totalItemCount,
+        visibleItemCount: result.visibleItemCount,
+        hasCompleteDetailTable: Boolean(result.allItems?.length),
+        answerItems,
+        fullScan: result.fullScan,
+      };
+    }
+    return module.result;
+  }
+  return {
+    notices,
+    modules: computedModules.map((module) => compactExplanationFacts({
+      type: module.type,
+      title: module.title,
+      request: module.request,
+      result: explanationResult(module),
+    })),
   };
 }
 
@@ -1336,6 +1340,7 @@ function getRequestComparison(request: FinanceActionModule) {
 }
 
 function getModuleFocusValues(module: ComputedModule): AnalysisContextItem["focusValues"] {
+  if (module.unavailable) return [];
   const tableFocusValues = module.chartSpec?.tableMeta?.focusValues;
   if (tableFocusValues?.length) {
     return tableFocusValues;
@@ -1693,7 +1698,6 @@ export default function FinanceAIAssistantTool() {
       id: "welcome",
       role: "assistant",
       text: "上传一张经营明细后，可以直接问单车边际、环比同比、利润变化来源或维度排名。",
-      meta: "数据仅保留在当前页面会话中，刷新后清空。",
     },
   ]);
   const [input, setInput] = useState("");
@@ -1846,9 +1850,9 @@ export default function FinanceAIAssistantTool() {
           .slice(-4)
           .map((message) => message.text),
         recentAssistantMessages: messages
-          .filter((message) => message.role === "assistant")
+          .filter((message) => message.modelReply)
           .slice(-2)
-          .map((message) => message.text),
+          .map((message) => message.text.slice(0, 180)),
         chartHistory: messages.flatMap((message) => (
           message.chartCards?.map((card) => ({ type: card.spec.kind, title: card.title })) ?? []
         )).slice(-6),
@@ -1866,7 +1870,7 @@ export default function FinanceAIAssistantTool() {
 
       const plan = await callAI("plan", {
         question,
-        schema,
+        schema: buildPlanningSchema(schema),
         state: stateForPlanning,
       }, signal);
       if (signal.aborted) return;
@@ -1880,11 +1884,11 @@ export default function FinanceAIAssistantTool() {
         throw new Error(filterResolution.message);
       }
 
-      const { computedModules, chartCards } = executeFinancePlan(rows, schema, filterResolution.modules);
+      const { computedModules, chartCards, notices } = executeFinancePlan(rows, schema, filterResolution.modules, question);
       const analysisContext = buildAnalysisContext(computedModules);
       const provisionalAssistantId = `assistant-${Date.now()}`;
       const fallbackAssumptionText = "口径：AI 生成分析计划，前端按计划聚合当前上传底稿，再由 AI 解读计算结果。";
-      const computedSummary = buildComputedSummary(question, schema, computedModules);
+      const computedSummary = buildComputedSummary(question, computedModules, notices);
 
       setMessages((current) => [
         ...current,
@@ -1894,6 +1898,7 @@ export default function FinanceAIAssistantTool() {
           text: "图表和明细已先生成，正在补充解读。",
           chartCards,
           analysisContext,
+          notices,
           meta: fallbackAssumptionText,
         },
       ]);
@@ -1912,6 +1917,7 @@ export default function FinanceAIAssistantTool() {
             ? {
                 ...message,
                 text: analysis.message || "我已经按 AI 计划计算并生成图表。",
+                modelReply: Boolean(analysis.message),
                 meta: assumptionText,
               }
             : message
@@ -1962,7 +1968,6 @@ export default function FinanceAIAssistantTool() {
       id: `assistant-reset-${Date.now()}`,
       role: "assistant",
       text: "当前数据已清空。重新上传经营明细后可以继续分析。",
-      meta: "数据仅保留在当前页面会话中，刷新后清空。",
     }]);
   }
 
@@ -2062,6 +2067,7 @@ export default function FinanceAIAssistantTool() {
                     <AssistantAvatar compact />
                   ) : null}
                   <div className="finance-ai-message-bubble">
+                    {message.notices?.map((notice) => <p className="finance-ai-warning" key={notice}>{notice}</p>)}
                     {messageSections.map((section, sectionIndex) => (
                       <div className="finance-ai-message-section" key={`${message.id}-${sectionIndex}`}>
                         {section.text ? <FinanceAIMessageContent text={section.text} /> : null}
@@ -2138,9 +2144,7 @@ export default function FinanceAIAssistantTool() {
               </button>
             </form>
 
-            {!canAsk && schema && schema.requiredIssues.length === 0 ? null : (
-              <p className="finance-ai-session-note">数据仅保留在当前页面会话中，刷新后清空。</p>
-            )}
+            <p className="finance-ai-session-note">工作簿在本页计算。发送问题时，模型服务会收到问题、相关对话、字段和期间，以及解读所需的分组名称和汇总数值。</p>
           </div>
         ) : null}
       </section>

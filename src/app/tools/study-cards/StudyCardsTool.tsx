@@ -399,6 +399,9 @@ export default function StudyCardsTool() {
   const [mobilePracticeActive, setMobilePracticeActive] = useState(false);
   const [speechVoices, setSpeechVoices] = useState<SpeechSynthesisVoice[]>([]);
   const transitionTimerRef = useRef<number | null>(null);
+  const deckFocusTimer = useRef<number | undefined>(undefined);
+  const generationRequest = useRef<AbortController | null>(null);
+  const pronunciationRequest = useRef<AbortController | null>(null);
   const pointerStartXRef = useRef<number | null>(null);
   const draggingPointerIdRef = useRef<number | null>(null);
   const dragOffsetRef = useRef(0);
@@ -474,6 +477,10 @@ export default function StudyCardsTool() {
 
   useEffect(() => {
     return () => {
+      generationRequest.current?.abort();
+      generationRequest.current = null;
+      pronunciationRequest.current?.abort();
+      window.clearTimeout(deckFocusTimer.current);
       if (transitionTimerRef.current !== null) {
         window.clearTimeout(transitionTimerRef.current);
       }
@@ -543,7 +550,8 @@ export default function StudyCardsTool() {
   }
 
   function focusCardsOnMobile() {
-    window.setTimeout(() => {
+    window.clearTimeout(deckFocusTimer.current);
+    deckFocusTimer.current = window.setTimeout(() => {
       if (isMobilePracticeViewport()) {
         setMobilePracticeActive(true);
         return;
@@ -632,7 +640,7 @@ export default function StudyCardsTool() {
     window.speechSynthesis.speak(utterance);
   }
 
-  async function playServerPronunciation(word: string) {
+  async function playServerPronunciation(word: string, signal: AbortSignal) {
     const cacheKey = word.toLowerCase();
     let audioUrl = audioObjectUrlCacheRef.current[cacheKey];
 
@@ -644,6 +652,7 @@ export default function StudyCardsTool() {
           Accept: "audio/*",
         },
         body: JSON.stringify({ word }),
+        signal,
       });
 
       if (!response.ok) {
@@ -651,6 +660,7 @@ export default function StudyCardsTool() {
       }
 
       const blob = await response.blob();
+      signal.throwIfAborted();
       if (!blob.type.startsWith("audio/")) {
         throw new Error("Pronunciation API returned non-audio content");
       }
@@ -669,22 +679,39 @@ export default function StudyCardsTool() {
   async function playActiveCardPronunciation() {
     if (!activeCard) return;
 
-    window.speechSynthesis?.cancel();
+    stopPronunciation();
+    const controller = new AbortController();
+    pronunciationRequest.current = controller;
 
     try {
-      await playServerPronunciation(activeCard.word);
+      await playServerPronunciation(activeCard.word, controller.signal);
     } catch {
-      fallbackToBrowserPronunciation(activeCard.word);
+      if (!controller.signal.aborted) fallbackToBrowserPronunciation(activeCard.word);
     }
   }
 
+  function stopPronunciation() {
+    pronunciationRequest.current?.abort();
+    currentPronunciationAudioRef.current?.pause();
+    window.speechSynthesis?.cancel();
+  }
+
+  function cancelDeckRequest() {
+    generationRequest.current?.abort();
+    generationRequest.current = null;
+    window.clearTimeout(deckFocusTimer.current);
+    stopPronunciation();
+    setLoading(false);
+    setProgressValue(0);
+  }
+
   function loadSampleContent() {
+    cancelDeckRequest();
     setContent(SAMPLE_CONTENT);
     setDifficulty(DIFFICULTY_OPTIONS[2]);
     setCardCount(SAMPLE_RESULT.cards.length);
     setResult(SAMPLE_RESULT);
     setError("");
-    setProgressValue(0);
     resetPracticeDeck(SAMPLE_RESULT.cards.length);
     focusCardsOnMobile();
   }
@@ -697,6 +724,7 @@ export default function StudyCardsTool() {
   ) {
     if (!result || cardMotion !== "idle" || targetIndex < 0 || targetIndex >= totalCards) return;
 
+    stopPronunciation();
     clearCardTimer();
     resetCardDrag();
     setAnswerRevealed(nextPracticeMode === "learn");
@@ -954,6 +982,10 @@ export default function StudyCardsTool() {
       return;
     }
 
+    generationRequest.current?.abort();
+    const controller = new AbortController();
+    generationRequest.current = controller;
+    stopPronunciation();
     setLoading(true);
     setProgressValue(8);
     setError("");
@@ -969,9 +1001,11 @@ export default function StudyCardsTool() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ content, difficulty, cardCount }),
+        signal: controller.signal,
       });
 
       const payload = await response.json().catch(() => null);
+      if (controller.signal.aborted) return;
       if (!response.ok) {
         throw new Error(getStudyCardErrorMessage(payload));
       }
@@ -988,9 +1022,12 @@ export default function StudyCardsTool() {
       settleCardMotion();
       focusCardsOnMobile();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "单词卡生成失败，请刷新页面后再试。");
+      if (!controller.signal.aborted) setError(err instanceof Error ? err.message : "单词卡生成失败，请刷新页面后再试。");
     } finally {
-      setLoading(false);
+      if (generationRequest.current === controller) {
+        generationRequest.current = null;
+        setLoading(false);
+      }
     }
   }
 
@@ -1071,6 +1108,7 @@ export default function StudyCardsTool() {
               <button
                 type="button"
                 onClick={() => {
+                  cancelDeckRequest();
                   setContent("");
                   setResult(null);
                   setError("");

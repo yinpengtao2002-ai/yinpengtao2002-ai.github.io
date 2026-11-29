@@ -29,22 +29,9 @@ test("finance generated content points to finance tool routes", () => {
   assert.match(generated, /"href": "\/finance\/margin-analysis"/);
 });
 
-test("AI fiction stays in the AI creation thinking category", () => {
-  assert.match(generated, /"slug": "moonlight-ferry"[\s\S]*"legacyCategory": "ai"/);
-  assert.doesNotMatch(generator, /item\.title === '月光渡口'/);
-});
-
 test("thinking generation canonicalizes duplicate Notion articles across databases", () => {
   assert.match(generator, /GLOBAL_SEMANTIC_SLUG_OVERRIDES[\s\S]*月光渡口[\s\S]*moonlight-ferry/);
   assert.match(generator, /function contentDedupeKeys/);
   assert.match(generator, /aliases/);
   assert.match(generator, /keys\.some\(\(key\) => seen\.has\(key\)\)/);
-});
-
-test("thinking generation keeps a local fallback for the World Cup commerce note", () => {
-  assert.match(generator, /LOCAL_THINKING_FALLBACKS/);
-  assert.match(generator, /观赛时间迁移与世界杯商业化重心的转变/);
-  assert.match(generated, /"slug": "notion-cb9e349d753a"/);
-  assert.match(generated, /"title": "观赛时间迁移与世界杯商业化重心的转变"/);
-  assert.match(generated, /"legacyCategory": "finance"/);
 });

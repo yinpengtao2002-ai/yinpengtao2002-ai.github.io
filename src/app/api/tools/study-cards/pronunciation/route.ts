@@ -1,6 +1,5 @@
-import { NextRequest } from "next/server";
-import { getSpeechProvider, type SpeechProvider } from "@/lib/ai/providers";
-import { enforceRateLimit } from "@/lib/security/rate-limit";
+import { getSpeechProvider, type SpeechProvider } from "../../../../../lib/ai/providers.ts";
+import { enforceRateLimit } from "../../../../../lib/security/rate-limit.ts";
 
 const SPEECH_TIMEOUT_MS = 20000;
 const PRONUNCIATION_RATE_LIMIT = { keyPrefix: "api-study-cards-pronunciation", limit: 30, windowMs: 60_000 };
@@ -31,7 +30,7 @@ function hasConfiguredSpeechProvider(provider: SpeechProvider) {
   return Boolean(provider.apiKey && provider.apiUrl);
 }
 
-function shouldUsePublicDevProxy(req: NextRequest, provider: SpeechProvider) {
+function shouldUsePublicDevProxy(req: Request, provider: SpeechProvider) {
   const host = req.headers.get("host") || "";
   const isLocalhost = /^(localhost|127\.0\.0\.1|\[::1\])(?::\d+)?$/.test(host);
   return process.env.NODE_ENV === "development" && isLocalhost && !hasConfiguredSpeechProvider(provider);
@@ -46,7 +45,7 @@ function sanitizePronunciationInput(value: unknown) {
   return normalized;
 }
 
-async function proxyToPublicPronunciationApi(word: string) {
+async function proxyToPublicPronunciationApi(word: string, requestId: string) {
   const response = await fetch(PUBLIC_STUDY_CARDS_PRONUNCIATION_API_URL, {
     method: "POST",
     headers: {
@@ -57,11 +56,12 @@ async function proxyToPublicPronunciationApi(word: string) {
   });
 
   if (!response.ok) {
-    const detail = await response.text().catch(() => "");
+    await response.body?.cancel().catch(() => undefined);
     return Response.json(
       {
-        error: detail.slice(0, 240) || "线上发音服务暂时不可用。",
+        error: "发音服务暂时不可用，请稍后重试。",
         errorCode: "TTS_UPSTREAM_FAILED",
+        requestId,
       },
       { status: response.status },
     );
@@ -193,7 +193,7 @@ async function fetchWikimediaCommonsPronunciation(word: string): Promise<Pronunc
   return fetchAudioUrl(searchAudioUrl);
 }
 
-async function callSpeechProvider(provider: SpeechProvider, word: string) {
+async function callSpeechProvider(provider: SpeechProvider, word: string, requestId: string) {
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), provider.timeoutMs);
 
@@ -216,8 +216,9 @@ async function callSpeechProvider(provider: SpeechProvider, word: string) {
     });
 
     if (!response.ok) {
-      const detail = await response.text().catch(() => "");
-      throw new Error(detail.slice(0, 500) || `Upstream responded with ${response.status}`);
+      await response.body?.cancel().catch(() => undefined);
+      console.error(JSON.stringify({ event: "tts_provider_http_error", requestId, status: response.status, provider: provider.model }));
+      throw new Error("Speech provider request failed.");
     }
 
     return {
@@ -229,13 +230,13 @@ async function callSpeechProvider(provider: SpeechProvider, word: string) {
   }
 }
 
-async function callSpeechProviderWithFallbackModels(provider: SpeechProvider, word: string) {
+async function callSpeechProviderWithFallbackModels(provider: SpeechProvider, word: string, requestId: string) {
   const models = Array.from(new Set([provider.model, ...TTS_FALLBACK_MODELS].filter(Boolean)));
   let lastError: unknown = null;
 
   for (const model of models) {
     try {
-      return await callSpeechProvider({ ...provider, model }, word);
+      return await callSpeechProvider({ ...provider, model }, word, requestId);
     } catch (error) {
       lastError = error;
     }
@@ -244,7 +245,8 @@ async function callSpeechProviderWithFallbackModels(provider: SpeechProvider, wo
   throw lastError instanceof Error ? lastError : new Error("发音服务暂时不可用。");
 }
 
-export async function POST(req: NextRequest) {
+export async function POST(req: Request) {
+  const requestId = crypto.randomUUID();
   const rateLimitError = await enforceRateLimit(req, PRONUNCIATION_RATE_LIMIT);
 
   if (rateLimitError) {
@@ -259,10 +261,10 @@ export async function POST(req: NextRequest) {
 
   const provider = getSpeechProvider(SPEECH_TIMEOUT_MS);
   if (shouldUsePublicDevProxy(req, provider)) {
-    return proxyToPublicPronunciationApi(word);
+    return proxyToPublicPronunciationApi(word, requestId);
   }
 
-  const dictionaryAudio = await fetchDictionaryPronunciation(word);
+  const dictionaryAudio = await fetchDictionaryPronunciation(word).catch(() => null);
   if (dictionaryAudio) {
     return new Response(dictionaryAudio.audio, {
       headers: {
@@ -272,7 +274,7 @@ export async function POST(req: NextRequest) {
     });
   }
 
-  const wikimediaAudio = await fetchWikimediaCommonsPronunciation(word);
+  const wikimediaAudio = await fetchWikimediaCommonsPronunciation(word).catch(() => null);
   if (wikimediaAudio) {
     return new Response(wikimediaAudio.audio, {
       headers: {
@@ -287,7 +289,7 @@ export async function POST(req: NextRequest) {
   }
 
   try {
-    const audio = await callSpeechProviderWithFallbackModels(provider, word);
+    const audio = await callSpeechProviderWithFallbackModels(provider, word, requestId);
     const contentType = audio.contentType;
     return new Response(audio.audio, {
       headers: {
@@ -295,12 +297,12 @@ export async function POST(req: NextRequest) {
         "Cache-Control": "public, max-age=86400",
       },
     });
-  } catch (error) {
-    const message = error instanceof Error ? error.message : "发音服务暂时不可用。";
+  } catch {
     return Response.json(
       {
-        error: message,
+        error: "发音服务暂时不可用，请稍后重试。",
         errorCode: "TTS_UPSTREAM_FAILED",
+        requestId,
       },
       { status: 502 },
     );

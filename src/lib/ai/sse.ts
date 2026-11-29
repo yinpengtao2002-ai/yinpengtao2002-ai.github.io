@@ -59,6 +59,37 @@ export function createSseDataDecoder(onData: (data: string) => void): SseDataDec
   };
 }
 
+export function createProviderSseDecoder(onText: (text: string) => void) {
+  let state: "reading" | "complete" | "interrupted" = "reading";
+  const parser = createSseDataDecoder((data) => {
+    if (state !== "reading") return;
+    if (data.trim() === "[DONE]") {
+      state = "complete";
+      return;
+    }
+    let frame;
+    try {
+      frame = JSON.parse(data);
+    } catch {
+      return;
+    }
+    const choice = frame?.choices?.[0];
+    const content = choice?.delta?.content;
+    if (typeof content === "string" && content) onText(content);
+    if (frame?.error || choice?.finish_reason) {
+      state = !frame?.error && choice.finish_reason === "stop" ? "complete" : "interrupted";
+    }
+  });
+  return {
+    push: parser.push,
+    get ended() { return state !== "reading"; },
+    finish() {
+      parser.finish();
+      return state === "complete";
+    },
+  };
+}
+
 export function createSseDecoder(onEvent: (event: SiteSseEvent) => void): SseDataDecoder {
   let done = false;
   return createSseDataDecoder((data) => {

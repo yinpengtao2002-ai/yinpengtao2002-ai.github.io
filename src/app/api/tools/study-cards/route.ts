@@ -160,7 +160,7 @@ async function proxyToPublicStudyCardsApi(body: {
   content: string;
   difficulty: string;
   cardCount: number;
-}) {
+}, signal: AbortSignal) {
   const response = await fetch(PUBLIC_STUDY_CARDS_API_URL, {
     method: "POST",
     headers: {
@@ -168,12 +168,13 @@ async function proxyToPublicStudyCardsApi(body: {
       "User-Agent": "Mozilla/5.0 (compatible; YinPengtaoWebsiteLocalPreview/1.0)",
     },
     body: JSON.stringify(body),
+    signal,
   });
 
-  const payload = await response.json().catch(() => null);
   if (!response.ok) {
+    await response.body?.cancel().catch(() => undefined);
     return Response.json(
-      payload || {
+      {
         error: "线上 AI 接口暂时不可用，请稍后再试。",
         errorCode: "PUBLIC_PROXY_FAILED",
       },
@@ -181,11 +182,13 @@ async function proxyToPublicStudyCardsApi(body: {
     );
   }
 
+  const payload = await response.json();
   const expectedMode = isLikelyWordList(body.content) ? "word-list" : "article";
   return Response.json(normalizeStudyCardResult(payload, body.cardCount, expectedMode));
 }
 
 export async function POST(req: NextRequest) {
+  const requestId = crypto.randomUUID();
   const rateLimitError = await enforceRateLimit(req, STUDY_CARDS_RATE_LIMIT);
 
   if (rateLimitError) {
@@ -214,7 +217,7 @@ export async function POST(req: NextRequest) {
 
     const providers = getChatProviders(CHAT_PRIMARY_TIMEOUT_MS);
     if (shouldUsePublicDevProxy(req, providers)) {
-      return proxyToPublicStudyCardsApi({ content, difficulty, cardCount });
+      return proxyToPublicStudyCardsApi({ content, difficulty, cardCount }, req.signal);
     }
 
     const prompt = buildStudyCardPrompt({ content, difficulty, cardCount });
@@ -227,6 +230,8 @@ export async function POST(req: NextRequest) {
       ],
       {
         jsonMode: true,
+        requestId,
+        signal: req.signal,
         maxTokens: 3200,
         contentValidator: (aiText) => {
           normalizeStudyCardResult(extractJsonObject(aiText), cardCount, expectedMode);
@@ -239,29 +244,23 @@ export async function POST(req: NextRequest) {
       return Response.json(normalizeStudyCardResult(parsed, cardCount, expectedMode));
     }
 
-    const lastAttempt = providerResult.attempts.at(-1);
-    const lastError = providerResult.error || lastAttempt?.error || "API not configured";
-    const lastModel = lastAttempt?.model ?? providers[0]?.model ?? "unknown";
-
     if (!hasConfiguredProvider(providers)) {
       return Response.json(
         {
           error: "当前环境没有配置 AI 接口密钥。",
           errorCode: "API_NOT_CONFIGURED",
-          detail: lastError,
-          model: lastModel,
+          requestId,
         },
         { status: 503 }
       );
     }
 
-    const isTimeout = lastError.toLowerCase().includes("timed out");
+    const isTimeout = providerResult.errorCode === "provider_timeout";
     return Response.json(
       {
         error: isTimeout ? "生成超时了，请缩短输入内容后再试。" : "AI 生成没有成功，请再试一次。",
         errorCode: isTimeout ? "AI_TIMEOUT" : "AI_GENERATION_FAILED",
-        detail: lastError,
-        model: lastModel,
+        requestId,
       },
       { status: isTimeout ? 504 : 503 }
     );

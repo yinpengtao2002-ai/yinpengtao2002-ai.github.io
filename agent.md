@@ -150,7 +150,7 @@ Current models:
 - DeepSeek (`deepseek-v4-pro`) stays as the fallback model and requires its own `DEEPSEEK_API_KEY`; it uses `DEEPSEEK_API_URL`, defaulting to `https://api.deepseek.com/chat/completions`.
 - Provider order defaults to `primary,deepseek` and can be overridden explicitly with `AI_PROVIDER_ORDER`.
 - Production public AI routes use Upstash when `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN` are configured, but fall back to process memory limiting when they are missing or temporarily unavailable. Strict access-code routes can set `requirePersistentBackend: true` and still fail closed.
-- Private tools use `PRIVATE_TOOL_ACCESS_KEY` as the human-entered code and a separate high-entropy `PRIVATE_TOOL_TOKEN_SECRET` for signed, scoped two-hour tokens. The formal Finance AI assistant remains public.
+- The finance beta uses `PRIVATE_TOOL_ACCESS_KEY`. The Lucas workbench uses its own `LUCAS_WORKBENCH_ACCESS_KEY`. The two codes and the high-entropy `PRIVATE_TOOL_TOKEN_SECRET` must be distinct. Each v2 token grants one tool for two hours. The finance AI assistant remains public.
 - Do not hard-code real AI secrets in the repo. Configure production keys in Vercel environment variables.
 - Do not reintroduce the old generic fallback variables (`CHAT_API_URL` / `CHAT_API_KEY`); that key path is deprecated.
 - Local development chat falls back to local content unless `.env.local` provides at least one provider key.

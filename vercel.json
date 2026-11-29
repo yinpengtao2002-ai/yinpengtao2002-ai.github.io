@@ -1,0 +1,8 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "functions": {
+    "src/app/api/chat/route.ts": { "supportsCancellation": true },
+    "src/app/api/tools/finance-ai-assistant/route.ts": { "supportsCancellation": true },
+    "src/app/api/tools/study-cards/route.ts": { "supportsCancellation": true }
+  }
+}

@@ -3,7 +3,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 
-const EMPTY_COMMIT_COMMAND = "git commit --allow-empty";
+const CONTENT_PATH = "src/lib/data/generated/content.ts";
 
 function loadLocalEnvFile(filePath) {
   if (!existsSync(filePath)) return;
@@ -44,7 +44,7 @@ function hasLocalNotionEnv() {
 }
 
 function generatedContentStatus() {
-  return run("git", ["status", "--short", "--", "src/lib/data/generated/content.ts"], { capture: true });
+  return run("git", ["status", "--short", "--", CONTENT_PATH], { capture: true });
 }
 
 function currentBranch() {
@@ -61,7 +61,6 @@ function printUsage() {
   console.log("说明：");
   console.log("- 本地有 Notion 环境变量时，会先执行 npm run gen 拉取最新文章。");
   console.log("- 使用 --deploy 时，如果本地没有 Notion 环境变量，会创建空提交并推送，用线上构建读取 Vercel 环境变量。");
-  console.log(`- 空提交使用：${EMPTY_COMMIT_COMMAND}`);
   console.log("");
 }
 
@@ -98,14 +97,14 @@ async function main() {
     throw new Error("无法确认当前 Git 分支，已停止推送。");
   }
 
-  const status = generatedContentStatus();
+  const status = hasEnv && generatedContentStatus();
   if (status) {
     console.log("检测到本地生成内容变化，准备提交。");
-    run("git", ["add", "src/lib/data/generated/content.ts"]);
-    run("git", ["commit", "-m", "Sync Notion content"]);
+    run("git", ["add", "--", CONTENT_PATH]);
+    run("git", ["commit", "--only", "-m", "Sync Notion content", "--", CONTENT_PATH]);
   } else {
     console.log("本地没有文件变化，创建空提交以触发线上 Notion 同步。");
-    run("git", ["commit", "--allow-empty", "-m", "Sync Notion content"]);
+    run("git", ["commit", "--allow-empty", "--only", "-m", "Sync Notion content"]);
   }
 
   run("git", ["push", "origin", branch]);

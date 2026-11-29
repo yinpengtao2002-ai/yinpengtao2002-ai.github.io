@@ -25,7 +25,7 @@ function ProjectDescription({ className = "" }: { className?: string }) {
       <ul>
         <li>支持 CSV、XLS 和 XLSX，上传后读取可用工作表和明细行。</li>
         <li>建议包含月份、销量、维度字段以及净收入、成本、边际或利润等指标。</li>
-        <li>上传数据只保留在当前浏览器页面中，刷新后清空。</li>
+        <li>工作簿在浏览器内读取和计算，刷新后清空。提问会将问题、相关对话、字段和期间，以及解读所需的分组名称和汇总数值发送到模型服务。</li>
       </ul>
     </section>
   );

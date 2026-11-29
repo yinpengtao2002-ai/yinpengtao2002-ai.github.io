@@ -1,19 +1,15 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
-import { PRIVATE_TOOL_ACCESS_HEADER } from "../private-tool-access/constants.ts";
+import { isPrivateToolScope, PRIVATE_TOOL_ACCESS_HEADER, type PrivateToolScope } from "../private-tool-access/constants.ts";
 
 export { PRIVATE_TOOL_ACCESS_HEADER };
 
 const TOKEN_TTL_MS = 2 * 60 * 60 * 1000;
 const TOKEN_AUDIENCE = "lucas-private-tools";
-const TOKEN_SCOPES = [
-  "lucas:stock-decision",
-  "finance:profit-structure",
-] as const;
 
 export type PrivateToolAccessTokenPayload = {
-  v: 1;
+  v: 2;
   aud: string;
-  scope: string[];
+  scope: [PrivateToolScope];
   iat: number;
   exp: number;
 };
@@ -23,8 +19,12 @@ export type PrivateToolTokenExpectation = {
   scope?: string;
 };
 
-function readAccessKey() {
-  return process.env.PRIVATE_TOOL_ACCESS_KEY?.trim() || "";
+function readAccessKey(scope: PrivateToolScope) {
+  const beta = process.env.PRIVATE_TOOL_ACCESS_KEY?.trim();
+  const owner = process.env.LUCAS_WORKBENCH_ACCESS_KEY?.trim();
+  const signingSecret = readTokenSecret();
+  if (beta === owner || (signingSecret && (beta === signingSecret || owner === signingSecret))) return "";
+  return (scope === "lucas:stock-decision" ? owner : beta) || "";
 }
 
 function readTokenSecret() {
@@ -42,12 +42,12 @@ function safeEqual(left: string, right: string) {
   return leftBuffer.length === rightBuffer.length && timingSafeEqual(leftBuffer, rightBuffer);
 }
 
-export function isPrivateToolAccessConfigured() {
-  return Boolean(readAccessKey() && readTokenSecret());
+export function isPrivateToolAccessConfigured(scope: PrivateToolScope) {
+  return Boolean(readAccessKey(scope) && readTokenSecret());
 }
 
-export function isPrivateToolAccessKeyValid(key: unknown) {
-  const secret = readAccessKey();
+export function isPrivateToolAccessKeyValid(scope: PrivateToolScope, key: unknown) {
+  const secret = readAccessKey(scope);
 
   if (!secret || typeof key !== "string") {
     return false;
@@ -56,7 +56,7 @@ export function isPrivateToolAccessKeyValid(key: unknown) {
   return safeEqual(key.trim(), secret);
 }
 
-export function createPrivateToolAccessToken(now = Date.now()) {
+export function createPrivateToolAccessToken(scope: PrivateToolScope, now = Date.now()) {
   const secret = readTokenSecret();
 
   if (!secret) {
@@ -64,9 +64,9 @@ export function createPrivateToolAccessToken(now = Date.now()) {
   }
 
   const payload: PrivateToolAccessTokenPayload = {
-    v: 1,
+    v: 2,
     aud: TOKEN_AUDIENCE,
-    scope: [...TOKEN_SCOPES],
+    scope: [scope],
     iat: Math.floor(now / 1000),
     exp: Math.floor((now + TOKEN_TTL_MS) / 1000),
   };
@@ -80,10 +80,10 @@ export function decodePrivateToolAccessToken(token: string): PrivateToolAccessTo
   try {
     const payload = JSON.parse(Buffer.from(encodedPayload, "base64url").toString("utf8")) as Partial<PrivateToolAccessTokenPayload>;
     if (
-      payload.v !== 1 ||
+      payload.v !== 2 ||
       typeof payload.aud !== "string" ||
       !Array.isArray(payload.scope) ||
-      !payload.scope.every((item) => typeof item === "string") ||
+      payload.scope.length !== 1 || !isPrivateToolScope(payload.scope[0]) ||
       typeof payload.iat !== "number" ||
       typeof payload.exp !== "number"
     ) {
@@ -119,7 +119,7 @@ export function verifyPrivateToolAccessToken(
   }
 
   if (expectation.audience && payload.aud !== expectation.audience) return false;
-  if (expectation.scope && !payload.scope.includes(expectation.scope)) return false;
+  if (expectation.scope && payload.scope[0] !== expectation.scope) return false;
 
   return safeEqual(signature, sign(encodedPayload, secret));
 }

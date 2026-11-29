@@ -46,6 +46,37 @@ function approx(actual, expected, message) {
   );
 }
 
+test("calendar-month comparisons distinguish a missing month from a member with no activity", () => {
+  const samples = [
+    { 月份: "2025-12", 国家: "甲", 销量: 1, 净收入: 100 },
+    { 月份: "2026-01", 国家: "甲", 销量: 1, 净收入: 110 },
+    { 月份: "2026-01", 国家: "乙", 销量: 1, 净收入: 20 },
+    { 月份: "2026-03", 国家: "甲", 销量: 1, 净收入: 120 },
+  ];
+  const schema = inferFinanceSchema(samples);
+  const rank = (period) => buildBarRank(samples, schema, { metric: "净收入", dimension: "国家", period, comparison: "mom" });
+  const missing = rank("2026-03");
+  assert.equal(missing.items[0].changeValue, null);
+  assert.equal(missing.items[0].changeShare, null);
+  assert.equal(missing.missingComparisonPeriod, "2026-02");
+  assert.equal(missing.fullScan, undefined);
+  assert.deepEqual(rank("2026-01").items.map((item) => [item.label, item.changeValue]), [["甲", 10], ["乙", 20]]);
+  const newMember = buildMetricSnapshot(samples, schema, {
+    metric: "净收入", filters: { 国家: ["乙"] }, period: "2026-01", comparisons: ["mom"],
+  });
+  assert.equal(newMember.mom.changeValue, 20);
+  assert.equal(newMember.mom.changeRate, null);
+  const firstMonth = buildMetricSnapshot(samples, schema, { metric: "净收入", period: "2026-03", comparisons: ["mom"] });
+  assert.equal(firstMonth.mom.changeValue, null);
+  const scenarios = [...samples.map((sample) => ({ 数据口径: "实际", ...sample })),
+    { 月份: "2026-02", 国家: "甲", 数据口径: "预算", 销量: 1, 净收入: 90 }];
+  const actual = buildBarRank(scenarios, inferFinanceSchema(scenarios), {
+    metric: "净收入", dimension: "国家", period: "2026-03", comparison: "mom", filters: { 数据口径: ["实际"] },
+  });
+  assert.equal(actual.missingComparisonPeriod, "2026-02");
+  assert.equal(actual.items[0].changeValue, null);
+});
+
 test("finance AI schema infers month, sales, dimensions, total metrics, and unit metrics", () => {
   const schema = inferFinanceSchema(rows);
 

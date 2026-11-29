@@ -95,10 +95,11 @@ test("shared AI provider helper reports empty provider content with finish reaso
   }
 });
 
-test("shared AI provider helper never returns an upstream error body to callers", async () => {
+test("upstream error bodies stay out of responses and logs", async (t) => {
   const { callFirstConfiguredProvider } = await importProviderHelper();
   const originalFetch = global.fetch;
   global.fetch = async () => new Response("secret account quota and gateway details", { status: 429 });
+  const logger = t.mock.method(console, "error", () => {});
 
   try {
     const result = await callFirstConfiguredProvider(
@@ -110,8 +111,75 @@ test("shared AI provider helper never returns an upstream error body to callers"
     assert.equal(result.ok, false);
     assert.doesNotMatch(result.error, /secret|quota|gateway/i);
     assert.doesNotMatch(result.attempts[0].error, /secret|quota|gateway/i);
+    assert.doesNotMatch(JSON.stringify(logger.mock.calls.map((call) => call.arguments)), /secret|quota|gateway/i);
   } finally {
     global.fetch = originalFetch;
+  }
+});
+
+for (const stop of ["client cancelled", "deadline expired"]) {
+  test(`a provider call ends without starting a fallback when ${stop}`, async (t) => {
+    const { callFirstConfiguredProvider } = await importProviderHelper();
+    const controller = new AbortController();
+    const calls = [];
+    t.mock.method(globalThis, "fetch", async (_url, { signal }) => {
+      calls.push(signal);
+      return new Promise((_resolve, reject) => signal.addEventListener("abort", () => reject(signal.reason), { once: true }));
+    });
+    const cancelled = stop === "client cancelled";
+    const resultPromise = callFirstConfiguredProvider(
+      [makeProvider(), makeProvider({ model: "backup" })], [],
+      { jsonMode: false, signal: controller.signal, totalTimeoutMs: cancelled ? 1000 : 20 },
+    );
+    if (cancelled) controller.abort();
+    const result = await resultPromise;
+    assert.equal(result.errorCode, cancelled ? "request_cancelled" : "provider_timeout");
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0].aborted, true);
+  });
+}
+
+test("an early transient failure may use a configured fallback before the deadline", async (t) => {
+  const { callFirstConfiguredProvider } = await importProviderHelper();
+  const calls = [];
+  t.mock.method(console, "error", () => {});
+  t.mock.method(globalThis, "fetch", async (_url, init) => {
+    const { model } = JSON.parse(init.body);
+    calls.push(model);
+    return model === "primary" ? new Response(null, { status: 503 })
+      : Response.json({ choices: [{ message: { content: "完整回答" } }] });
+  });
+  const result = await callFirstConfiguredProvider(
+    [makeProvider({ model: "primary" }), makeProvider({ model: "backup" })], [],
+    { jsonMode: false, totalTimeoutMs: 1000 },
+  );
+  assert.equal(result.content, "完整回答");
+  assert.deepEqual(calls, ["primary", "backup"]);
+});
+
+test("deployed AI routes opt into client cancellation on Vercel", async () => {
+  const config = JSON.parse(await readProjectFile("vercel.json"));
+  for (const path of ["chat", "tools/finance-ai-assistant", "tools/study-cards"]) {
+    const file = `src/app/api/${path}/route.ts`;
+    assert.equal(config.functions[file]?.supportsCancellation, true);
+    assert.match(await readProjectFile(file), /req\.signal/);
+  }
+});
+
+test("provider SSE requires a completion marker and distinguishes truncated text", async () => {
+  const { createProviderSseDecoder } = await import("../src/lib/ai/sse.ts");
+  const encode = (data) => new TextEncoder().encode(`data: ${typeof data === "string" ? data : JSON.stringify(data)}\n\n`);
+  const stop = (reason) => ({ choices: [{ finish_reason: reason }] });
+  for (const [frames, complete] of [
+    [["[DONE]"], true], [[stop("stop")], true], [[], false],
+    [[stop("length"), "[DONE]"], false], [[{ error: { message: "upstream" } }, "[DONE]"], false],
+  ]) {
+    const text = [];
+    const decoder = createProviderSseDecoder((s) => text.push(s));
+    decoder.push(encode({ choices: [{ delta: { content: "一段文字" } }] }));
+    for (const frame of frames) decoder.push(encode(frame));
+    assert.equal(decoder.finish(), complete);
+    assert.deepEqual(text, ["一段文字"]);
   }
 });
 

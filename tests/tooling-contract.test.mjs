@@ -144,7 +144,7 @@ test("project exposes a manual Notion content sync command", () => {
   assert.match(notionSyncScript, /NOTION_FINANCE_DATABASE_ID/);
   assert.match(notionSyncScript, /npm run gen/);
   assert.match(notionSyncScript, /--deploy/);
-  assert.match(notionSyncScript, /git commit --allow-empty/);
+  assert.match(notionSyncScript, /"--allow-empty", "--only"/);
   assert.match(notionSyncScript, /src\/lib\/data\/generated\/content\.ts/);
   assert.doesNotMatch(notionSyncScript, /NOTION_TOKEN=/);
 });

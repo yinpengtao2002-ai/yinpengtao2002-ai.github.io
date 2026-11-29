@@ -60,11 +60,11 @@ src/lib/data/generated/content.ts
 - `content/` 目录下的本地 Markdown
 - Notion 数据库中的已发布文章
 
-如果本地没有 Notion 环境变量，生成脚本会复用现有 `content.ts` 里的 Notion 内容，避免本地构建时误把文章清空。
+没有配置数据源的栏目会沿用现有 `content.ts` 中的快照。同步成功的栏目以 Notion 当前勾选「已发布」的文章为准，撤稿后会从目录、站点地图和文章路由移除。手动同步发布只提交生成的内容文件，其他已暂存文件保留在暂存区。
 
 ## 环境变量
 
-这些变量通常放在 Vercel 的项目环境变量里；基础页面在本地没有密钥也可以运行，但生产 AI 接口缺少 Upstash 配置时会按安全设计返回 503。
+这些变量通常放在 Vercel 的项目环境变量里。公开 AI 接口在缺少 Upstash 时使用实例内限流，生产访问码接口在缺少 Upstash 时返回 503。
 
 本地调试时可以复制 `.env.example`：
 
@@ -106,10 +106,11 @@ UPSTASH_REDIS_REST_TOKEN
 
 ```text
 PRIVATE_TOOL_ACCESS_KEY
+LUCAS_WORKBENCH_ACCESS_KEY
 PRIVATE_TOOL_TOKEN_SECRET
 ```
 
-`PRIVATE_TOOL_ACCESS_KEY` 是人工输入的访问码，`PRIVATE_TOOL_TOKEN_SECRET` 是独立的高熵签名密钥，两者必须不同。不要把真实值写进 `.env.example` 或任何 Git 跟踪文件。已经连接 Vercel 项目的本地环境可以用 `npx vercel env pull .env.local` 拉取开发变量。
+`PRIVATE_TOOL_ACCESS_KEY` 仅用于利润模型内测，`LUCAS_WORKBENCH_ACCESS_KEY` 仅用于私人工作台。两个访问码和高熵签名密钥 `PRIVATE_TOOL_TOKEN_SECRET` 应使用三个不同的值。签发的凭证只包含一项工具权限，有效期两小时。旧版双权限凭证需要重新登录。真实值存放在部署环境中。
 
 ## 单车指标变动归因模型
 

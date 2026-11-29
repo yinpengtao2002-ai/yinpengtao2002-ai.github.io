@@ -147,10 +147,11 @@ export function getLocalFallbackResponse(
             item.title.includes("随笔") ||
             item.description.includes("随笔")
         ));
+        const ferry = cards.find((item) => item.href === "/thinking-lab/moonlight-ferry");
         return withOfflineNotice({
-            response: cards.length > 0
-                ? "你要找的是 [月光渡口](/thinking-lab/moonlight-ferry)。它属于【工具与思考】里的个人写作样本。"
-                : "【工具与思考】暂时没有匹配内容。",
+            response: ferry
+                ? `你要找的是 [${ferry.title}](${ferry.href})。它属于【工具与思考】里的个人写作样本。`
+                : cards.length ? "这些是【工具与思考】里已发布的写作片段。" : "【工具与思考】暂时没有匹配内容。",
             contentCards: cards.length > 0 ? cards : thinkingContent,
             cardType: "thinking",
         }, options.includeOfflineNotice);

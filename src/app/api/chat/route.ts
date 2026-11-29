@@ -4,7 +4,7 @@ import { getChatProviders } from "../../../lib/ai/providers.ts";
 import { financeModels, getFinanceModelBySlug, type FinanceModelItem } from "../../../lib/finance/modelRegistry.ts";
 import { enforceRateLimit } from "../../../lib/security/rate-limit.ts";
 import { parsePublicChatRequest, parseRetryAfterSeconds, type PublicAiError } from "../../../lib/ai/public-api.ts";
-import { createSseDataDecoder } from "../../../lib/ai/sse.ts";
+import { createProviderSseDecoder } from "../../../lib/ai/sse.ts";
 
 const CHAT_PRIMARY_TIMEOUT_MS = 18000;
 const CHAT_RATE_LIMIT = { keyPrefix: "api-chat", limit: 30, windowMs: 60_000 };
@@ -187,6 +187,7 @@ export async function POST(req: Request) {
   let lastRetryAfter: number | undefined;
 
   for (const provider of chatProviders) {
+    if (req.signal.aborted) return publicErrorResponse(requestId, 499, "request_cancelled", "请求已取消。");
     if (!provider.apiKey || !provider.apiUrl) continue;
 
     const controller = new AbortController();
@@ -226,13 +227,12 @@ export async function POST(req: Request) {
       if (response.status === 429) {
         lastRetryAfter = parseRetryAfterSeconds(response.headers.get("Retry-After"));
       }
-      const detail = await response.text().catch(() => "");
+      await response.body?.cancel().catch(() => undefined);
       console.error(JSON.stringify({
         event: "chat_upstream_http_error",
         requestId,
         provider: provider.model,
         status: response.status,
-        detail: detail.slice(0, 500),
       }));
       controller.abort();
     } catch (error) {
@@ -242,7 +242,6 @@ export async function POST(req: Request) {
         requestId,
         provider: provider.model,
         status: lastStatus,
-        error: error instanceof Error ? error.message : "unknown error",
       }));
       controller.abort();
     } finally {
@@ -267,45 +266,29 @@ export async function POST(req: Request) {
   const readableStream = new ReadableStream<Uint8Array>({
     async start(controller) {
       let emittedDone = false;
-      let upstreamDone = false;
       const emitDone = () => {
         if (emittedDone) return;
         emittedDone = true;
         controller.enqueue(encoder.encode("data: [DONE]\n\n"));
       };
-      const parser = createSseDataDecoder((data) => {
-        if (data.trim() === "[DONE]") {
-          upstreamDone = true;
-          emitDone();
-          return;
-        }
-        try {
-          const parsed = JSON.parse(data) as { choices?: Array<{ delta?: { content?: unknown } }> };
-          const content = parsed.choices?.[0]?.delta?.content;
-          if (typeof content === "string" && content) {
-            controller.enqueue(encoder.encode(`data: ${JSON.stringify({ text: content })}\n\n`));
-          }
-        } catch {
-          // Ignore one malformed event while preserving later complete SSE events.
-        }
+      const parser = createProviderSseDecoder((text) => {
+        controller.enqueue(encoder.encode(`data: ${JSON.stringify({ text })}\n\n`));
       });
       const totalTimeoutId = setTimeout(() => activeController.abort(), STREAM_TOTAL_TIMEOUT_MS);
 
       try {
-        while (!upstreamDone) {
+        while (!parser.ended) {
           const { done, value } = await readWithIdleTimeout(reader);
           if (done) break;
           parser.push(value);
         }
-        parser.finish();
-        if (upstreamDone) await reader.cancel().catch(() => undefined);
+        if (!parser.finish()) throw new Error("Incomplete chat response");
         emitDone();
         controller.close();
-      } catch (error) {
+      } catch {
         console.error(JSON.stringify({
           event: "chat_upstream_stream_error",
           requestId,
-          error: error instanceof Error ? error.message : "unknown error",
         }));
         controller.enqueue(encoder.encode(`data: ${JSON.stringify({
           error: "AI 服务连接中断，请重试。",
