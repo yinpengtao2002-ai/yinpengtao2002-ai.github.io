@@ -920,6 +920,7 @@ function parseNumeric(value) {
 function normalizeImportedValue(driver, value) {
     const numeric = parseNumeric(value);
     if (!Number.isFinite(numeric)) return NaN;
+    if (driver.impact === "negative") return Math.abs(numeric);
     if (driver.kind === "percent" && Math.abs(numeric) > 0 && Math.abs(numeric) <= 1) {
         return numeric * 100;
     }
@@ -1697,7 +1698,7 @@ function getTemplateRows() {
             "部分": getTemplatePart(driver),
             "名称": getTemplateName(driver),
             "口径": getTemplateBasis(driver),
-            "基准值": getTemplateDisplayValue(driver, value),
+            "基准值": getTemplateDisplayValue(driver, driver.impact === "negative" && value ? -value : value),
             "单位": getTemplateUnit(driver)
         };
     });

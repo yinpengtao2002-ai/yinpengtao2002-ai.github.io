@@ -1702,6 +1702,16 @@ export default function FinanceAIAssistantTool() {
   const [isDropActive, setIsDropActive] = useState(false);
   const chatEndRef = useRef<HTMLDivElement | null>(null);
   const questionInputRef = useRef<HTMLTextAreaElement | null>(null);
+  const conversationRef = useRef<AbortController | null>(null);
+
+  useEffect(() => () => conversationRef.current?.abort(), []);
+
+  function replaceConversation() {
+    conversationRef.current?.abort();
+    conversationRef.current = new AbortController();
+    setBusy(false);
+    return conversationRef.current.signal;
+  }
 
   const canAsk = Boolean(workbook) && !busy;
   const hasAskedQuestion = messages.some((message) => message.role === "user");
@@ -1743,19 +1753,21 @@ export default function FinanceAIAssistantTool() {
   }, [input, busy, workbook]);
 
   async function handleFile(file: File) {
+    const signal = replaceConversation();
     setBusy(true);
     setError("");
 
     try {
       const parsed = await parseFile(file);
+      if (signal.aborted) return;
       const nextSchema = inferFinanceSchema(parsed.previewRows);
       setWorkbook(parsed.workbook);
       setSchema(nextSchema);
       setMessages([buildDataSummaryMessage(parsed.workbook, nextSchema)]);
     } catch (uploadError) {
-      setError(uploadError instanceof Error ? uploadError.message : "文件读取失败，请换一个 CSV/XLS/XLSX 文件。");
+      if (!signal.aborted) setError(uploadError instanceof Error ? uploadError.message : "文件读取失败，请换一个 CSV/XLS/XLSX 文件。");
     } finally {
-      setBusy(false);
+      if (!signal.aborted) setBusy(false);
     }
   }
 
@@ -1790,13 +1802,14 @@ export default function FinanceAIAssistantTool() {
     setError("请拖入 CSV、XLS 或 XLSX 格式的经营明细。");
   }
 
-  async function callAI(mode: "plan" | "explain", body: Record<string, unknown>): Promise<APIResponse> {
+  async function callAI(mode: "plan" | "explain", body: Record<string, unknown>, signal: AbortSignal): Promise<APIResponse> {
     const response = await fetch("/api/tools/finance-ai-assistant", {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
       },
       body: JSON.stringify({ mode, ...body }),
+      signal,
     });
     const payload = await response.json().catch(() => ({})) as APIResponse;
 
@@ -1810,7 +1823,8 @@ export default function FinanceAIAssistantTool() {
   async function handleSubmit(questionOverride?: string) {
     const question = (questionOverride ?? input).trim();
 
-    if (!question) {
+    const signal = conversationRef.current?.signal;
+    if (!question || busy || !signal || signal.aborted) {
       return;
     }
 
@@ -1854,7 +1868,8 @@ export default function FinanceAIAssistantTool() {
         question,
         schema,
         state: stateForPlanning,
-      });
+      }, signal);
+      if (signal.aborted) return;
       if (!plan.modules?.length) {
         throw new Error("AI 这次没有返回可执行的分析计划，请直接重试一次。");
       }
@@ -1886,7 +1901,8 @@ export default function FinanceAIAssistantTool() {
       void callAI("explain", {
         question,
         computedSummary,
-      }).then((analysis) => {
+      }, signal).then((analysis) => {
+        if (signal.aborted) return;
         const assumptionText = analysis.assumptions?.length
           ? `口径：${analysis.assumptions.join("；")}`
           : fallbackAssumptionText;
@@ -1901,6 +1917,7 @@ export default function FinanceAIAssistantTool() {
             : message
         )));
       }).catch((explainError) => {
+        if (signal.aborted) return;
         const reason = explainError instanceof Error ? explainError.message : "文字解读暂时失败。";
         setMessages((current) => current.map((message) => (
           message.id === provisionalAssistantId
@@ -1913,6 +1930,7 @@ export default function FinanceAIAssistantTool() {
         )));
       });
     } catch (submitError) {
+      if (signal.aborted) return;
       setMessages((current) => [
         ...current,
         {
@@ -1922,18 +1940,20 @@ export default function FinanceAIAssistantTool() {
         },
       ]);
     } finally {
-      setBusy(false);
+      if (!signal.aborted) setBusy(false);
     }
   }
 
   function startNewConversation() {
     if (!workbook || !schema) return;
+    replaceConversation();
     setInput("");
     setError("");
     setMessages([buildDataSummaryMessage(workbook, schema)]);
   }
 
   function resetData() {
+    replaceConversation();
     setWorkbook(null);
     setSchema(null);
     setInput("");

@@ -94,7 +94,7 @@ test("Plotly finance workbenches resize charts after the control console changes
     assert.match(source, /function schedulePlotResize\(\)\s*\{[\s\S]*(?:window\.requestAnimationFrame|requestAnimationFrame|lifecycle\.frame)\(resizePlotlyCharts\)[\s\S]*(?:window\.setTimeout|setTimeout|lifecycle\.timeout)\(resizePlotlyCharts,\s*\d+\)/, `${label} should schedule an immediate and delayed resize`);
   });
 
-  const businessToggle = businessEngine.match(/function setSidebarOpen\(open\)\s*\{([\s\S]*?)\n    \}/);
+  const businessToggle = businessEngine.match(/function setSidebarOpen\([^)]*\)\s*\{([\s\S]*?)\n    \}/);
   assert.ok(businessToggle, "business sidebar toggle should be declared");
   assert.match(businessToggle[1], /schedulePlotResize\(\)/);
 
@@ -218,7 +218,7 @@ test("monthly trend keeps the base table schema business-facing", () => {
   assert.match(monthlyEngine, /createTemplateDataSheet\(window\.XLSX,\s*rows,\s*headers\)/);
   assert.match(monthlyEngine, /createTemplateInfoSheet/);
   assert.match(monthlyEngine, /function findTemplateHeaderRowIndex/);
-  assert.match(monthlyEngine, /sheet_to_json\(sheet,\s*\{\s*header:\s*1/);
+  assert.match(monthlyEngine, /const options = \{ header: 1,[\s\S]*?sheet_to_json\(sheet, \{ \.\.\.options, raw: true \}\)[\s\S]*?sheet_to_json\(sheet, \{ \.\.\.options, raw: false \}\)/);
   assert.match(monthlyEngine, /const LOCKED_MONTH_COLUMN\s*=\s*"月份"/);
   assert.match(monthlyEngine, /function volumeMetricColumn\(/);
   assert.match(monthlyEngine, /function buildTrendMetricDefinitions\(/);

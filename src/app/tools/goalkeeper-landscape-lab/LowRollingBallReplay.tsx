@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Goal, RotateCcw, Shield } from "lucide-react";
 import styles from "./GoalkeeperLandscapeLab.module.css";
 
@@ -81,6 +81,12 @@ function sampleStyle(sample: ReplaySample) {
   };
 }
 
+async function fetchReplay(signal: AbortSignal): Promise<ReplayTelemetry> {
+  const response = await fetch(REPLAY_API_PATH, { cache: "no-store", signal });
+  if (!response.ok) throw new Error(`Replay API returned ${response.status}`);
+  return response.json();
+}
+
 export default function LowRollingBallReplay({
   scenario,
   scenarios,
@@ -94,31 +100,21 @@ export default function LowRollingBallReplay({
     error: null,
   });
 
-  const loadReplay = useCallback(async (signal?: AbortSignal) => {
-    setReplayState({ status: "loading", telemetry: null, error: null });
-
-    try {
-      const response = await fetch(REPLAY_API_PATH, { cache: "no-store", signal });
-      if (!response.ok) {
-        throw new Error(`Replay API returned ${response.status}`);
-      }
-      const telemetry = (await response.json()) as ReplayTelemetry;
-      setReplayState({ status: "ready", telemetry, error: null });
-    } catch (error) {
-      if (error instanceof DOMException && error.name === "AbortError") return;
-      setReplayState({
-        status: "error",
-        telemetry: null,
-        error: error instanceof Error ? error.message : "Replay failed",
-      });
-    }
-  }, []);
-
   useEffect(() => {
+    if (replayState.status !== "loading") return;
     const controller = new AbortController();
-    loadReplay(controller.signal);
+    void fetchReplay(controller.signal).then(
+      (telemetry) => {
+        if (!controller.signal.aborted) setReplayState({ status: "ready", telemetry, error: null });
+      },
+      (error: unknown) => {
+        if (!controller.signal.aborted) {
+          setReplayState({ status: "error", telemetry: null, error: error instanceof Error ? error.message : "Replay failed" });
+        }
+      },
+    );
     return () => controller.abort();
-  }, [loadReplay]);
+  }, [replayState.status]);
 
   const telemetry = replayState.telemetry;
   const traceSamples = useMemo(() => {
@@ -150,7 +146,7 @@ export default function LowRollingBallReplay({
             type="button"
             aria-label="Replay selected scenario"
             disabled={replayState.status === "loading"}
-            onClick={() => loadReplay()}
+            onClick={() => setReplayState({ status: "loading", telemetry: null, error: null })}
           >
             <RotateCcw aria-hidden="true" />
           </button>

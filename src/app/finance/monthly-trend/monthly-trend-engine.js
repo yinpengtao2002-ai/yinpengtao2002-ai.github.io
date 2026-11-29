@@ -2013,11 +2013,13 @@ export function validateMonthlyUploadRows(rows, schema, source = {}) {
         if (!file) return;
         try {
             const buffer = await file.arrayBuffer();
-            const workbook = window.XLSX.read(buffer, { type: "array", cellDates: true });
+            const workbook = window.XLSX.read(buffer, { type: "array", cellDates: true, raw: true });
             const firstSheet = workbook.SheetNames[0];
             const sheet = workbook.Sheets[firstSheet];
-            const sheetRows = window.XLSX.utils.sheet_to_json(sheet, { header: 1, defval: "", raw: false, blankrows: false });
-            const rows = sheetRowsToObjects(sheetRows);
+            const options = { header: 1, defval: "", blankrows: true };
+            const sheetRows = window.XLSX.utils.sheet_to_json(sheet, { ...options, raw: true });
+            const displayRows = window.XLSX.utils.sheet_to_json(sheet, { ...options, raw: false });
+            const rows = sheetRowsToObjects(sheetRows, displayRows);
             loadRows(rows, file.name);
         } catch (error) {
             console.error(error);
@@ -2066,21 +2068,27 @@ export function validateMonthlyUploadRows(rows, schema, source = {}) {
         return TEMPLATE_HEADERS.concat(extraHeaders);
     }
 
-    function sheetRowsToObjects(sheetRows) {
+    function sheetRowsToObjects(sheetRows, displayRows) {
         const rows = safeArray(sheetRows);
         const headerIndex = findTemplateHeaderRowIndex(rows);
         const headers = safeArray(rows[headerIndex]).map((cell) => String(cell ?? "").trim());
 
-        return rows.slice(headerIndex + 1)
-            .map((row) => {
-                const item = {};
-                headers.forEach((header, index) => {
-                    if (!header) return;
-                    item[header] = Array.isArray(row) && index < row.length ? row[index] : "";
-                });
-                return item;
-            })
-            .filter((row) => Object.values(row).some((value) => String(value ?? "").trim() !== ""));
+        const records = rows.slice(headerIndex + 1).map((row) => {
+            const item = {};
+            headers.forEach((header, index) => {
+                if (header) item[header] = row[index] ?? "";
+            });
+            return item;
+        });
+        const dimensions = inferColumns(records).dimensionColumns;
+        for (const dimension of dimensions) {
+            const column = headers.indexOf(dimension);
+            records.forEach((row, index) => {
+                const label = displayRows[headerIndex + 1 + index]?.[column];
+                if (label != null && label !== "") row[dimension] = label;
+            });
+        }
+        return records.filter((row) => Object.values(row).some((value) => String(value ?? "").trim() !== ""));
     }
 
     function findTemplateHeaderRowIndex(rows) {

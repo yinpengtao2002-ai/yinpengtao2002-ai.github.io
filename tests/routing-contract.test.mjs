@@ -8,7 +8,7 @@ const sitemap = await readFile(new URL("../src/app/sitemap.ts", import.meta.url)
 const globals = await readFile(new URL("../src/app/globals.css", import.meta.url), "utf8");
 const clientShell = await readFile(new URL("../src/components/ClientShell.tsx", import.meta.url), "utf8");
 const navigation = await readFile(new URL("../src/components/layout/SiteNavigation.tsx", import.meta.url), "utf8");
-const thinkingClient = await readFile(new URL("../src/components/thinking/ThinkingLabClient.tsx", import.meta.url), "utf8");
+const thinkingClient = await readFile(new URL("../src/components/thinking/ThinkingLabIndex.tsx", import.meta.url), "utf8");
 const thinkingLabContent = await readFile(new URL("../src/lib/data/thinkingLabContent.ts", import.meta.url), "utf8");
 const subtitleWorkbenchPage = await readFile(
   new URL("../src/app/tools/subtitle-workbench/page.tsx", import.meta.url),
@@ -67,7 +67,7 @@ test("subtitle workbench route opens the hosted app directly instead of embeddin
 });
 
 test("margin analysis iframe carries a static asset version", () => {
-  assert.match(marginAnalysisPage, /MARGIN_ANALYSIS_TOOL_VERSION\s*=\s*"20261004-attribution-overview"/);
+  assert.match(marginAnalysisPage, /MARGIN_ANALYSIS_TOOL_VERSION\s*=\s*"20261129-upload-fields"/);
   assert.match(
     marginAnalysisPage,
     /src=\{`\/tools\/margin-analysis\/index\.html\?v=\$\{MARGIN_ANALYSIS_TOOL_VERSION\}`\}/
@@ -100,7 +100,7 @@ test("thinking lab separates usable tools from reading content", () => {
 test("thinking lab is a compact two-column index with article chips and quick tools", () => {
   assert.match(thinkingClient, /TOOLS & THINKING/);
   assert.match(thinkingClient, /className="thinking-index-title"/);
-  assert.match(thinkingClient, /可直接打开的 AI 工具、创作片段与思考记录。/);
+  assert.match(thinkingClient, /AI 工具、创作片段与思考记录。/);
   assert.match(thinkingClient, /thinking-index-shell/);
   assert.match(thinkingClient, /thinking-filter-chips/);
   assert.match(thinkingClient, /快捷工具/);

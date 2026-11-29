@@ -8,7 +8,7 @@ const productStage = await readFile(new URL("../src/components/home/ProductStage
 const heroModelStage = await readFile(new URL("../src/components/home/HeroModelStage.tsx", import.meta.url), "utf8").catch(() => "");
 const financeSection = await readFile(new URL("../src/components/home/HomeFinanceSection.tsx", import.meta.url), "utf8");
 const thinkingSection = await readFile(new URL("../src/components/home/HomeThinkingSection.tsx", import.meta.url), "utf8");
-const thinkingLab = await readFile(new URL("../src/components/thinking/ThinkingLabClient.tsx", import.meta.url), "utf8");
+const thinkingLab = await readFile(new URL("../src/components/thinking/ThinkingLabIndex.tsx", import.meta.url), "utf8");
 const thinkingLabContent = await readFile(new URL("../src/lib/data/thinkingLabContent.ts", import.meta.url), "utf8");
 const contactSection = await readFile(new URL("../src/components/home/HomeContactSection.tsx", import.meta.url), "utf8");
 const globals = await readFile(new URL("../src/app/globals.css", import.meta.url), "utf8");
@@ -695,16 +695,12 @@ test("home thinking mobile stacks category cards vertically", () => {
 
 test("thinking lab separates tools from source-backed reading categories", () => {
   assert.match(thinkingLab, /THINKING_CATEGORY_ORDER = \["全部", "AI创作", "思考记录"\]/);
-  assert.match(thinkingLab, /useSearchParams/);
-  assert.match(thinkingLab, /searchParams\.get\("category"\)/);
-  assert.match(thinkingLab, /decodeURIComponent/);
   assert.match(thinkingLab, /function getDisplayCategory/);
   assert.match(thinkingLab, /item\.source === "hosted-tool"/);
   assert.match(thinkingLab, /toolItems/);
   assert.match(thinkingLab, /contentItems/);
   assert.match(thinkingLab, /item\.legacyCategory === "ai"/);
   assert.match(thinkingLab, /item\.legacyCategory === "finance"/);
-  assert.match(thinkingLab, /setActiveCategory/);
   assert.match(thinkingLab, /thinking-main-grid/);
   assert.match(thinkingLab, /thinking-content-panel/);
   assert.match(thinkingLab, /thinking-tools-panel/);

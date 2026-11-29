@@ -595,6 +595,11 @@ function processLoadedData(rows, sourceName, fieldRoleOverrides = {}) {
         return;
     }
     rows = validated.rows;
+    const periodSelection = selectDefaultComparisonPeriods(rows.map(row => row.Month));
+    if (periodSelection.months.length < 2) {
+        showMarginValidationDialog('至少需要两个有效月份，才能比较基期和当期。');
+        return;
+    }
 
     // 3. 存储并切换 UI。显式填写的全零业务行仍是合法数据，必须保留。
     AppState.rawRows = rows;
@@ -606,16 +611,8 @@ function processLoadedData(rows, sourceName, fieldRoleOverrides = {}) {
     AppState.availableDimsInData = dimCols;
     AppState.customDimNames = { ...DEFAULT_DIMENSION_NAMES, ...normalizedInput.dimNames };
 
-    // 提取月份
-    const periodSelection = selectDefaultComparisonPeriods(rows.map(r => r['Month']));
-    AppState.months = periodSelection.months;
-
-    if (AppState.months.length < 2) {
-        showMarginValidationDialog('至少需要两个有效月份，才能比较基期和当期。');
-        return;
-    }
-
     // 默认基期和当期
+    AppState.months = periodSelection.months;
     AppState.baseMonth = periodSelection.baseMonth;
     AppState.currMonth = periodSelection.currMonth;
 
@@ -686,10 +683,7 @@ function analyzeUploadHeaders(sourceHeaders, metricRolesByHeader = {}, sampleRow
     const hasExplicitDenominator = sourceHeaders.some(sourceHeader => (
         getMetricRoleForHeader(sourceHeader, metricRolesByHeader) === 'denominator'
     ));
-    const denominatorHeader = sourceHeaders.find(sourceHeader => (
-        getMetricRoleForHeader(sourceHeader, metricRolesByHeader) === 'denominator'
-        || getMappedColumnName(sourceHeader, columnMapping) === 'Sales Volume'
-    )) || '销量';
+    let denominatorHeader = '销量';
     let hasMonth = false;
     let hasSalesVolume = false;
 
@@ -703,6 +697,7 @@ function analyzeUploadHeaders(sourceHeaders, metricRolesByHeader = {}, sampleRow
         }
         if (metricRole === 'denominator' || (!hasExplicitDenominator && metricRole !== 'numerator' && mappedColumn === 'Sales Volume')) {
             columnKeyBySource[sourceHeader] = 'Sales Volume';
+            denominatorHeader = sourceHeader;
             hasSalesVolume = true;
         }
     });
@@ -720,14 +715,15 @@ function analyzeUploadHeaders(sourceHeaders, metricRolesByHeader = {}, sampleRow
         const numericRate = populatedValues.length
             ? populatedValues.filter(value => SharedFinanceCore.parseFinanceNumber(value).status === 'valid').length / populatedValues.length
             : 0;
-        const isMetric = override === 'metric'
-            || metricRole === 'numerator'
+        const legacyDim = getLegacyDimensionKey(sourceHeader);
+        const knownDimension = Boolean(legacyDim) || isKnownMarginDimensionHeader(sourceHeader);
+        const inferredMetric = metricRole === 'numerator'
             || mappedColumn === 'Total Margin'
             || isKnownMarginMetricHeader(sourceHeader)
-            || (populatedValues.length > 0 && numericRate >= 0.8);
+            || (!knownDimension && numericRate >= 0.8);
 
         if (override === 'ignore') return;
-        if (isMetric) {
+        if (override === 'metric' || (!override && inferredMetric)) {
             const metricKey = `Metric_${metricColumns.length + 1}`;
             const metricType = deriveMetricTypeFromHeader(sourceHeader);
             metricColumns.push({
@@ -741,12 +737,11 @@ function analyzeUploadHeaders(sourceHeaders, metricRolesByHeader = {}, sampleRow
         }
 
         if (mappedColumn === 'Sales Volume') return;
-        if (!override && populatedValues.length === 0 && !isKnownMarginDimensionHeader(sourceHeader)) {
+        if (!override && populatedValues.length === 0 && !knownDimension) {
             ambiguousColumns.push(sourceHeader);
             return;
         }
 
-        const legacyDim = getLegacyDimensionKey(sourceHeader);
         const dimKey = legacyDim && !dimCols.includes(legacyDim)
             ? legacyDim
             : getNextDimensionKey(dimCols);
@@ -2464,7 +2459,7 @@ function triggerUpdate() {
     if (globalBase.avgMargin === null || globalCurr.avgMargin === null) {
         AppState.calculationResults = { globalBase, globalCurr, totalDiff: null, levelResults: [] };
         renderCharts();
-        showMessage('error', '所选期间销量为 0，单位指标无法计算，结果显示为 —。');
+        showMessage('error', `所选期间${getDenominatorLabel()}为 0，指标无法计算，结果显示为 —。`);
         return;
     }
     const totalDiff = globalCurr.avgMargin - globalBase.avgMargin;
@@ -2710,6 +2705,7 @@ function buildAttributionOverview(levelResults, dimNames = AppState.customDimNam
 
     const format = getMetricDisplayFormat();
     const unitMetricLabel = getUnitMetricLabel();
+    const denominatorLabel = getDenominatorLabel();
     const firstDimName = dimNames[first.dim] || first.dim;
     const base = Number(first.levelAvgMarginBase) || 0;
     const curr = Number(first.levelAvgMarginCurr) || 0;
@@ -2721,7 +2717,7 @@ function buildAttributionOverview(levelResults, dimNames = AppState.customDimNam
         ? `两期${unitMetricLabel}基本持平。`
         : dominantIsRate
             ? `变动主要来自费率效应：同一${firstDimName}内的${unitMetricLabel}变化贡献 ${formatContributionLabel(firstTotals.rate, format)}；结构效应贡献 ${formatContributionLabel(firstTotals.mix, format)}。`
-            : `变动主要来自结构效应：${firstDimName}之间的销量占比变化贡献 ${formatContributionLabel(firstTotals.mix, format)}；费率效应贡献 ${formatContributionLabel(firstTotals.rate, format)}。`;
+            : `变动主要来自结构效应：${firstDimName}之间的${denominatorLabel}占比变化贡献 ${formatContributionLabel(firstTotals.mix, format)}；费率效应贡献 ${formatContributionLabel(firstTotals.rate, format)}。`;
 
     const dimensionRows = levelResults.map((lr, level) => {
         const totals = getLevelTotals(lr);
@@ -2753,7 +2749,7 @@ function buildAttributionOverview(levelResults, dimNames = AppState.customDimNam
             <div class="bridge-step ${toneClass(firstTotals.mix)}">
                 <span>结构效应</span>
                 <strong>${escapeHTML(formatContributionLabel(firstTotals.mix, format))}</strong>
-                <em>${escapeHTML(firstDimName)}之间的销量占比变化</em>
+                <em>${escapeHTML(firstDimName)}之间的${escapeHTML(denominatorLabel)}占比变化</em>
             </div>
             <span class="bridge-arrow" aria-hidden="true">→</span>
             <div class="bridge-step ${toneClass(firstTotals.rate)}">

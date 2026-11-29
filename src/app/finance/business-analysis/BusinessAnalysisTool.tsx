@@ -10,7 +10,6 @@ export default function BusinessAnalysisTool() {
     useEffect(() => {
         let cancelled = false;
         let engine: FinanceBrowserEngine | undefined;
-        setBootError("");
 
         void bootFinanceBrowserEngine({
             engineName: "BusinessAnalysisModel",
@@ -40,11 +39,20 @@ export default function BusinessAnalysisTool() {
             {bootError ? (
                 <div className="engine-load-error" role="alert">
                     <span>{bootError}</span>
-                    <button type="button" className="btn btn-secondary" onClick={() => setBootAttempt((value) => value + 1)}>重试加载</button>
+                    <button
+                        type="button"
+                        className="btn btn-secondary"
+                        onClick={() => {
+                            setBootError("");
+                            setBootAttempt((value) => value + 1);
+                        }}
+                    >
+                        重试加载
+                    </button>
                 </div>
             ) : null}
-            <aside id="business-sidebar" className="sidebar">
-                <button id="sidebar-toggle" className="sidebar-toggle" type="button" title="收起控制台" aria-label="收起控制台">
+            <aside id="business-sidebar" className="sidebar" inert>
+                <button id="sidebar-toggle" className="sidebar-toggle" type="button" title="收起控制台" aria-label="收起控制台" aria-controls="business-sidebar">
                     ‹
                 </button>
 
@@ -150,7 +158,7 @@ export default function BusinessAnalysisTool() {
 
             <div id="sidebar-backdrop" className="sidebar-backdrop" aria-hidden="true" />
 
-            <button id="sidebar-expand" className="sidebar-expand" type="button" style={{ display: "none" }} title="展开控制台" aria-label="展开控制台">
+            <button id="sidebar-expand" className="sidebar-expand" type="button" style={{ display: "none" }} title="展开控制台" aria-label="展开控制台" aria-controls="business-sidebar">
                 控制台
             </button>
 

@@ -96,6 +96,7 @@ const {
         { key: "unitVariableSalesCost", section: "variable", mode: "replace", labels: ["单车变动销售费用", "变动销售费用单车", "unitVariableSalesCost"] },
         { key: "netRevenueAmount", section: "variable", mode: "add", labels: ["净收入", "营业收入", "收入", "revenue", "netRevenue"] },
         { key: "materialCostAmount", section: "variable", mode: "add", labels: ["材料成本", "直接材料", "materialCost"] },
+        { key: "totalCostAmount", section: "variable", mode: "add", labels: ["成本", "总成本", "成本总额", "cost", "totalCost"] },
         { key: "variableManufacturingCostAmount", section: "variable", mode: "add", labels: ["变动制造费用", "制造变动费用", "variableManufacturingCost"] },
         { key: "variableSalesCostAmount", section: "variable", mode: "add", labels: ["变动销售费用", "销售变动费用", "variableSalesCost"] },
         { key: "contributionMarginAmount", section: "variable", mode: "add", labels: ["边际", "边际总额", "贡献边际", "毛利额", "contributionMargin", "Total Margin"] },
@@ -124,7 +125,7 @@ const {
         filteredData: [],
         operationSourceRows: [],
         subjectSourceRows: [],
-        manualSubjectRows: [],
+        appliedSubjectDrafts: [],
         manualSubjectDrafts: [],
         availableDimensions: DEFAULT_DIMENSIONS.slice(),
         selectedDimensions: DEFAULT_DIMENSIONS.slice(),
@@ -567,34 +568,29 @@ const {
 
     function computePnl(assumptions) {
         const salesVolume = Math.max(0, Number(assumptions.salesVolume || 0));
-        const unitNetRevenueInput = Math.max(0, Number(assumptions.unitNetRevenue || 0));
-        const unitMaterialCostInput = Math.max(0, Number(assumptions.unitMaterialCost || 0));
-        const unitVariableManufacturingCostInput = Math.max(0, Number(assumptions.unitVariableManufacturingCost || 0));
-        const unitVariableSalesCostInput = Math.max(0, Number(assumptions.unitVariableSalesCost || 0));
-        const directNetRevenue = Math.max(0, Number(assumptions.netRevenueAmount || 0));
-        const directMaterialCost = Math.max(0, Number(assumptions.materialCostAmount || 0));
-        const directManufacturingCost = Math.max(0, Number(assumptions.variableManufacturingCostAmount || 0));
-        const directSalesCost = Math.max(0, Number(assumptions.variableSalesCostAmount || 0));
-        const directContributionMargin = Number(assumptions.contributionMarginAmount || 0);
-        const hasDirectContributionMargin = Math.abs(directContributionMargin) > 1e-9;
-        const netRevenue = directNetRevenue || salesVolume * unitNetRevenueInput;
-        let materialCost = directMaterialCost || salesVolume * unitMaterialCostInput;
-        const variableManufacturingCost = directManufacturingCost || salesVolume * unitVariableManufacturingCostInput;
-        const variableSalesCost = directSalesCost || salesVolume * unitVariableSalesCostInput;
-        const hasAnyVariableCost = Boolean(directMaterialCost || directManufacturingCost || directSalesCost || unitMaterialCostInput || unitVariableManufacturingCostInput || unitVariableSalesCostInput);
-
-        if (hasDirectContributionMargin && netRevenue && !hasAnyVariableCost) {
-            materialCost = Math.max(0, netRevenue - directContributionMargin);
+        const unitNetRevenueInput = assumptions.unitNetRevenue ?? 0;
+        const unitMaterialCostInput = Math.abs(assumptions.unitMaterialCost ?? 0);
+        const unitVariableManufacturingCostInput = Math.abs(assumptions.unitVariableManufacturingCost ?? 0);
+        const unitVariableSalesCostInput = Math.abs(assumptions.unitVariableSalesCost ?? 0);
+        const netRevenue = assumptions.netRevenueAmount ?? salesVolume * unitNetRevenueInput;
+        const variableManufacturingCost = Math.abs(assumptions.variableManufacturingCostAmount ?? salesVolume * unitVariableManufacturingCostInput);
+        const variableSalesCost = Math.abs(assumptions.variableSalesCostAmount ?? salesVolume * unitVariableSalesCostInput);
+        let materialCost = Math.abs(assumptions.materialCostAmount ?? salesVolume * unitMaterialCostInput);
+        if (Number.isFinite(assumptions.totalCostAmount)) {
+            // The shared template supplies total cost. The bridge's other cost lines already carry their own amounts.
+            materialCost = Math.abs(assumptions.totalCostAmount) - variableManufacturingCost - variableSalesCost;
+        } else if (assumptions.materialCostAmount == null && assumptions.unitMaterialCost == null && Number.isFinite(assumptions.contributionMarginAmount)) {
+            materialCost = Math.max(0, netRevenue - assumptions.contributionMarginAmount - variableManufacturingCost - variableSalesCost);
         }
 
         const variableCostTotal = materialCost + variableManufacturingCost + variableSalesCost;
-        const contributionMargin = hasDirectContributionMargin ? directContributionMargin : netRevenue - variableCostTotal;
+        const contributionMargin = assumptions.contributionMarginAmount ?? netRevenue - variableCostTotal;
         const unitNetRevenue = salesVolume ? netRevenue / salesVolume : unitNetRevenueInput;
         const unitMaterialCost = salesVolume ? materialCost / salesVolume : unitMaterialCostInput;
         const unitVariableManufacturingCost = salesVolume ? variableManufacturingCost / salesVolume : unitVariableManufacturingCostInput;
         const unitVariableSalesCost = salesVolume ? variableSalesCost / salesVolume : unitVariableSalesCostInput;
         const unitVariableCost = unitMaterialCost + unitVariableManufacturingCost + unitVariableSalesCost;
-        const unitContributionMargin = unitNetRevenue - unitVariableCost;
+        const unitContributionMargin = salesVolume ? contributionMargin / salesVolume : unitNetRevenue - unitVariableCost;
         const fixedSubjects = { ...(assumptions.fixedSubjects || {}) };
         const fixedSubjectTotalValue = fixedSubjectTotal({ fixedSubjects });
         const profit = contributionMargin - fixedSubjectTotalValue;
@@ -719,6 +715,7 @@ const {
             unitVariableSalesCost: valueByAliases(row, p, ["单车变动销售费用", "unitVariableSalesCost"]),
             netRevenueAmount: valueByAliases(row, p, ["净收入", "营业收入", "收入", "netRevenue", "revenue"]),
             materialCostAmount: valueByAliases(row, p, ["材料成本", "直接材料", "materialCost"]),
+            totalCostAmount: valueByAliases(row, p, ["成本", "总成本", "成本总额", "cost", "totalCost"]),
             variableManufacturingCostAmount: valueByAliases(row, p, ["变动制造费用", "制造变动费用", "variableManufacturingCost"]),
             variableSalesCostAmount: valueByAliases(row, p, ["变动销售费用", "销售变动费用", "variableSalesCost"]),
             contributionMarginAmount: valueByAliases(row, p, ["边际", "边际总额", "贡献边际", "毛利额", "contributionMargin", "Total Margin"]),
@@ -741,46 +738,12 @@ const {
     function valueByAliases(row, prefix, aliases) {
         const prefixes = prefix ? [prefix] : ["", "实际"];
         const prefixedAliases = prefixes.flatMap((item) => item ? aliases.map((alias) => `${item}${alias}`) : aliases);
-        return toNumber(pick(row, Array.from(new Set([...prefixedAliases, ...aliases]))));
-    }
-
-    function applyAggregateFallback(row, assumptions, prefix = "") {
-        const p = prefix ? `${prefix}` : "";
-        const netRevenue = valueByAliases(row, p, ["净收入", "营业收入", "netRevenue", "revenue"]);
-        const contributionMargin = valueByAliases(row, p, ["边际", "边际总额", "毛利额", "contributionMargin", "Total Margin"]);
-        const fixedCost = valueByAliases(row, p, ["固定费用", "期间费用", "fixedCost", "opex"]);
-        const profit = valueByAliases(row, p, ["利润总额", "净利润", "profit", "netProfit"]);
-
-        if (!assumptions.netRevenueAmount && netRevenue) assumptions.netRevenueAmount = netRevenue;
-        if (!assumptions.contributionMarginAmount && contributionMargin) assumptions.contributionMarginAmount = contributionMargin;
-        if (!assumptions.profitAmount && profit) assumptions.profitAmount = profit;
-
-        if (!fixedSubjectEntries(assumptions).some((item) => item.subject === "固定费用")) {
-            addFixedSubject(assumptions, "固定费用", fixedCost);
-        }
-
-        return assumptions;
+        const parsed = parseFinanceNumber(pick(row, prefixedAliases));
+        return parsed.status === "valid" ? parsed.value : undefined;
     }
 
     function applyAggregateAssumptions(assumptions) {
-        const salesVolume = assumptions.salesVolume || 1;
-
-        if (!assumptions.unitNetRevenue && assumptions.netRevenueAmount) {
-            assumptions.unitNetRevenue = assumptions.netRevenueAmount / salesVolume;
-        }
-        if (!assumptions.unitMaterialCost && assumptions.materialCostAmount) {
-            assumptions.unitMaterialCost = assumptions.materialCostAmount / salesVolume;
-        }
-        if (!assumptions.unitVariableManufacturingCost && assumptions.variableManufacturingCostAmount) {
-            assumptions.unitVariableManufacturingCost = assumptions.variableManufacturingCostAmount / salesVolume;
-        }
-        if (!assumptions.unitVariableSalesCost && assumptions.variableSalesCostAmount) {
-            assumptions.unitVariableSalesCost = assumptions.variableSalesCostAmount / salesVolume;
-        }
-        if (!assumptions.materialCostAmount && assumptions.contributionMarginAmount && assumptions.netRevenueAmount) {
-            assumptions.materialCostAmount = Math.max(0, assumptions.netRevenueAmount - assumptions.contributionMarginAmount);
-        }
-        if (Math.abs(Number(assumptions.profitAmount || 0)) > 1e-9) {
+        if (Number.isFinite(assumptions.profitAmount)) {
             const preview = computePnl(assumptions);
             const fixedSubjectDelta = preview.profit - assumptions.profitAmount;
             addFixedSubject(assumptions, "利润总额差额", fixedSubjectDelta);
@@ -798,11 +761,12 @@ const {
             "unitVariableSalesCost",
             "netRevenueAmount",
             "materialCostAmount",
+            "totalCostAmount",
             "variableManufacturingCostAmount",
             "variableSalesCostAmount",
             "contributionMarginAmount",
             "profitAmount"
-        ].some((key) => Math.abs(Number(assumptions[key] || 0)) > 1e-9)
+        ].some((key) => Number.isFinite(assumptions[key]))
             || fixedSubjectEntries(assumptions).length > 0;
     }
 
@@ -845,10 +809,11 @@ const {
             "unitVariableSalesCost",
             "netRevenueAmount",
             "materialCostAmount",
+            "totalCostAmount",
             "variableManufacturingCostAmount",
             "variableSalesCostAmount",
             "contributionMarginAmount"
-        ].some((key) => Math.abs(Number(assumptions?.[key] || 0)) > 1e-9);
+        ].some((key) => Number.isFinite(assumptions?.[key]));
     }
 
     function assignDimensions(target, dimensions) {
@@ -878,7 +843,7 @@ const {
             return;
         }
         if (definition.mode === "replace") {
-            assumptions[definition.key] = value || assumptions[definition.key] || 0;
+            assumptions[definition.key] = value;
             return;
         }
         assumptions[definition.key] = Number(assumptions[definition.key] || 0) + value;
@@ -963,28 +928,14 @@ const {
         return [period, ...dimensionValues].join("||");
     }
 
-    function mergeAssumptions(target, source) {
-        Object.entries(source || {}).forEach(([key, value]) => {
-            if (key === "fixedSubjects") {
-                Object.entries(value || {}).forEach(([subject, amount]) => {
-                    target.fixedSubjects = target.fixedSubjects || {};
-                    target.fixedSubjects[subject] = Number(target.fixedSubjects[subject] || 0) + Number(amount || 0);
-                });
-                return;
-            }
-            target[key] = Number(target[key] || 0) + Number(value || 0);
-        });
-        return target;
-    }
-
     function valuesFromLongRow(row) {
         const actualValue = pick(row, ["实际", "实际值", "实际数据", "actual", "Actual"]);
         const budgetValue = pick(row, ["预算", "预算值", "budget", "Budget"]);
         const amountValue = pick(row, ["金额", "数量", "值", "amount", "Amount", "value"]);
         const scenario = scenarioFromRow(row);
         return {
-            actual: actualValue !== undefined ? toNumber(actualValue) : scenario === "actual" ? toNumber(amountValue) : 0,
-            budget: budgetValue !== undefined ? toNumber(budgetValue) : scenario === "budget" ? toNumber(amountValue) : 0
+            actual: actualValue !== undefined ? toNumber(actualValue) : scenario === "actual" && amountValue !== undefined ? toNumber(amountValue) : undefined,
+            budget: budgetValue !== undefined ? toNumber(budgetValue) : scenario === "budget" && amountValue !== undefined ? toNumber(amountValue) : undefined
         };
     }
 
@@ -992,16 +943,23 @@ const {
         return dimensions.map((dimension) => parts.dimensions[dimension] || "").join("||");
     }
 
-    function parseLongRows(rows, dimensionColumns) {
+    function parseLongRows(rows, dimensionColumns, operatingRows) {
         const groups = new Map();
+        const reportedTotals = {};
 
         safeArray(rows).forEach((sourceRow) => {
             const row = normalizeRowKeys(sourceRow);
             const definition = subjectDefinition(row);
             if (!definition) return;
 
-            const isDetail = definition.section === "variable";
-            const dimensions = isDetail ? dimensionsFromRow(row, dimensionColumns, "未分类") : {};
+            const values = valuesFromLongRow(row);
+            if (definition.section === "result" && !dimensionColumns.some((column) => String(row[column] ?? "").trim())) {
+                for (const [scenario, value] of Object.entries(values)) {
+                    if (Number.isFinite(value)) reportedTotals[scenario] = (reportedTotals[scenario] ?? 0) + value;
+                }
+                return;
+            }
+            const dimensions = definition.section === "fixed" ? {} : dimensionsFromRow(row, dimensionColumns, "未分类");
             const parts = {
                 dimensions
             };
@@ -1015,18 +973,26 @@ const {
             }
 
             const group = groups.get(key);
-            const values = valuesFromLongRow(row);
             applySubjectValue(group.actualAssumptions, definition, values.actual);
             applySubjectValue(group.budgetAssumptions, definition, values.budget);
         });
 
-        return Array.from(groups.values())
+        const parsed = Array.from(groups.values())
             .filter((group) => hasMeaningfulAssumptions(group.actualAssumptions) || hasMeaningfulAssumptions(group.budgetAssumptions))
             .map((group) => assignDimensions({
                 actual: computePnl(applyAggregateAssumptions(group.actualAssumptions)),
                 budget: computePnl(applyAggregateAssumptions(group.budgetAssumptions))
             }, group.dimensions))
             .sort((a, b) => Object.values(a.dimensions || {}).join("").localeCompare(Object.values(b.dimensions || {}).join(""), "zh-CN"));
+        if (Object.keys(reportedTotals).length) {
+            const summary = summarize([...operatingRows, ...parsed]);
+            const reconciliation = { actual: emptyPnl(), budget: emptyPnl(), dimensions: {} };
+            for (const [scenario, target] of Object.entries(reportedTotals)) {
+                reconciliation[scenario] = computePnl({ fixedSubjects: { "利润总额差额": summary[scenario].profit - target } });
+            }
+            parsed.push(reconciliation);
+        }
+        return parsed;
     }
 
     function parseWideRows(rows, fieldRoleOverrides = {}) {
@@ -1035,16 +1001,16 @@ const {
         const dimensionColumns = inferWideDimensionColumns(normalizedRows, fieldRoleOverrides);
 
         normalizedRows.forEach((row) => {
-            const actualAssumptions = applyAggregateFallback(row, buildAssumptions(row), "");
-            const budgetAssumptions = applyAggregateFallback(row, buildAssumptions(row, "预算"), "预算");
+            const actualAssumptions = buildAssumptions(row);
+            const budgetAssumptions = buildAssumptions(row, "预算");
             if (!hasMeaningfulAssumptions(actualAssumptions) && !hasMeaningfulAssumptions(budgetAssumptions)) return;
 
             const isDetail = hasOperatingAssumptions(actualAssumptions) || hasOperatingAssumptions(budgetAssumptions);
             const dimensions = isDetail ? dimensionsFromRow(row, dimensionColumns, "未分类") : {};
 
             parsed.push(assignDimensions({
-                actual: computePnl(actualAssumptions),
-                budget: computePnl(budgetAssumptions)
+                actual: computePnl(applyAggregateAssumptions(actualAssumptions)),
+                budget: computePnl(applyAggregateAssumptions(budgetAssumptions))
             }, dimensions));
         });
 
@@ -1058,6 +1024,25 @@ const {
         });
     }
 
+    const UNIT_ASSUMPTION_KEYS = SUBJECT_DEFINITIONS.filter((subject) => subject.mode === "replace").map((subject) => subject.key);
+
+    function summarizeScenarioGroup(rows) {
+        // Older workbooks can put the unit rate on its own row alongside a separate volume row.
+        const sharedRates = {};
+        for (const row of rows) {
+            if (row.salesVolume != null) continue;
+            for (const key of UNIT_ASSUMPTION_KEYS) {
+                if (Number.isFinite(row[key])) sharedRates[key] = row[key];
+            }
+        }
+        const total = emptyPnl();
+        for (const row of rows) {
+            for (const [key, rate] of Object.entries(sharedRates)) row[key] ??= rate;
+            addPnl(total, computePnl(applyAggregateAssumptions(row)));
+        }
+        return finalizePnl(total);
+    }
+
     function parseOperatingDetailScenarioRows(rows, fieldRoleOverrides = {}) {
         const normalizedRows = safeArray(rows).map(normalizeRowKeys);
         const dimensionColumns = inferWideDimensionColumns(normalizedRows, fieldRoleOverrides);
@@ -1067,7 +1052,7 @@ const {
             const scenario = scenarioFromRow(row);
             if (!scenario) return;
 
-            const assumptions = applyAggregateFallback(row, buildAssumptions(row), "");
+            const assumptions = buildAssumptions(row);
             if (!hasMeaningfulAssumptions(assumptions)) return;
 
             const dimensions = dimensionsFromRow(row, dimensionColumns, "未分类");
@@ -1075,20 +1060,19 @@ const {
             if (!groups.has(key)) {
                 groups.set(key, {
                     dimensions,
-                    actualAssumptions: { fixedSubjects: {} },
-                    budgetAssumptions: { fixedSubjects: {} }
+                    actual: [],
+                    budget: []
                 });
             }
 
             const group = groups.get(key);
-            mergeAssumptions(scenario === "budget" ? group.budgetAssumptions : group.actualAssumptions, assumptions);
+            group[scenario].push(assumptions);
         });
 
         return Array.from(groups.values())
-            .filter((group) => hasMeaningfulAssumptions(group.actualAssumptions) || hasMeaningfulAssumptions(group.budgetAssumptions))
             .map((group) => assignDimensions({
-                actual: computePnl(applyAggregateAssumptions(group.actualAssumptions)),
-                budget: computePnl(applyAggregateAssumptions(group.budgetAssumptions))
+                actual: summarizeScenarioGroup(group.actual),
+                budget: summarizeScenarioGroup(group.budget)
             }, group.dimensions))
             .sort((a, b) => Object.values(a.dimensions || {}).join("").localeCompare(Object.values(b.dimensions || {}).join(""), "zh-CN"));
     }
@@ -1100,18 +1084,13 @@ const {
         const sourceRows = safeArray(rows);
         const subjectRows = sourceRows.filter(isLongSubjectRow);
         const operatingRows = sourceRows.filter((row) => !isLongSubjectRow(row));
-        const parseSubjects = () => parseLongRows(
-            subjectRows,
-            inferDimensionColumns(subjectRows.map(normalizeRowKeys), fieldRoleOverrides)
-        );
-        const parseOperating = () => (hasOperatingDetailScenarioRows(operatingRows)
+        const parsed = hasOperatingDetailScenarioRows(operatingRows)
             ? parseOperatingDetailScenarioRows(operatingRows, fieldRoleOverrides)
-            : parseWideRows(operatingRows, fieldRoleOverrides));
-        const parsed = !operatingRows.length
-            ? parseSubjects()
-            : subjectRows.length
-                ? [...parseOperating(), ...parseSubjects()]
-                : parseOperating();
+            : parseWideRows(operatingRows, fieldRoleOverrides);
+        if (subjectRows.length) {
+            const dimensions = inferDimensionColumns(subjectRows.map(normalizeRowKeys), fieldRoleOverrides);
+            parsed.push(...parseLongRows(subjectRows, dimensions, parsed));
+        }
         parsed.availableDimensions = inferAvailableDimensions(parsed);
         return parsed;
     }
@@ -2655,7 +2634,7 @@ const {
         state.subjectSourceRows = [];
         state.manualSubjectDrafts = defaultManualSubjectDrafts();
         renderManualSubjectRows();
-        state.manualSubjectRows = manualSubjectRowsFromDrafts();
+        state.appliedSubjectDrafts = state.manualSubjectDrafts.slice();
         applySourceRows("已加载预算实际对比示例数据，左侧示例固定科目已计入利润总额。");
     }
 
@@ -2729,11 +2708,7 @@ const {
             { subject: "技术开发费", actual: "0.08", budget: "0.07" },
             { subject: "国际固定费用", actual: "0.29", budget: "0.28" },
             { subject: "折旧加摊销", actual: "0.08", budget: "0.08" }
-        ];
-    }
-
-    function hasManualDraftContent(row) {
-        return ["subject", "actual", "budget"].some((field) => String(row?.[field] || "").trim());
+        ].map((draft) => ({ ...draft, fromDemo: true }));
     }
 
     function parseClipboardTable(text) {
@@ -2793,6 +2768,7 @@ const {
             }
 
             const draft = state.manualSubjectDrafts[rowIndex];
+            draft.fromDemo = false;
             cells.forEach((cell, columnOffset) => {
                 const nextField = MANUAL_SUBJECT_FIELDS[startColumn + columnOffset];
                 if (nextField) draft[nextField] = cell;
@@ -2869,8 +2845,8 @@ const {
     function renderManualSubjectRows() {
         const tbody = byId("manual-subject-body");
         if (!tbody) return;
-        if (!state.manualSubjectDrafts.length || !state.manualSubjectDrafts.some(hasManualDraftContent)) {
-            state.manualSubjectDrafts = defaultManualSubjectDrafts();
+        if (!state.manualSubjectDrafts.length) {
+            state.manualSubjectDrafts = [{ subject: "", actual: "", budget: "" }];
         }
 
         tbody.innerHTML = state.manualSubjectDrafts.map((row, index) => `
@@ -2892,7 +2868,6 @@ const {
                 syncManualDrafts();
                 const index = Number(button.getAttribute("data-manual-remove"));
                 state.manualSubjectDrafts.splice(index, 1);
-                if (!state.manualSubjectDrafts.length) state.manualSubjectDrafts = defaultManualSubjectDrafts();
                 renderManualSubjectRows();
             });
         });
@@ -2901,16 +2876,18 @@ const {
     function syncManualDrafts() {
         const tbody = byId("manual-subject-body");
         if (!tbody) return;
-        state.manualSubjectDrafts = Array.from(tbody.querySelectorAll("tr[data-manual-index]")).map((row) => ({
-            subject: row.querySelector('[data-manual-field="subject"]')?.value || "",
-            actual: row.querySelector('[data-manual-field="actual"]')?.value || "",
-            budget: row.querySelector('[data-manual-field="budget"]')?.value || ""
-        }));
+        state.manualSubjectDrafts = Array.from(tbody.querySelectorAll("tr[data-manual-index]")).map((row, index) => {
+            const draft = Object.fromEntries(MANUAL_SUBJECT_FIELDS.map((field) => [
+                field, row.querySelector(`[data-manual-field="${field}"]`)?.value || ""
+            ]));
+            const previous = state.manualSubjectDrafts[index];
+            draft.fromDemo = previous?.fromDemo && MANUAL_SUBJECT_FIELDS.every((field) => draft[field] === previous[field]);
+            return draft;
+        });
     }
 
-    function manualSubjectRowsFromDrafts() {
-        syncManualDrafts();
-        return state.manualSubjectDrafts.flatMap((row) => {
+    function manualSubjectRowsFromDrafts(drafts) {
+        return drafts.flatMap((row) => {
             const subject = String(row.subject || "").trim();
             if (!subject) return [];
 
@@ -2928,16 +2905,15 @@ const {
         });
     }
 
-    function combinedSourceRows() {
-        return [
-            ...safeArray(state.operationSourceRows),
-            ...safeArray(state.subjectSourceRows),
-            ...safeArray(state.manualSubjectRows)
+    function applySourceRows(message, fieldRoleOverrides = {}, upload = {}) {
+        const appliedDrafts = upload.operationSourceRows
+            ? state.appliedSubjectDrafts.filter((draft) => !draft.fromDemo)
+            : state.appliedSubjectDrafts;
+        const rows = [
+            ...(upload.operationSourceRows ?? state.operationSourceRows),
+            ...(upload.subjectSourceRows ?? state.subjectSourceRows),
+            ...manualSubjectRowsFromDrafts(appliedDrafts)
         ];
-    }
-
-    function applySourceRows(message, fieldRoleOverrides = {}) {
-        const rows = combinedSourceRows();
         if (!rows.length) {
             showMessage("error", "还没有可分析的数据，请先上传经营明细或填写科目行。");
             return;
@@ -2955,7 +2931,7 @@ const {
                 onConfirm: (overrides) => applySourceRows(message, {
                     ...fieldRoleOverrides,
                     ...overrides
-                })
+                }, upload)
             });
             return;
         }
@@ -2971,6 +2947,12 @@ const {
             return;
         }
 
+        Object.assign(state, upload);
+        if (upload.operationSourceRows) {
+            state.appliedSubjectDrafts = appliedDrafts;
+            state.manualSubjectDrafts = state.manualSubjectDrafts.filter((draft) => !draft.fromDemo);
+            renderManualSubjectRows();
+        }
         state.rawData = parsed;
         state.availableDimensions = parsed.availableDimensions || inferAvailableDimensions(parsed);
         state.selectedDimensions = defaultSelectedDimensions(state.availableDimensions);
@@ -3081,11 +3063,9 @@ const {
             try {
                 const rows = readUploadRows(file, event.target.result);
                 if (source === "subjects") {
-                    state.subjectSourceRows = rows;
-                    applySourceRows(`已导入科目行 ${rows.length} 行。`);
+                    applySourceRows(`已导入科目行 ${rows.length} 行。`, {}, { subjectSourceRows: rows });
                 } else {
-                    state.operationSourceRows = rows;
-                    applySourceRows(`已导入经营明细 ${rows.length} 行。`);
+                    applySourceRows(`已导入经营明细 ${rows.length} 行。`, {}, { operationSourceRows: rows });
                 }
             } catch (error) {
                 console.error(error);
@@ -3148,18 +3128,24 @@ const {
         if (root) root.dataset.plotResizeObserverBound = "true";
     }
 
-    function setSidebarOpen(open) {
+    function setSidebarOpen(open, moveFocus = false) {
         const root = byId("business-analysis-root");
         const sidebar = byId("business-sidebar");
         const expand = byId("sidebar-expand");
         const toggle = byId("sidebar-toggle");
         if (!root || !sidebar || !expand) return;
 
+        const focusInside = sidebar.contains(document.activeElement);
+        sidebar.inert = !open;
+        sidebar.setAttribute("aria-hidden", String(!open));
         sidebar.classList.toggle("collapsed", !open);
         root.classList.toggle("sidebar-open", open && isMobileSidebarViewport());
         expand.style.display = open ? "none" : "inline-flex";
         expand.setAttribute("aria-expanded", String(open));
         toggle?.setAttribute("aria-expanded", String(open));
+        if (moveFocus || (!open && focusInside)) {
+            (open ? toggle : expand)?.focus({ preventScroll: true });
+        }
         schedulePlotResize();
     }
 
@@ -3185,14 +3171,20 @@ const {
         }
 
         bindOnce(toggle, "click", () => {
-            setSidebarOpen(false);
+            setSidebarOpen(false, true);
         }, "sidebar-toggle");
         bindOnce(expand, "click", () => {
-            setSidebarOpen(true);
+            setSidebarOpen(true, true);
         }, "sidebar-expand");
         bindOnce(backdrop, "click", () => {
-            setSidebarOpen(false);
+            setSidebarOpen(false, true);
         }, "sidebar-backdrop");
+        bindOnce(sidebar, "keydown", (event) => {
+            if (event.key === "Escape" && !event.defaultPrevented && isMobileSidebarViewport()) {
+                event.preventDefault();
+                setSidebarOpen(false, true);
+            }
+        }, "sidebar-escape");
     }
 
     function bindUpload() {
@@ -3283,8 +3275,9 @@ const {
             renderManualSubjectRows();
         }, "btn-add-subject-row");
         bindOnce(byId("btn-apply-subjects"), "click", () => {
-            state.manualSubjectRows = manualSubjectRowsFromDrafts();
-            applySourceRows(`已应用 ${state.manualSubjectRows.length} 行手工科目。`);
+            syncManualDrafts();
+            state.appliedSubjectDrafts = state.manualSubjectDrafts.map((draft) => ({ ...draft }));
+            applySourceRows(`已应用 ${manualSubjectRowsFromDrafts(state.appliedSubjectDrafts).length} 行手工科目。`);
         }, "btn-apply-subjects");
     }
 

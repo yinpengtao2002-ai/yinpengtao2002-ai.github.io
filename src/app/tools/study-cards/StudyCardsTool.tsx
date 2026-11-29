@@ -460,7 +460,6 @@ export default function StudyCardsTool() {
   useEffect(() => {
     if (!loading) return undefined;
 
-    setProgressValue(8);
     const timer = window.setInterval(() => {
       setProgressValue((value) => {
         if (value < 40) return value + 5;

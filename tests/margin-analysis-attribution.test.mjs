@@ -967,7 +967,7 @@ test("loaded data center exposes unit name, current metric selector, and visual 
 test("static margin analysis shell version-busts the shared core and app bundle", () => {
     assert.match(marginAnalysisHtml, /<script src="\.\.\/shared\/finance-core\.js\?v=20260722"><\/script>/);
     assert.match(marginAnalysisHtml, /<link rel="stylesheet" href="styles\.css\?v=20261004-attribution-overview">/);
-    assert.match(marginAnalysisHtml, /<script src="app\.js\?v=20261004-attribution-overview"><\/script>/);
+    assert.match(marginAnalysisHtml, /<script src="app\.js\?v=20261129-upload-fields"><\/script>/);
     assert.doesNotMatch(marginAnalysisHtml, /<script src="app\.js"><\/script>/);
 });
 

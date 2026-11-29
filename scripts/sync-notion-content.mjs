@@ -3,12 +3,6 @@
 import { existsSync, readFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 
-const REQUIRED_NOTION_ENV = [
-  "NOTION_TOKEN",
-  "NOTION_AI_DATABASE_ID",
-  "NOTION_FINANCE_DATABASE_ID",
-];
-
 const EMPTY_COMMIT_COMMAND = "git commit --allow-empty";
 
 function loadLocalEnvFile(filePath) {
@@ -45,7 +39,8 @@ function run(command, args, options = {}) {
 }
 
 function hasLocalNotionEnv() {
-  return REQUIRED_NOTION_ENV.every((key) => Boolean(process.env[key]));
+  const { NOTION_TOKEN, NOTION_AI_DATABASE_ID, NOTION_FINANCE_DATABASE_ID, NOTION_AI_DATA_SOURCE_ID, NOTION_FINANCE_DATA_SOURCE_ID } = process.env;
+  return Boolean(NOTION_TOKEN && (NOTION_AI_DATABASE_ID || NOTION_AI_DATA_SOURCE_ID || NOTION_FINANCE_DATABASE_ID || NOTION_FINANCE_DATA_SOURCE_ID));
 }
 
 function generatedContentStatus() {
@@ -89,7 +84,7 @@ async function main() {
     console.log("检测到本地 Notion 配置，开始拉取 Notion 内容。");
     run("npm", ["run", "gen"]);
   } else {
-    console.log("本地没有完整 Notion 配置，跳过本地拉取。");
+    console.log("本地缺少可用的 Notion 配置，跳过本地拉取。");
     console.log("如果 Notion 配置在 Vercel 上，请使用：npm run sync:notion -- --deploy");
   }
 

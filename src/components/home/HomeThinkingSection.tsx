@@ -145,6 +145,7 @@ export default function HomeThinkingSection() {
                   >
                     <span>{String(index + 1).padStart(2, "0")}</span>
                     <strong>{item.title}</strong>
+                    {item.slug === "subtitle-workbench" && <small>需工作区密码</small>}
                   </Link>
                 ))}
               </div>

@@ -304,8 +304,8 @@ test("spreadsheet parser uses the patched SheetJS npm alias and matching browser
 });
 
 test("Next runtime, Sharp and PostCSS dependencies stay on patched versions", () => {
-  assertVersionAtLeast(packageData.dependencies?.next, "16.3.6", "Next");
-  assertVersionAtLeast(packageData.dependencies?.sharp, "0.35.4", "Sharp");
+  assertVersionAtLeast(packageData.dependencies?.next, "16.4.6", "Next");
+  assertVersionAtLeast(packageData.dependencies?.sharp, "0.35.6", "Sharp");
   assert.equal(packageData.devDependencies?.["eslint-config-next"], packageData.dependencies?.next);
   assert.equal(packageData.overrides?.sharp, packageData.dependencies?.sharp);
   assert.equal(packageData.overrides?.next?.postcss, "8.5.25");
@@ -315,8 +315,8 @@ test("Next runtime, Sharp and PostCSS dependencies stay on patched versions", ()
   const installedEslintConfig = packageLockData.packages?.["node_modules/eslint-config-next"];
   const installedNextPostcss = packageLockData.packages?.["node_modules/next/node_modules/postcss"];
 
-  assertVersionAtLeast(installedNext?.version, "16.3.6", "Resolved Next");
-  assertVersionAtLeast(installedSharp?.version, "0.35.4", "Resolved Sharp");
+  assertVersionAtLeast(installedNext?.version, "16.4.6", "Resolved Next");
+  assertVersionAtLeast(installedSharp?.version, "0.35.6", "Resolved Sharp");
   assert.equal(installedEslintConfig?.version, installedNext?.version);
   assert.ok(installedNextPostcss, "Next should keep a resolved PostCSS dependency in the lockfile");
   assertVersionAtLeast(installedNextPostcss.version, "8.5.25", "Next nested PostCSS");

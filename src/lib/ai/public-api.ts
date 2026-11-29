@@ -39,6 +39,27 @@ function getUtf8ByteLength(value: string) {
   return new TextEncoder().encode(value).byteLength;
 }
 
+export function buildPublicChatRequest(
+  history: PublicChatMessage[],
+  context: Omit<PublicChatRequest, "messages">,
+): PublicChatRequest {
+  const messages: PublicChatMessage[] = [];
+  let bytes = getUtf8ByteLength(JSON.stringify({ messages: [], ...context }));
+  let chars = 0;
+
+  for (let index = history.length - 1; index >= 0 && messages.length < PUBLIC_CHAT_MAX_MESSAGES; index--) {
+    const { role, content } = history[index];
+    if (!content) continue;
+    const message = { role, content: content.slice(0, PUBLIC_CHAT_MAX_MESSAGE_CHARS) };
+    bytes += getUtf8ByteLength(JSON.stringify(message)) + (messages.length ? 1 : 0);
+    chars += message.content.length;
+    if (bytes > PUBLIC_CHAT_MAX_BODY_BYTES || chars > PUBLIC_CHAT_MAX_TOTAL_CHARS) break;
+    messages.push(message);
+  }
+
+  return { messages: messages.reverse(), ...context };
+}
+
 export function parseRetryAfterSeconds(value: string | null | undefined) {
   const normalized = value?.trim() ?? "";
   if (!/^\d+$/.test(normalized)) return undefined;

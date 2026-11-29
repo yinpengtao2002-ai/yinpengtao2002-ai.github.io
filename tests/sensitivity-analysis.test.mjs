@@ -80,6 +80,7 @@ test("imported amount values keep their numeric scale", () => {
     assert.equal(normalizeImportedValue(salesVolumeDriver, "100 万辆"), 100);
     assert.equal(normalizeImportedValue(unitNetRevenueDriver, "13.2 万元/辆"), 13.2);
     assert.equal(normalizeImportedValue(unitMaterialCostDriver, "7.8 万元/辆"), 7.8);
+    assert.equal(normalizeImportedValue(unitMaterialCostDriver, "-7.8 万元/辆"), 7.8);
 });
 
 test("template rows use finance-facing fields instead of implementation keys", () => {
@@ -94,7 +95,7 @@ test("template rows use finance-facing fields instead of implementation keys", (
     assert.equal(unitRevenueRow["基准值"], 1320);
     assert.equal(unitRevenueRow["单位"], "亿元");
     assert.equal(unitCostRow["名称"], "材料成本总额");
-    assert.equal(unitCostRow["基准值"], 780);
+    assert.equal(unitCostRow["基准值"], -780);
     assert.equal(row.Key, undefined);
     assert.equal(row.Description, undefined);
 });

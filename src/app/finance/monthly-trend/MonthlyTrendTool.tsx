@@ -10,7 +10,6 @@ export default function MonthlyTrendTool() {
     useEffect(() => {
         let cancelled = false;
         let engine: FinanceBrowserEngine | undefined;
-        setBootError("");
 
         void bootFinanceBrowserEngine({
             engineName: "MonthlyTrendModel",
@@ -40,7 +39,16 @@ export default function MonthlyTrendTool() {
             {bootError ? (
                 <div className="engine-load-error" role="alert">
                     <span>{bootError}</span>
-                    <button type="button" className="btn btn-secondary" onClick={() => setBootAttempt((value) => value + 1)}>重试加载</button>
+                    <button
+                        type="button"
+                        className="btn btn-secondary"
+                        onClick={() => {
+                            setBootError("");
+                            setBootAttempt((value) => value + 1);
+                        }}
+                    >
+                        重试加载
+                    </button>
                 </div>
             ) : null}
             <aside id="monthly-sidebar" className="sidebar">

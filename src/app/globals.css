@@ -4334,6 +4334,15 @@ h6 {
   transform: translateX(2px);
 }
 
+.home-thinking-preview-item:has(small) {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+}
+
+.home-thinking-preview-item small {
+  font-size: 11px;
+  white-space: nowrap;
+}
+
 .home-thinking-preview-item span {
   color: var(--home-thinking-preview-item-index-text);
   font-family: var(--font-poppins);
@@ -4680,6 +4689,8 @@ h6 {
 
 .thinking-tools-panel {
   position: sticky;
+  grid-column: 2;
+  grid-row: 1;
   top: 88px;
   padding: 16px;
 }
@@ -8244,6 +8255,7 @@ h6 {
 
   .thinking-tools-panel {
     position: static;
+    grid-area: auto;
   }
 
   .thinking-panel-head {

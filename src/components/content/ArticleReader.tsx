@@ -150,6 +150,8 @@ export default function ArticleReader({ article, sectionLabel, backHref }: Artic
     const [activeHeadingId, setActiveHeadingId] = useState("");
 
     useLayoutEffect(() => {
+        // A shared table-of-contents link already specifies the reading position.
+        if (window.location.hash) return;
         const previousScrollRestoration =
             "scrollRestoration" in window.history ? window.history.scrollRestoration : undefined;
 

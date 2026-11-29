@@ -1,9 +1,10 @@
 import { getThinkingBySlug, thinkingContent } from "@/lib/data/generated/content";
 import type { Metadata } from "next";
-import Link from "next/link";
+import { notFound } from "next/navigation";
 import ArticleReader from "@/components/content/ArticleReader";
 
 const BASE_URL = "https://yinpengtao.cn";
+export const dynamicParams = false;
 
 interface PageProps {
   params: Promise<{
@@ -54,16 +55,7 @@ export default async function ThinkingArticlePage({ params }: PageProps) {
   const article = getThinkingBySlug(slug);
 
   if (!article) {
-    return (
-      <div style={{ minHeight: "100vh", background: "var(--background)", display: "flex", alignItems: "center", justifyContent: "center" }}>
-        <div style={{ textAlign: "center" }}>
-          <h1 style={{ fontSize: "1.5rem", fontWeight: 700, color: "var(--foreground)", marginBottom: 16 }}>文章未找到</h1>
-          <Link href="/thinking-lab" style={{ color: "var(--accent)", textDecoration: "underline" }}>
-            返回工具与思考
-          </Link>
-        </div>
-      </div>
-    );
+    notFound();
   }
 
   return (

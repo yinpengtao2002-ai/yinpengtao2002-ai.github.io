@@ -196,7 +196,7 @@
                     <li><strong>下钻阅读</strong>：当某个维度贡献异常时，可以继续下钻到下一层维度查看原因。</li>
                 </ol>
                 <div class="tip-box">
-                    💡 如果某个国家、车型或版型只在其中一期出现，系统会把它视为销量结构变化，而不是费率变化。所有项目汇总后，会与当前图表的<span data-unit-metric-label>单车边际</span>变动一致。
+                    💡 只在其中一期出现的国家、车型或版型，其贡献计入<span data-denominator-label>销量</span>结构变化。所有项目汇总后，会与当前图表的<span data-unit-metric-label>单车边际</span>变动一致。
                 </div>
             </div>
         </details>
@@ -275,7 +275,7 @@
                         </tr>
                         <tr>
                             <td class="product-type">归类逻辑</td>
-                            <td>当前维度看得见的销量占比变化，才会作为当前层的结构效应；当前维度看不见的底层结构变化，会被压进该层的<span data-unit-metric-label>单车边际</span>变化里，多数情况下会表现为费率效应。</td>
+                            <td>当前维度看得见的<span data-denominator-label>销量</span>占比变化，才会作为当前层的结构效应；当前维度看不见的底层结构变化，会被压进该层的<span data-unit-metric-label>单车边际</span>变化里，多数情况下会表现为费率效应。</td>
                             <td>先在最细 SKU 组合上定义结构和费率，再向上汇总。底层新增、退出、组合迁移会直接进入底层拆分，再传导到上层。</td>
                         </tr>
                         <tr>
@@ -331,7 +331,7 @@
 </div>
 
 <!-- JS 模块 (后续任务中逐步实现) -->
-<script src="app.js?v=20261004-attribution-overview"></script>
+<script src="app.js?v=20261129-upload-fields"></script>
 
 </body>
 </html>

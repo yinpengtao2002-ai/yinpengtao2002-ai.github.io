@@ -23,6 +23,7 @@ import {
 } from "@/lib/chatRouteCards";
 import { useViewportProfile } from "@/lib/useLowMotionMode";
 import { createSseDecoder } from "@/lib/ai/sse";
+import { buildPublicChatRequest, PUBLIC_CHAT_MAX_MESSAGE_CHARS } from "@/lib/ai/public-api";
 
 type ContentCardType = "finance" | "thinking";
 
@@ -380,8 +381,6 @@ export default function ChatWidget() {
     const launcherButtonRef = useRef<HTMLButtonElement>(null);
     const chatPanelRef = useRef<HTMLDivElement>(null);
     const inputRef = useRef<HTMLTextAreaElement>(null);
-    const currentFinanceModelSlugRef = useRef<string | null>(null);
-    const currentThinkingArticleHrefRef = useRef<string | null>(null);
     const chatAbortControllerRef = useRef<AbortController | null>(null);
 
     useEffect(() => () => {
@@ -470,60 +469,26 @@ export default function ChatWidget() {
         });
     }, [isMobileLike, isOpen]);
 
-    useEffect(() => {
-        const previousSlug = currentFinanceModelSlugRef.current;
-        if (previousSlug === currentFinanceModelSlug) return;
-
-        currentFinanceModelSlugRef.current = currentFinanceModelSlug;
-        if (!initialized || !currentFinanceModel) return;
-
-        setMessages((prev) => {
-            if (prev.length === 0 || (prev.length === 1 && prev[0]?.id === "greeting")) {
-                return [{
-                    id: "greeting",
+    const pageContext = currentFinanceModel ?? currentThinkingArticleCard;
+    const contextHref = pageContext?.href ?? null;
+    const [previousContextHref, setPreviousContextHref] = useState(contextHref);
+    if (previousContextHref !== contextHref) {
+        setPreviousContextHref(contextHref);
+        if (initialized && pageContext) {
+            if (!messages.length || (messages.length === 1 && messages[0].id === "greeting")) {
+                setMessages([{ id: "greeting", role: "assistant", content: getGreetingMessage(currentFinanceModel, currentThinkingArticleCard) }]);
+            } else {
+                const guidance = currentFinanceModel
+                    ? "接下来我会按这个模型回答字段、步骤、图表和常见误区。"
+                    : "接下来我会围绕这篇文章回答总结、观点、结构和相关内容。";
+                setMessages([...messages, {
+                    id: `context-${messages.length}`,
                     role: "assistant",
-                    content: getModelAssistantGreeting(currentFinanceModel),
-                }];
+                    content: `已切换到「${pageContext.title}」。${guidance}`,
+                }]);
             }
-
-            return [
-                ...prev,
-                {
-                    id: `model-switch-${Date.now()}`,
-                    role: "assistant",
-                    content: `已切换到「${currentFinanceModel.title}」。接下来我会按这个模型回答字段、步骤、图表和常见误区。`,
-                },
-            ];
-        });
-    }, [currentFinanceModel, currentFinanceModelSlug, initialized]);
-
-    useEffect(() => {
-        const currentHref = currentThinkingArticleCard?.href ?? null;
-        const previousHref = currentThinkingArticleHrefRef.current;
-        if (previousHref === currentHref) return;
-
-        currentThinkingArticleHrefRef.current = currentHref;
-        if (!initialized || !currentThinkingArticleCard || currentFinanceModel) return;
-
-        setMessages((prev) => {
-            if (prev.length === 0 || (prev.length === 1 && prev[0]?.id === "greeting")) {
-                return [{
-                    id: "greeting",
-                    role: "assistant",
-                    content: getArticleAssistantGreeting(currentThinkingArticleCard),
-                }];
-            }
-
-            return [
-                ...prev,
-                {
-                    id: `article-switch-${Date.now()}`,
-                    role: "assistant",
-                    content: `已切换到「${currentThinkingArticleCard.title}」。接下来我会围绕这篇文章回答总结、观点、结构和相关内容。`,
-                },
-            ];
-        });
-    }, [currentFinanceModel, currentThinkingArticleCard, initialized]);
+        }
+    }
 
     useEffect(() => {
         if (!isMobileLike || typeof window === "undefined") return;
@@ -556,21 +521,17 @@ export default function ChatWidget() {
         const timeoutId = window.setTimeout(() => controller.abort(), CHAT_API_TIMEOUT_MS);
 
         try {
-            const apiMessages = allMessages
-                .filter((m) => !m.isTyping && m.content)
-                .map((m) => ({ role: m.role, content: m.content }));
+            const request = buildPublicChatRequest(allMessages.filter((message) => !message.isTyping), {
+                currentFinanceModelSlug: currentFinanceModel?.slug ?? null,
+                currentThinkingArticleHref: currentThinkingArticleCard?.href ?? null,
+            });
             const res = await fetch("/api/chat/", {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({
-                    messages: apiMessages,
-                    currentFinanceModelSlug: currentFinanceModel?.slug ?? null,
-                    currentThinkingArticleHref: currentThinkingArticleCard?.href ?? null,
-                }),
+                body: JSON.stringify(request),
                 signal: controller.signal,
             });
             if (!res.ok || !res.body) return false;
-            if (aiAvailable === null) setAiAvailable(true);
             const reader = res.body.getReader();
             let streamFinished = false;
             const decoder = createSseDecoder((event) => {
@@ -613,28 +574,23 @@ export default function ChatWidget() {
         const trimmed = content.trim();
         if (!trimmed || isProcessing) return;
         setCompletionAnnouncement("");
-        const userMessage: Message = { id: `user-${Date.now()}`, role: "user", content: trimmed };
+        const userMessage: Message = { id: `user-${messages.length}`, role: "user", content: trimmed };
         const updatedMessages = [...messages, userMessage];
         setMessages(updatedMessages);
         setInputValue("");
         setIsProcessing(true);
         window.requestAnimationFrame(() => resizeChatInput(inputRef.current, inputMaxHeight));
         setMessages((prev) => [...prev, { id: "typing", role: "assistant", content: "", isTyping: true }]);
-        const assistantMsgId = `assistant-${Date.now()}`;
-        let includeOfflineNotice = false;
-        if (aiAvailable !== false) {
-            const success = await callChatAPI(updatedMessages, assistantMsgId);
-            if (success) {
-                setCompletionAnnouncement("回复已完成");
-                setIsProcessing(false);
-                return;
-            }
-            setAiAvailable(false);
-            includeOfflineNotice = true;
+        const assistantMsgId = `assistant-${messages.length}`;
+        const success = await callChatAPI(updatedMessages, assistantMsgId);
+        setAiAvailable(success);
+        if (success) {
+            setCompletionAnnouncement("回复已完成");
+            setIsProcessing(false);
+            return;
         }
-        await new Promise((r) => setTimeout(r, 600 + Math.random() * 400));
         const result = getLocalFallbackResponse(userMessage.content, financeContent, thinkingContent, {
-            includeOfflineNotice,
+            includeOfflineNotice: aiAvailable !== false,
             currentFinanceModel,
             currentThinkingArticle: currentThinkingArticleCard,
         });
@@ -1241,6 +1197,7 @@ export default function ChatWidget() {
                                         name="chat-input"
                                         ref={inputRef}
                                         value={inputValue}
+                                        maxLength={PUBLIC_CHAT_MAX_MESSAGE_CHARS}
                                         onChange={handleInput}
                                         onFocus={handleInputFocus}
                                         onKeyDown={handleKeyDown}

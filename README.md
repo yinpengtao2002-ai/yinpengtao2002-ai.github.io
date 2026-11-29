@@ -80,6 +80,8 @@ NOTION_AI_DATABASE_ID
 NOTION_FINANCE_DATABASE_ID
 ```
 
+每个数据库只有一个数据源时，脚本会自动选取。一个数据库包含多个数据源时，可用 `NOTION_AI_DATA_SOURCE_ID` 或 `NOTION_FINANCE_DATA_SOURCE_ID` 指定对应的数据源。配置了同步的栏目若拉取失败，构建会返回错误，并保留上次生成的文件。
+
 AI Provider：
 
 ```text

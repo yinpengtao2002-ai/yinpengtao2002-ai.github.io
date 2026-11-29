@@ -246,22 +246,34 @@ function getFinanceRegistryContent() {
 }
 
 async function getNotionContent(category, databaseId, fallbackArticles) {
-    if (!NOTION_TOKEN || !databaseId) {
-        console.log(`  ⏭️  Skipping Notion ${category} (no token or database ID)`);
+    const sourceEnv = `NOTION_${category.toUpperCase()}_DATA_SOURCE_ID`;
+    let sourceId = process.env[sourceEnv];
+    if (!NOTION_TOKEN || (!databaseId && !sourceId)) {
+        console.log(`  ⏭️  Skipping Notion ${category} (no token or source configuration)`);
         if (fallbackArticles.length > 0) {
             console.log(`  ↩️  Reusing ${fallbackArticles.length} existing Notion ${category} articles`);
         }
         return fallbackArticles;
     }
 
-    const { Client } = require('@notionhq/client');
+    const { Client, iteratePaginatedAPI } = require('@notionhq/client');
     const { NotionToMarkdown } = require('notion-to-md');
     const notion = new Client({ auth: NOTION_TOKEN });
     const n2m = new NotionToMarkdown({ notionClient: notion });
 
     try {
-        const response = await notion.databases.query({
-            database_id: databaseId,
+        if (!sourceId) {
+            const database = await notion.databases.retrieve({ database_id: databaseId });
+            const sources = database.data_sources || [];
+            if (sources.length !== 1) {
+                throw new Error(`Database has ${sources.length} data sources. Set ${sourceEnv} to the article data source ID.`);
+            }
+            sourceId = sources[0].id;
+        }
+
+        const pages = iteratePaginatedAPI(notion.dataSources.query, {
+            data_source_id: sourceId,
+            result_type: 'page',
             filter: {
                 property: '已发布',
                 checkbox: { equals: true },
@@ -270,7 +282,7 @@ async function getNotionContent(category, databaseId, fallbackArticles) {
         });
 
         const articles = [];
-        for (const page of response.results) {
+        for await (const page of pages) {
             const props = page.properties;
             const titleProp = props['名称']?.title || [];
             const title = titleProp.map((t) => t.plain_text).join('').trim();
@@ -302,11 +314,7 @@ async function getNotionContent(category, databaseId, fallbackArticles) {
         console.log(`  ✅ Fetched ${articles.length} ${category} articles from Notion`);
         return articles;
     } catch (err) {
-        console.error(`  ⚠️  Notion ${category} fetch failed:`, err.message);
-        if (fallbackArticles.length > 0) {
-            console.log(`  ↩️  Reusing ${fallbackArticles.length} existing Notion ${category} articles`);
-        }
-        return fallbackArticles;
+        throw new Error(`Notion ${category} sync failed: ${err.message}`);
     }
 }
 

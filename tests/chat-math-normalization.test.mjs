@@ -120,7 +120,7 @@ test("chat widget turns finance detail pages into model assistant mode", () => {
   assert.match(chatWidget, /getModelAssistantGreeting/);
   assert.match(chatWidget, /当前模型助手/);
   assert.match(chatWidget, /当前模型：/);
-  assert.match(chatWidget, /currentFinanceModelSlugRef/);
+  assert.match(chatWidget, /previousContextHref !== contextHref/);
   assert.match(chatWidget, /已切换到/);
   assert.match(chatWidget, /字段、步骤、图表和常见误区/);
 });

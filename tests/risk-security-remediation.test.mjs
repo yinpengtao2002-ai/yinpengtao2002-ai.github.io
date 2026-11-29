@@ -27,6 +27,18 @@ test("public chat validation rejects unsafe roles and bounded request violations
   assert.equal(parsePublicChatRequest("x".repeat(64 * 1024 + 1)).errorCode, "request_too_large");
 });
 
+test("chat history keeps the latest question within the API byte, character and message limits", async () => {
+  const { buildPublicChatRequest, parsePublicChatRequest } = await import("../src/lib/ai/public-api.ts");
+  for (const sample of ["短问题", "长".repeat(4200), "a".repeat(4000), "\u0001".repeat(4000)]) {
+    const history = Array.from({ length: 40 }, (_, i) => ({ role: i % 2 ? "assistant" : "user", content: sample }));
+    const latest = { role: "user", content: "继续解释上一项" };
+    const payload = buildPublicChatRequest([...history, latest], { currentThinkingArticleHref: "/thinking-lab/moonlight-ferry" });
+    assert.equal(parsePublicChatRequest(JSON.stringify(payload)).ok, true);
+    assert.deepEqual(payload.messages.at(-1), latest);
+    assert.ok(payload.messages.length > 1);
+  }
+});
+
 test("chat route applies validation before provider calls and returns stable public errors", async () => {
   const route = await readProjectFile("src/app/api/chat/route.ts");
 
