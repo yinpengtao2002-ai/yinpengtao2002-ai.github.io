@@ -34,8 +34,17 @@ test.describe("server-rendered directory", () => {
 });
 
 test("a shared section opens at its heading and missing articles return HTTP 404", async ({ page, request }) => {
-  await page.goto("/thinking-lab/humanities-ai-guide/");
-  const tocLink = page.getByRole("navigation", { name: "文章目录" }).locator('a[href^="#section-"]').last();
+  await page.goto("/thinking-lab/");
+  const articleUrls = await page.getByRole("region", { name: "思考内容" })
+    .getByRole("article").getByRole("link")
+    .evaluateAll((links) => links.map((link) => (link as HTMLAnchorElement).href));
+  const sections = page.getByRole("navigation", { name: "文章目录" }).locator('a[href^="#section-"]');
+  for (const url of articleUrls) {
+    await page.goto(url);
+    if (await sections.count() > 1) break;
+  }
+  const tocLink = sections.last();
+  await expect(tocLink).toBeAttached();
   const fragment = await tocLink.getAttribute("href");
   expect(fragment).toMatch(/^#section-\d+$/);
   const direct = await page.context().newPage();
