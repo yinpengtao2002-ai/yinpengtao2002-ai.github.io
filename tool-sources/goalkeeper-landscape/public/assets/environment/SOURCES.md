@@ -2,7 +2,12 @@
 
 These files are bundled locally so the game does not depend on third-party runtime requests.
 
-Provider: Poly Haven
+## Floodlit Terrace
+
+- File: `floodlit-terrace.webp` (2172 x 724)
+- Original generated artwork for this game. The terrace and sky are a distant backdrop; the foreground, goal, equipment and ball are rendered in 3D.
+
+Provider for the following PBR assets: Poly Haven
 
 ## Autumn Field (Pure Sky)
 

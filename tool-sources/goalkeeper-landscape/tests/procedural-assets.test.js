@@ -514,9 +514,12 @@ describe("procedural 3D assets", () => {
     const field = createFieldGroup();
 
     expect(field.userData.assetSystem).toBe("stylized-reusable-matchday-kit");
-    expect(field.userData.stadiumDressingSystem).toBe("quiet-crowd-scoreboard-training-backdrop");
-    expect(collectByName(field, /^stadium-stand-/).length).toBeGreaterThanOrEqual(5);
-    expect(collectByName(field, /^stadium-crowd-row-/).length).toBeGreaterThanOrEqual(5);
+    expect(field.userData.stadiumDressingSystem).toBe("floodlit-terrace-training-ground");
+    expect(collectByName(field, /^stadium-crowd-/)).toHaveLength(0);
+    const floor = field.getObjectByName("field-training-surface");
+    expect(floor.geometry.parameters.width).toBeGreaterThan(100);
+    expect(floor.geometry.attributes.color.count).toBe(floor.geometry.attributes.position.count);
+    expect(field.getObjectByName("court-painted-boundaries").material.depthWrite).toBe(false);
     expect(collectByName(field, /^stadium-scoreboard-/).length).toBeGreaterThanOrEqual(3);
     expect(collectByName(field, /^stadium-corner-flag-/)).toHaveLength(0);
     expect(collectByName(field, /^stadium-ad-board-/)).toHaveLength(0);

@@ -1380,9 +1380,10 @@ describe("goalkeeper 3D scene tuning", () => {
 
   it("uses a warm stadium lighting rig instead of flat prototype lighting", () => {
     expect(SCENE_TUNING.lighting.assetSystem).toBe("warm-stadium-three-point");
-    expect(SCENE_TUNING.lighting.hemisphereIntensity).toBeGreaterThanOrEqual(2);
-    expect(SCENE_TUNING.lighting.hemisphereGroundColor).toBe("#68737b");
-    expect(SCENE_TUNING.lighting.sunIntensity).toBeGreaterThanOrEqual(2);
+    expect(SCENE_TUNING.lighting.hemisphereIntensity).toBeLessThan(SCENE_TUNING.lighting.sunIntensity);
+    expect(SCENE_TUNING.lighting.hemisphereIntensity).toBeGreaterThan(1.5);
+    expect(SCENE_TUNING.lighting.hemisphereGroundColor).toBe("#888d87");
+    expect(SCENE_TUNING.lighting.sunIntensity).toBeGreaterThan(SCENE_TUNING.lighting.rimIntensity);
     expect(SCENE_TUNING.lighting.rimIntensity).toBeGreaterThanOrEqual(0.55);
     expect(SCENE_TUNING.lighting.fillIntensity).toBeLessThanOrEqual(0.9);
   });
@@ -1399,7 +1400,7 @@ describe("goalkeeper 3D scene tuning", () => {
     expect(SCENE_TUNING.environment.rayleigh).toBeLessThanOrEqual(0.7);
     expect(SCENE_TUNING.environment.mieCoefficient).toBeLessThanOrEqual(0.003);
     expect(SCENE_TUNING.environment.showSunDisc).toBe(false);
-    expect(SCENE_TUNING.environment.fogColor).toBe("#dfe6e8");
+    expect(SCENE_TUNING.environment.fogColor).toBe("#92989e");
 
     expect(sceneModule.createSkyEnvironment).toBeTypeOf("function");
     const environment = sceneModule.createSkyEnvironment(SCENE_TUNING.environment);

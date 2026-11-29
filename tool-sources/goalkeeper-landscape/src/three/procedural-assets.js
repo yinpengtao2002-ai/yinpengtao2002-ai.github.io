@@ -20,6 +20,7 @@ import {
   getGoalSideHalfWidthAtZ,
 } from "../physics/goal-net-geometry.js";
 import { RAPIER_GOAL } from "../physics/rapier-world.js";
+import { createCourtGeometry, createCourtPaint, createFrameShadow, createPerimeterRail } from "./training-ground.js";
 
 export const STADIUM_SCOREBOARD_DISPLAY_SYSTEM = "live-stadium-scoreboard-display";
 export const MATCHDAY_ASSET_POLISH_SYSTEM = "broadcast-matchday-polish-kit";
@@ -169,10 +170,10 @@ function createAcademyCourtSurfaceMap(kind) {
   var data = new Uint8Array(size * size * 4);
   for (var y = 0; y < size; y += 1) {
     for (var x = 0; x < size; x += 1) {
-      var aggregate = Math.sin(x * 1.91 + y * 0.73) * 0.5 + 0.5;
-      var crossAggregate = Math.sin(x * 0.37 - y * 2.17) * 0.5 + 0.5;
-      var scuff = Math.max(0, Math.sin(x * 0.12 + y * 0.19) - 0.78);
-      var base = 226 + aggregate * 18 + crossAggregate * 8 - scuff * 38;
+      var seed = Math.imul(y * size + x + 1, 0x45d9f3b);
+      seed = Math.imul(seed ^ (seed >>> 16), 0x45d9f3b);
+      var grain = ((seed ^ (seed >>> 16)) >>> 0) / 0xffffffff;
+      var base = 228 + grain * 19;
       var index = (y * size + x) * 4;
       data[index] = Math.max(0, Math.min(255, Math.round(base - 9)));
       data[index + 1] = Math.max(0, Math.min(255, Math.round(base - 2)));
@@ -183,9 +184,10 @@ function createAcademyCourtSurfaceMap(kind) {
   var texture = new THREE.DataTexture(data, size, size, THREE.RGBAFormat);
   texture.wrapS = THREE.RepeatWrapping;
   texture.wrapT = THREE.RepeatWrapping;
-  texture.repeat.set(5.4, 14.2);
+  texture.repeat.set(50, 20);
   texture.magFilter = THREE.LinearFilter;
-  texture.minFilter = THREE.LinearFilter;
+  texture.generateMipmaps = true;
+  texture.minFilter = THREE.LinearMipmapLinearFilter;
   texture.colorSpace = THREE.SRGBColorSpace;
   texture.anisotropy = 4;
   texture.needsUpdate = true;
@@ -684,6 +686,7 @@ export function updateStadiumScoreboardTexture(texture, plan = getStadiumScorebo
 function createTrainingSurfaceMaterial() {
   var material = new THREE.MeshStandardMaterial({
     color: "#466a6d",
+    vertexColors: true,
     map: createAcademyCourtSurfaceMap("albedo"),
     bumpMap: createAcademyCourtSurfaceMap("bump"),
     bumpScale: 0.009,
@@ -979,7 +982,7 @@ export function createFieldGroup() {
   group.userData.markingSystem = "clear-academy-court-no-pitch-stripes";
   group.userData.surfaceDetailSystem = "micro-speckled-polymer-floor-goalmouth-shadows";
   group.userData.surfaceFinishSystem = "micro-speckled-polymer-court-no-grass";
-  group.userData.stadiumDressingSystem = "quiet-crowd-scoreboard-training-backdrop";
+  group.userData.stadiumDressingSystem = "floodlit-terrace-training-ground";
   group.userData.broadcastDressingSystem = "purpose-built-training-lane-safety-system";
   group.userData.stadiumScoreboardSystem = STADIUM_SCOREBOARD_DISPLAY_SYSTEM;
   group.userData.stadiumLightingFinishSystem = "floodlight-lens-and-glare-halo-kit";
@@ -989,13 +992,14 @@ export function createFieldGroup() {
   group.userData.trainingLaneSystem = "cohesive-goalkeeper-training-lane";
   group.userData.sideSafetySystem = "stray-ball-containment-padded-rails";
   var surface = new THREE.Mesh(
-    new THREE.PlaneGeometry(18, 52, 1, 1),
+    createCourtGeometry(),
     createTrainingSurfaceMaterial(),
   );
   surface.name = "field-training-surface";
   surface.rotation.x = -Math.PI / 2;
-  surface.position.set(0, -0.025, -14);
-  group.add(surface);
+  surface.position.set(0, -0.025, -21);
+  group.add(surface, createCourtPaint(RAPIER_GOAL.netPlaneZ), createPerimeterRail());
+  group.add(createFrameShadow([...GOAL_FRAME_SEGMENTS, ...GOAL_RETURN_FRAME_SEGMENTS]));
 
   var mouthShadowMaterial = new THREE.MeshBasicMaterial({
     color: "#283b40",
@@ -1015,42 +1019,12 @@ export function createFieldGroup() {
     group.add(shadow);
   });
 
-  var standMatA = new THREE.MeshStandardMaterial({ color: "#264c54", roughness: 0.64, metalness: 0.02 });
-  var standMatB = new THREE.MeshStandardMaterial({ color: "#f2f0df", roughness: 0.7, metalness: 0.01 });
-  var crowdColors = ["#f0782f", "#f5f0df", "#2d5963", "#7d8b91", "#23383d"];
-  for (var s = 0; s < 5; s += 1) {
-    var stand = new THREE.Mesh(new THREE.BoxGeometry(2.35, 0.64, 0.62), s % 2 ? standMatB : standMatA);
-    stand.name = "stadium-stand-back-" + s;
-    stand.position.set(-5.25 + s * 2.65, 0.38, -24.6);
-    stand.rotation.x = -0.08;
-    group.add(stand);
-
-    var upperStand = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.32, 0.42), s % 2 ? standMatA : standMatB);
-    upperStand.name = "stadium-stand-upper-" + s;
-    upperStand.position.set(-5.25 + s * 2.65, 0.88, -24.92);
-    upperStand.rotation.x = -0.08;
-    group.add(upperStand);
-
-    var crowdRow = new THREE.Group();
-    crowdRow.name = "stadium-crowd-row-" + s;
-    crowdRow.position.set(-5.98 + s * 2.65, 0.72, -24.18);
-    for (var person = 0; person < 10; person += 1) {
-      var crowdDot = new THREE.Mesh(
-        new THREE.BoxGeometry(0.11, 0.12 + (person % 3) * 0.025, 0.055),
-        new THREE.MeshStandardMaterial({ color: crowdColors[(s + person) % crowdColors.length], roughness: 0.58 }),
-      );
-      crowdDot.name = "stadium-crowd-seat-" + s + "-" + person;
-      crowdDot.position.set(person * 0.19, (person % 2) * 0.02, 0);
-      crowdRow.add(crowdDot);
-    }
-    group.add(crowdRow);
-  }
 
   var scoreboardMat = new THREE.MeshStandardMaterial({ color: "#172326", roughness: 0.38, metalness: 0.04 });
   var scoreboardGlow = new THREE.MeshBasicMaterial({ color: "#fff1a8", transparent: true, opacity: 0.78 });
   var scoreboard = new THREE.Mesh(new THREE.BoxGeometry(1.65, 0.62, 0.08), scoreboardMat);
   scoreboard.name = "stadium-scoreboard-panel";
-  scoreboard.position.set(0, 1.78, -24.72);
+  scoreboard.position.set(-5.4, 1.78, -24.72);
   group.add(scoreboard);
   var scoreboardDisplayTexture = createStadiumScoreboardTexture();
   var scoreboardDisplay = new THREE.Mesh(
@@ -1062,15 +1036,20 @@ export function createFieldGroup() {
   );
   scoreboardDisplay.name = "stadium-scoreboard-display";
   scoreboardDisplay.userData.scoreboardSystem = STADIUM_SCOREBOARD_DISPLAY_SYSTEM;
-  scoreboardDisplay.position.set(0, 1.78, -24.655);
+  scoreboardDisplay.position.set(-5.4, 1.78, -24.655);
   group.add(scoreboardDisplay);
   for (var digit = 0; digit < 6; digit += 1) {
     var tile = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.08, 0.012), scoreboardGlow.clone());
     tile.name = "stadium-scoreboard-light-tile-" + digit;
-    tile.position.set(-0.55 + digit * 0.22, 1.82 + (digit % 2) * 0.12, -24.66);
+    tile.position.set(-5.95 + digit * 0.22, 1.82 + (digit % 2) * 0.12, -24.66);
     group.add(tile);
   }
 
+  for (const x of [-5.99, -4.81]) {
+    const support = new THREE.Mesh(new THREE.BoxGeometry(0.07, 1.52, 0.08), scoreboardMat);
+    support.position.set(x, 0.76, -24.76);
+    group.add(support);
+  }
   var flagPoleMat = new THREE.MeshStandardMaterial({ color: "#f9fff3", roughness: 0.42, metalness: 0.03 });
   var flagMat = new THREE.MeshBasicMaterial({ color: "#f0782f", side: THREE.DoubleSide });
   [
@@ -1378,7 +1357,7 @@ export function createFieldGroup() {
     metalness: 0.06,
   });
   var lanePadMaterial = new THREE.MeshStandardMaterial({
-    color: "#edf2ed",
+    color: "#aebfbf",
     roughness: 0.72,
     metalness: 0.01,
   });

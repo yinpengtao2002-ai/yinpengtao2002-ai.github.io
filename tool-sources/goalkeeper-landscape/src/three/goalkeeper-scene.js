@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { installTerrace } from "./training-ground.js";
 import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
 import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
 import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
@@ -186,12 +187,12 @@ export const SCENE_TUNING = {
   lighting: {
     assetSystem: "warm-stadium-three-point",
     stadiumRigSystem: "three-spotlight-broadcast-rig",
-    hemisphereIntensity: 2.35,
-    hemisphereSkyColor: "#fff7da",
-    hemisphereGroundColor: "#68737b",
-    sunIntensity: 2.25,
-    rimIntensity: 0.72,
-    fillIntensity: 0.62,
+    hemisphereIntensity: 1.82,
+    hemisphereSkyColor: "#e4edff",
+    hemisphereGroundColor: "#888d87",
+    sunIntensity: 1.95,
+    rimIntensity: 1.05,
+    fillIntensity: 0.58,
     spotlightIntensity: 0.58,
     spotlightAngle: 0.62,
     spotlightPenumbra: 0.58,
@@ -210,16 +211,16 @@ export const SCENE_TUNING = {
     mieDirectionalG: 0.52,
     showSunDisc: false,
     sunPosition: { x: -0.58, y: 0.2, z: -0.79 },
-    fogColor: "#dfe6e8",
-    fogNear: 30,
-    fogFar: 64,
+    fogColor: "#92989e",
+    fogNear: 25,
+    fogFar: 92,
   },
   presentation: {
     system: "camera-attached-broadcast-presentation-layer",
     technique: "three-camera-transparent-overlay-kit",
     overlayDistance: 0.18,
     maxScreenWashOpacity: 0.09,
-    vignetteBaseOpacity: 0.13,
+    vignetteBaseOpacity: 0,
     maxVignetteBoost: 0.08,
     focusRingMaxOpacity: 0.05,
     decay: 0.058,
@@ -761,6 +762,12 @@ export function getPhysicalNetAnimationContact(contact) {
     },
     strength: clampNumber(0.3 + (rawStrength / 24) * 0.7, 0.3, 1),
   };
+}
+
+// Only a visual floor at distance. A nearby ball keeps the authored silhouette
+// and Rapier always sees its original radius.
+export function getReadableBallScale(scale, distance, worldHeightPerPixel, radius) {
+  return Math.max(scale, Math.min(2.45, 5.5 * distance * worldHeightPerPixel / (2 * radius)));
 }
 
 export function getBallHaloAppearancePlan(ballState = {}, position = {}, tuning = SCENE_TUNING.ball) {
@@ -2023,9 +2030,12 @@ export function createGoalkeeperScene(canvas) {
   scene.fog = new THREE.Fog(tuning.environment.fogColor, tuning.environment.fogNear, tuning.environment.fogFar);
 
   var camera = new THREE.PerspectiveCamera(tuning.camera.fov, 16 / 9, 0.05, 90);
+  var worldHeightPerPixel = 0;
   var cameraFraming = applyCameraTuning(camera, 16 / 9, tuning);
   var postprocessingPipeline = createPostprocessingPipeline(renderer, scene, camera, tuning.postprocessing);
   scene.add(skyEnvironment.sky, camera);
+  var terrace = installTerrace(scene);
+  terrace.resize(camera);
 
   scene.userData.lightingAssetSystem = tuning.lighting.assetSystem;
   var hemi = new THREE.HemisphereLight(
@@ -2033,9 +2043,9 @@ export function createGoalkeeperScene(canvas) {
     tuning.lighting.hemisphereGroundColor || "#68737b",
     tuning.lighting.hemisphereIntensity,
   );
-  var sun = new THREE.DirectionalLight("#fff4cf", tuning.lighting.sunIntensity);
-  sun.position.set(-3, 7, 5);
-  var rim = new THREE.DirectionalLight("#dffcff", tuning.lighting.rimIntensity);
+  var sun = new THREE.DirectionalLight("#ffdec2", tuning.lighting.sunIntensity);
+  sun.position.set(-6, 6, 2);
+  var rim = new THREE.DirectionalLight("#e5efff", tuning.lighting.rimIntensity);
   rim.position.set(4.8, 3.1, -8.6);
   var fill = new THREE.DirectionalLight("#fff0dd", tuning.lighting.fillIntensity);
   fill.position.set(3.4, 2.2, 4.6);
@@ -2552,7 +2562,9 @@ export function createGoalkeeperScene(canvas) {
     }
     camera.aspect = width / height;
     cameraFraming = applyCameraTuning(camera, camera.aspect, tuning);
+    terrace.resize(camera);
     camera.updateProjectionMatrix();
+    worldHeightPerPixel = 2 * Math.tan(THREE.MathUtils.degToRad(camera.fov * 0.5)) / height;
     resizePresentationLayer();
   }
 
@@ -2580,6 +2592,9 @@ export function createGoalkeeperScene(canvas) {
           ? tuning.ball.deflectedScale
           : 1;
     var visualScale = lerpNumber(tuning.ball.baseScale, tuning.ball.nearScale, depth);
+    if (ballState?.live && view === activeBall && speedScale === 1) {
+      visualScale = getReadableBallScale(visualScale, camera.position.z - position.z, worldHeightPerPixel, tuning.ball.radius);
+    }
     view.mesh.scale.setScalar(speedScale * visualScale);
     var angular = ballState?.angularVelocity || shot?.ballPlan?.angularVelocity || { x: -8, y: 12, z: 0 };
     view.mesh.rotation.x += angular.x * 0.008;
@@ -3394,6 +3409,7 @@ export function createGoalkeeperScene(canvas) {
   }
 
   function dispose() {
+    terrace.dispose();
     environmentAssetPipeline.dispose();
     postprocessingPipeline?.dispose();
     renderer.dispose();

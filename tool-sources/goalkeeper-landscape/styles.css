@@ -2793,3 +2793,74 @@ button {
     min-width: auto;
   }
 }
+
+/* Match graphics share the warm floodlight accent; the ball owns the centre. */
+.stage {
+  --match-ink: #172125;
+  --match-paper: #f4f5ee;
+  --match-accent: #ffb96c;
+  --match-edge: rgb(242 245 238 / 24%);
+}
+
+.stage .broadcast-scorebug {
+  width: max-content;
+  height: auto;
+  padding: 3px 6px;
+  border-radius: 5px;
+  border-left: 3px solid var(--match-accent);
+  background: rgb(18 27 32 / 93%);
+  box-shadow: 0 2px 7px rgb(0 0 0 / 20%);
+}
+.stage .broadcast-scorebug .hud-metric {
+  padding-inline: 8px;
+  min-width: auto;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+.stage .broadcast-scorebug .hud-icon { padding: 0; min-width: 15px; background: transparent; }
+.stage .broadcast-scorebug .hud-value { font-variant-numeric: tabular-nums; min-width: 2ch; text-align: center; }
+.stage .broadcast-scorebug .hud-label { color: #c4d1ce; }
+.stage .broadcast-scorebug .hud-pause-button { min-width: 34px; border-radius: 3px; }
+
+.stage .start-overlay {
+  padding-left: max(16px, env(safe-area-inset-left));
+}
+.stage .bottom-controls { left: max(16px, env(safe-area-inset-left)); }
+.stage .start-panel, .stage .pause-panel, .stage .result-panel {
+  border: 1px solid var(--match-edge);
+  border-left: 3px solid var(--match-accent);
+  border-radius: 5px;
+  background: rgb(20 30 34 / 95%);
+  box-shadow: 0 3px 12px rgb(0 0 0 / 20%);
+}
+.stage .start-panel { padding: 12px 14px; }
+.stage .start-kicker { color: var(--match-accent); }
+.stage .start-panel h1 { text-shadow: none; }
+.stage .start-rules { gap: 8px; }
+.stage .start-rules span {
+  min-height: 17px; padding: 0; border: 0; border-radius: 0;
+  color: #cbd5d3; background: transparent; box-shadow: none;
+}
+.stage .start-disc, .stage #restartButton {
+  border: 0; border-radius: 4px; color: #281c13;
+  background: var(--match-accent); box-shadow: none;
+}
+.stage .setup-controls .glass-panel, .stage .setup-controls .save-assist-switch {
+  padding: 3px; border: 1px solid var(--match-edge); border-radius: 5px;
+  color: var(--match-paper); background: rgb(20 30 34 / 94%); box-shadow: none;
+}
+.stage .setup-controls .save-assist-switch { padding-inline: 9px; }
+.stage .setup-controls .mode-button, .stage .setup-controls .difficulty-button {
+  border-radius: 3px; color: #d7dfdc; background: transparent; box-shadow: none;
+}
+.stage .setup-controls .is-active:is(.mode-button,.difficulty-button) {
+  color: var(--match-ink); background: var(--match-paper);
+}
+.stage .setup-controls button:focus-visible, .stage .start-disc:focus-visible {
+  outline: 2px solid var(--match-accent); outline-offset: 2px;
+}
+@media (hover: hover) {
+  .stage .start-disc:hover, .stage #restartButton:hover { background: #ffd09d; }
+  .stage .setup-controls button:not(.is-active):hover { background: #354449; }
+}
