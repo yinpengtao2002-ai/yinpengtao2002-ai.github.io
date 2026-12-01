@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { dorsalPrint, paddedPanel, rolledFinger, sweptThumb } from "./glove-padding.js";
 import { DecalGeometry } from "three/addons/geometries/DecalGeometry.js";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import { MAX_CONCEDED, ROUND_SECONDS } from "../config/game-config.js";
@@ -565,7 +566,9 @@ function createGloveTextileSurfaceMap(kind) {
     var twill = Math.sin((nx * 10 + ny * 10) * Math.PI * 2) * 0.5 + 0.5;
     if (kind === "roughness") return 182 + (1 - twill) * 38 + weft * 22;
     if (kind === "bump") return 104 + Math.max(warp, weft) * 86 + twill * 20;
-    return 178 + warp * 18 + weft * 16;
+    const loop = Math.cos(nx * Math.PI * 88 + Math.sin(ny * Math.PI * 56)*1.8);
+    const fiber = Math.sin(x*41.9 + y*13.7) * 10941.5;
+    return 213 + 14 * loop + 11 * warp + 9 * (fiber - Math.floor(fiber));
   }, 2.4, 1.8);
   texture.userData.assetSystem = GLOVE_TEXTILE_TEXTURE_SYSTEM;
   texture.userData.surfaceKind = kind;
@@ -582,6 +585,8 @@ function applyGloveMaterialMaps(material, surface, bumpScale) {
   material.bumpMap = latex ? createGloveLatexSurfaceMap("bump") : createGloveTextileSurfaceMap("bump");
   material.roughnessMap = latex ? createGloveLatexSurfaceMap("roughness") : createGloveTextileSurfaceMap("roughness");
   material.bumpScale = bumpScale;
+  material.map = latex ? createGloveLatexSurfaceMap("albedo") : createGloveTextileSurfaceMap("albedo");
+  material.map.colorSpace = THREE.SRGBColorSpace;
   material.userData.gloveMaterialSystem = GLOVE_PBR_MATERIAL_SYSTEM;
   material.userData.gloveSurfaceTextureSystem = latex ? GLOVE_LATEX_TEXTURE_SYSTEM : GLOVE_TEXTILE_TEXTURE_SYSTEM;
   return material;
@@ -3934,13 +3939,13 @@ const DEFAULT_GLOVE_VISUAL_PROFILE = {
   label: "Hybrid Claw",
   visualStyle: "authentic-negative-roll-hybrid-goalkeeper-glove",
   cutSystem: "negative-roll-hybrid",
-  backhandColor: "#eee8dc",
-  backhandSecondaryColor: "#d8d1c5",
+  backhandColor: "#424e52",
+  backhandSecondaryColor: "#586467",
   latexColor: "#f3efe4",
   gussetColor: "#24282a",
   strikeColor: "#d84d36",
-  seamColor: "#817a70",
-  cuffColor: "#d64c38",
+  seamColor: "#717e7c",
+  cuffColor: "#38464a",
   strapColor: "#252a2d",
   palmWidth: GLOVE_ANATOMY.palmWidth,
   palmHeight: GLOVE_ANATOMY.palmHeight,
@@ -3960,93 +3965,6 @@ const DEFAULT_GLOVE_VISUAL_PROFILE = {
   pose: GLOVE_REST_POSE,
 };
 
-function createTaperedGlovePlateGeometry(bottomWidth, topWidth, height, depth, cornerRadius = 0.025) {
-  var bottomHalf = bottomWidth * 0.5;
-  var topHalf = topWidth * 0.5;
-  var bottomY = -height * 0.5;
-  var topY = height * 0.5;
-  var radius = Math.min(cornerRadius, height * 0.18, bottomWidth * 0.18, topWidth * 0.18);
-  var shape = new THREE.Shape();
-  shape.moveTo(-bottomHalf + radius, bottomY);
-  shape.quadraticCurveTo(-bottomHalf, bottomY, -bottomHalf, bottomY + radius);
-  shape.lineTo(-topHalf, topY - radius);
-  shape.quadraticCurveTo(-topHalf, topY, -topHalf + radius, topY);
-  shape.lineTo(topHalf - radius, topY);
-  shape.quadraticCurveTo(topHalf, topY, topHalf, topY - radius);
-  shape.lineTo(bottomHalf, bottomY + radius);
-  shape.quadraticCurveTo(bottomHalf, bottomY, bottomHalf - radius, bottomY);
-  shape.closePath();
-  var geometry = new THREE.ExtrudeGeometry(shape, {
-    depth,
-    steps: 1,
-    bevelEnabled: true,
-    bevelSegments: 6,
-    curveSegments: 16,
-    bevelSize: Math.min(0.009, depth * 0.18),
-    bevelThickness: Math.min(0.008, depth * 0.18),
-  });
-  geometry.center();
-  geometry.computeVertexNormals();
-  geometry.userData.gloveGeometrySystem = "tapered-continuous-glove-panel";
-  return geometry;
-}
-
-function createRoundedFingerPlateGeometry(bottomWidth, topWidth, height, depth) {
-  var bottomHalf = bottomWidth * 0.5;
-  var topRadius = topWidth * 0.5;
-  var bottomY = -height * 0.5;
-  var tipCenterY = height * 0.5 - topRadius;
-  var shape = new THREE.Shape();
-  shape.moveTo(-bottomHalf, bottomY);
-  shape.lineTo(-topRadius, tipCenterY);
-  shape.absarc(0, tipCenterY, topRadius, Math.PI, 0, false);
-  shape.lineTo(bottomHalf, bottomY);
-  shape.closePath();
-  var geometry = new THREE.ExtrudeGeometry(shape, {
-    depth,
-    steps: 1,
-    bevelEnabled: true,
-    bevelSegments: 7,
-    curveSegments: 20,
-    bevelSize: Math.min(0.008, topWidth * 0.1),
-    bevelThickness: Math.min(0.008, depth * 0.2),
-  });
-  geometry.center();
-  geometry.computeVertexNormals();
-  geometry.userData.gloveGeometrySystem = "rounded-tapered-precurved-finger";
-  return geometry;
-}
-
-function createAnatomicalThumbGeometry(width, length, depth) {
-  var radius = width * 0.5;
-  var straightLength = Math.max(0.008, length - width);
-  var geometry = new THREE.CapsuleGeometry(radius, straightLength, 10, 20);
-  geometry.scale(1, 1, depth / width);
-  geometry.computeVertexNormals();
-  geometry.userData.gloveGeometrySystem = "high-segment-anatomical-thumb-capsule";
-  return geometry;
-}
-
-function createThumbWebBridgeGeometry(width, height, depth) {
-  var shape = new THREE.Shape();
-  shape.moveTo(0, -height * 0.5);
-  shape.quadraticCurveTo(width * 0.48, -height * 0.46, width, height * 0.02);
-  shape.quadraticCurveTo(width * 0.72, height * 0.34, 0, height * 0.5);
-  shape.closePath();
-  var geometry = new THREE.ExtrudeGeometry(shape, {
-    depth,
-    steps: 2,
-    bevelEnabled: true,
-    bevelSegments: 6,
-    curveSegments: 18,
-    bevelSize: Math.min(0.007, depth * 0.16),
-    bevelThickness: Math.min(0.006, depth * 0.16),
-  });
-  geometry.translate(0, 0, -depth * 0.5);
-  geometry.computeVertexNormals();
-  geometry.userData.gloveGeometrySystem = "contoured-thumb-web-bridge";
-  return geometry;
-}
 
 function createAuthenticGloveMesh(side, profile) {
   var group = new THREE.Group();
@@ -4060,7 +3978,7 @@ function createAuthenticGloveMesh(side, profile) {
   group.userData.polishSystem = MATCHDAY_ASSET_POLISH_SYSTEM;
   group.userData.materialSystem = "continuous-latex-palm-textile-backhand-silicone-strike-zones";
   group.userData.gripSystem = "wrapped-latex-palm-and-thumb";
-  group.userData.thumbConstructionSystem = "anatomical-two-segment-wrap-and-web";
+  group.userData.thumbConstructionSystem = "continuous-wrap-through-thumb-joint";
   group.userData.pbrMaterialSystem = GLOVE_PBR_MATERIAL_SYSTEM;
   group.userData.wearDetailSystem = GLOVE_WEAR_DETAIL_SYSTEM;
 
@@ -4113,7 +4031,7 @@ function createAuthenticGloveMesh(side, profile) {
 
   var palmDepth = 0.072;
   var latexPalm = new THREE.Mesh(
-    createTaperedGlovePlateGeometry(profile.palmWidth * 0.96, profile.palmTopWidth, profile.palmHeight, palmDepth, 0.045),
+    paddedPanel(profile.palmTopWidth, profile.palmHeight, palmDepth * 1.42),
     latexMaterial,
   );
   latexPalm.name = "glove-latex-palm-continuous";
@@ -4121,18 +4039,24 @@ function createAuthenticGloveMesh(side, profile) {
   group.add(latexPalm);
 
   var backhand = new THREE.Mesh(
-    createTaperedGlovePlateGeometry(
-      profile.palmWidth * 0.9,
-      profile.palmTopWidth * 0.94,
-      profile.palmHeight * 0.94,
-      palmDepth * 0.72,
-      0.04,
-    ),
+    paddedPanel(profile.palmTopWidth * 0.95, profile.palmHeight, palmDepth * 1.36),
     backhandMaterial,
   );
   backhand.name = "glove-textile-backhand-contoured";
   backhand.position.set(0, 0.008, 0.035);
   group.add(backhand);
+
+  const foamMaterial = new THREE.MeshStandardMaterial({color: "#e1e5df", roughness: 0.52});
+  applyGloveMaterialMaps(foamMaterial, "latex", 0.0055);
+  const fingerFoam = foamMaterial.clone();
+  fingerFoam.vertexColors = true;
+  const yokeMaterial = foamMaterial.clone();
+  yokeMaterial.color.set(0xffffff);
+  yokeMaterial.map = dorsalPrint();
+  const yoke = new THREE.Mesh(paddedPanel(profile.palmWidth * 0.95, 0.30, 0.085, "yoke", thumbSide), yokeMaterial);
+  yoke.name = "glove-moulded-backhand-yoke";
+  yoke.position.set(0, 0.034, 0.06);
+  group.add(yoke);
 
   var fingerLayout = getGloveFingerLayout(side);
   var fingerCenters = [];
@@ -4143,7 +4067,7 @@ function createAuthenticGloveMesh(side, profile) {
     fingerCenters.push(centerX);
 
     var wrap = new THREE.Mesh(
-      createRoundedFingerPlateGeometry(
+      rolledFinger(
         width + profile.latexWrap * 2,
         width * profile.fingerTaper + profile.latexWrap * 1.2,
         length + 0.012,
@@ -4158,7 +4082,7 @@ function createAuthenticGloveMesh(side, profile) {
     group.add(wrap);
 
     var shell = new THREE.Mesh(
-      createRoundedFingerPlateGeometry(width, width * profile.fingerTaper, length, 0.052),
+      rolledFinger(width, width * profile.fingerTaper, length, 0.066),
       finger.name === "index" || finger.name === "little" ? secondaryMaterial : backhandMaterial,
     );
     shell.name = "glove-finger-backhand-shell-" + finger.name;
@@ -4168,18 +4092,11 @@ function createAuthenticGloveMesh(side, profile) {
     shell.userData.cutSystem = profile.cutSystem;
     group.add(shell);
 
-    var strikeZone = makeRoundedPart(
-      "glove-silicone-strike-zone-finger-" + finger.name,
-      width * 0.54,
-      Math.max(0.075, length * 0.46),
-      0.009,
-      0.016,
-      strikeMaterial,
-      centerX,
-      profile.palmHeight * 0.5 + length * 0.48,
-      0.087,
-    );
-    strikeZone.rotation.z = finger.rotation * 1.3;
+    var strikeZone = new THREE.Mesh(rolledFinger(width * 0.84, width * 0.79, length * 0.91, 0.040, true), fingerFoam);
+    strikeZone.name = "glove-silicone-strike-zone-finger-" + finger.name;
+    strikeZone.position.copy(shell.position);
+    strikeZone.position.z += 0.025;
+    strikeZone.rotation.copy(shell.rotation);
     group.add(strikeZone);
   });
 
@@ -4201,168 +4118,56 @@ function createAuthenticGloveMesh(side, profile) {
   }
 
   var thumbLayout = getGloveThumbLayout(side);
-  var thumbAngle = thumbLayout.proximalAngle;
-  var thumbTipAngle = thumbLayout.distalAngle;
-  var proximalLength = thumbLayout.proximalLength;
-  var distalLength = thumbLayout.distalLength;
-  var thumbRoot = thumbLayout.root;
-  var thumbBaseCenter = thumbLayout.proximalCenter;
-  var thumbTipCenter = thumbLayout.distalCenter;
-
-  var thumbWebGeometry = createThumbWebBridgeGeometry(profile.thumbWidth, 0.13, 0.064);
-  var thumbWeb = new THREE.Mesh(thumbWebGeometry, secondaryMaterial);
+  var thumbWeb = new THREE.Mesh(paddedPanel(0.125,0.20,0.09), secondaryMaterial);
   thumbWeb.name = "glove-thumb-web-bridge";
-  thumbWeb.position.set(thumbSide * profile.palmWidth * 0.39, thumbRoot.y + 0.01, 0.026);
-  thumbWeb.scale.x = thumbSide;
+  thumbWeb.position.set(thumbLayout.root.x, thumbLayout.root.y + 0.012, 0.012);
+  thumbWeb.rotation.z = -thumbSide * 0.42;
   group.add(thumbWeb);
+  const thumb = new THREE.Mesh(sweptThumb(thumbLayout,profile.thumbWidth + profile.latexWrap,0.091),latexMaterial);
+  thumb.name = "glove-thumb-wrap";
+  const thumbPad = new THREE.Mesh(sweptThumb(thumbLayout,profile.thumbWidth * 0.78,0.040,true),foamMaterial);
+  thumbPad.name = "glove-thumb-backhand-panel";
+  group.add(thumb,thumbPad);
 
-  var thumbWebPalm = new THREE.Mesh(thumbWebGeometry.clone(), latexMaterial);
-  thumbWebPalm.name = "glove-thumb-web-latex";
-  thumbWebPalm.position.set(thumbSide * profile.palmWidth * 0.39, thumbRoot.y + 0.01, -0.035);
-  thumbWebPalm.scale.x = thumbSide;
-  group.add(thumbWebPalm);
-
-  var thumbWrap = new THREE.Mesh(
-    createAnatomicalThumbGeometry(profile.thumbWidth + profile.latexWrap * 1.45, proximalLength, 0.078),
-    latexMaterial,
-  );
-  thumbWrap.name = "glove-thumb-wrap";
-  thumbWrap.position.set(thumbBaseCenter.x, thumbBaseCenter.y, -0.004);
-  thumbWrap.rotation.z = thumbSide * -thumbAngle;
-  thumbWrap.rotation.x = -profile.preCurve * 0.55;
-  group.add(thumbWrap);
-
-  var thumbTip = new THREE.Mesh(
-    createAnatomicalThumbGeometry(profile.thumbWidth * 0.9 + profile.latexWrap, distalLength, 0.073),
-    latexMaterial,
-  );
-  thumbTip.name = "glove-thumb-tip";
-  thumbTip.position.set(thumbTipCenter.x, thumbTipCenter.y, -0.004);
-  thumbTip.rotation.z = thumbSide * -thumbTipAngle;
-  thumbTip.rotation.x = -profile.preCurve * 0.72;
-  group.add(thumbTip);
-
-  var thumbBackhand = new THREE.Mesh(
-    createAnatomicalThumbGeometry(profile.thumbWidth * 0.82, proximalLength * 0.9, 0.047),
-    secondaryMaterial,
-  );
-  thumbBackhand.name = "glove-thumb-backhand-panel";
-  thumbBackhand.position.set(thumbBaseCenter.x, thumbBaseCenter.y, 0.052);
-  thumbBackhand.rotation.z = thumbSide * -thumbAngle;
-  thumbBackhand.rotation.x = -profile.preCurve * 0.55;
-  group.add(thumbBackhand);
-
-  var thumbTipBackhand = new THREE.Mesh(
-    createAnatomicalThumbGeometry(profile.thumbWidth * 0.72, distalLength * 0.84, 0.043),
-    secondaryMaterial,
-  );
-  thumbTipBackhand.name = "glove-thumb-tip-backhand-panel";
-  thumbTipBackhand.position.set(thumbTipCenter.x, thumbTipCenter.y, 0.049);
-  thumbTipBackhand.rotation.z = thumbSide * -thumbTipAngle;
-  thumbTipBackhand.rotation.x = -profile.preCurve * 0.72;
-  group.add(thumbTipBackhand);
-
-  var thumbStrikeZone = new THREE.Mesh(
-    createAnatomicalThumbGeometry(profile.thumbWidth * 0.34, proximalLength * 0.58, 0.014),
-    strikeMaterial,
-  );
-  thumbStrikeZone.name = "glove-silicone-strike-zone-thumb";
-  thumbStrikeZone.position.set(thumbBaseCenter.x, thumbBaseCenter.y, 0.084);
-  thumbStrikeZone.rotation.z = thumbSide * -thumbAngle;
-  thumbStrikeZone.rotation.x = -profile.preCurve * 0.55;
-  group.add(thumbStrikeZone);
-
-  var knuckleWidths = [0.25, 0.21, 0.17];
-  knuckleWidths.forEach(function addKnuckleStrike(width, index) {
-    var strike = makeRoundedPart(
-      "glove-silicone-strike-zone-knuckle-" + index,
-      width,
-      0.025,
-      0.009,
-      0.016,
-      strikeMaterial,
-      thumbSide * (index - 1) * 0.008,
-      0.092 - index * 0.052,
-      0.089,
-    );
-    strike.rotation.z = thumbSide * (-0.08 + index * 0.06);
-    group.add(strike);
-  });
-
-  var palmSideInset = profile.palmWidth * 0.43;
-  [-1, 1].forEach(function addPalmSideSeam(direction, index) {
-    var seam = makeRoundedPart(
-      "glove-negative-seam-palm-side-" + index,
-      0.009,
-      profile.palmHeight * 0.72,
-      0.004,
-      0.01,
-      seamMaterial,
-      direction * palmSideInset,
-      0.005,
-      0.077,
-    );
-    seam.rotation.z = direction * -0.045;
+  for (const side of [-1,1]) {
+    const curve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(side * .115,-.122,.052),
+      new THREE.Vector3(side * .146,-.067,.064),
+      new THREE.Vector3(side * .165,.011,.063),
+      new THREE.Vector3(side * .170,.060,.061),
+    ]);
+    const seam = new THREE.Mesh(new THREE.TubeGeometry(curve,16,.0023,5,false),seamMaterial);
+    seam.name = "glove-negative-seam-palm-side-" + side;
     group.add(seam);
-  });
+  }
 
   var cuffY = -profile.palmHeight * 0.5 - profile.cuffLength * 0.5 + 0.018;
   var cuff = new THREE.Mesh(
-    createTaperedGlovePlateGeometry(
-      profile.cuffWidth * 0.86,
-      profile.cuffWidth,
-      profile.cuffLength,
-      0.07,
-      0.025,
-    ),
+    paddedPanel(profile.cuffWidth, profile.cuffLength, 0.104, "band"),
     cuffMaterial,
   );
   cuff.name = "glove-long-wrist-cuff";
   cuff.position.set(0, cuffY, 0.002);
   group.add(cuff);
 
-  for (var ribIndex = 0; ribIndex < 8; ribIndex += 1) {
-    var rib = makeRoundedPart(
-      "glove-textile-knit-rib-" + ribIndex,
-      0.012,
-      profile.cuffLength * 0.76,
-      0.003,
-      0.008,
-      secondaryMaterial,
-      -profile.cuffWidth * 0.32 + ribIndex * (profile.cuffWidth * 0.64 / 7),
-      cuffY,
-      0.052,
-    );
-    rib.userData.pbrMaterialSystem = GLOVE_PBR_MATERIAL_SYSTEM;
-    group.add(rib);
-  }
 
-  var strap = makeRoundedPart(
-    "glove-wrist-strap-main",
-    profile.cuffWidth * 1.06,
-    0.055,
-    0.014,
-    0.024,
-    strapMaterial,
-    0,
-    cuffY - profile.cuffLength * 0.14,
-    0.075,
-  );
+  var strap = new THREE.Mesh(paddedPanel(profile.cuffWidth * 1.04,0.065,0.132,"band"),strapMaterial);
+  strap.name = "glove-wrist-strap-main";
+  strap.position.set(0,cuffY - profile.cuffLength * 0.14,0.002);
   strap.rotation.z = thumbSide * -0.025;
   group.add(strap);
 
-  var closure = makeRoundedPart(
-    "glove-wrist-closure-tab",
-    0.105,
-    0.045,
-    0.012,
-    0.018,
-    strikeMaterial,
-    thumbSide * profile.cuffWidth * 0.25,
-    cuffY - profile.cuffLength * 0.14,
-    0.098,
-  );
+  var closure = new THREE.Mesh(paddedPanel(.086,.049,.014,"band"),strikeMaterial);
+  closure.name = "glove-wrist-closure-tab";
+  closure.position.set(thumbSide * .095, cuffY - profile.cuffLength * .14, .059);
+  closure.rotation.y = thumbSide * .29;
   closure.rotation.z = thumbSide * -0.04;
+  for (const offset of [-.018,0,.018]) {
+    const grip = new THREE.Mesh(paddedPanel(.005,.023,.005,"band"),strapMaterial);
+    grip.position.set(offset, 0, .0068);
+    grip.rotation.z = -.32 * thumbSide;
+    closure.add(grip);
+  }
   group.add(closure);
 
   return group;

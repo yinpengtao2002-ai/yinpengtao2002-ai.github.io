@@ -20,6 +20,7 @@ import {
   getGoalRoofHeightAtZ,
 } from "../src/physics/goal-net-geometry.js";
 import { createShot3DDirector } from "../src/game/shot-3d-director.js";
+import { getGloveThumbLayout } from "../src/config/glove-anatomy.js";
 
 function collectByName(root, pattern) {
   const matches = [];
@@ -332,33 +333,28 @@ describe("procedural 3D assets", () => {
     expect(collectByName(glove, /^glove-finger-gusset-/)).toHaveLength(3);
     expect(collectByName(glove, /^glove-thumb-wrap$/)).toHaveLength(1);
     expect(collectByName(glove, /^glove-long-wrist-cuff$/)).toHaveLength(1);
-    expect(collectByName(glove, /^glove-silicone-strike-zone-/).length).toBeGreaterThanOrEqual(7);
+    expect(collectByName(glove, /^glove-silicone-strike-zone-finger-/)).toHaveLength(4);
+    expect(glove.getObjectByName("glove-moulded-backhand-yoke").geometry.attributes.uv1).toBeTruthy();
   });
 
-  it("builds a connected two-segment thumb instead of rotating a flat finger plate", () => {
-    const left = createGloveMesh("left");
-    const right = createGloveMesh("right");
-    const leftBase = collectByName(left, /^glove-thumb-wrap$/)[0];
-    const leftTip = collectByName(left, /^glove-thumb-tip$/)[0];
-    const leftWeb = collectByName(left, /^glove-thumb-web-bridge$/)[0];
-    const rightBase = collectByName(right, /^glove-thumb-wrap$/)[0];
-    const rightTip = collectByName(right, /^glove-thumb-tip$/)[0];
-    const rightWeb = collectByName(right, /^glove-thumb-web-bridge$/)[0];
-
-    expect(left.userData.thumbConstructionSystem).toBe("anatomical-two-segment-wrap-and-web");
-    expect(leftBase.geometry.userData.gloveGeometrySystem).toBe("high-segment-anatomical-thumb-capsule");
-    expect(leftTip.geometry.userData.gloveGeometrySystem).toBe("high-segment-anatomical-thumb-capsule");
-    expect(leftWeb.geometry.userData.gloveGeometrySystem).toBe("contoured-thumb-web-bridge");
-    expect(leftTip.position.x).toBeGreaterThan(leftBase.position.x);
-    expect(rightTip.position.x).toBeLessThan(rightBase.position.x);
-    expect(leftBase.rotation.z).toBeLessThan(0);
-    expect(rightBase.rotation.z).toBeGreaterThan(0);
-    expect(Math.abs(leftBase.rotation.z)).toBeLessThan(0.8);
-    expect(Math.abs(leftTip.rotation.z)).toBeGreaterThan(Math.abs(leftBase.rotation.z));
-    expect(Math.abs(leftTip.rotation.z)).toBeLessThan(1.05);
-    expect(leftBase.geometry.parameters.radius).toBeLessThan(0.055);
-    expect(leftWeb.scale.x).toBeGreaterThan(0);
-    expect(rightWeb.scale.x).toBeLessThan(0);
+  it("keeps the seamless thumb sleeve on the collision centerline of each hand", () => {
+    for (const side of ["left","right"]) {
+      const glove = createGloveMesh(side);
+      const layout = getGloveThumbLayout(side);
+      const thumb = glove.getObjectByName("glove-thumb-wrap");
+      const pos = thumb.geometry.attributes.position;
+      for (const [index, point] of [[pos.count-2,layout.root],[pos.count-1,layout.tip]]) {
+        expect(pos.getX(index)).toBeCloseTo(point.x,5);
+        expect(pos.getY(index)).toBeCloseTo(point.y,5);
+      }
+      // Opposite vertices in each ring average to the axis of the sleeve.
+      const centers = Array.from({length:(pos.count-2)/32},(_,i)=>({
+        x:(pos.getX(i*32)+pos.getX(i*32+16))/2,
+        y:(pos.getY(i*32)+pos.getY(i*32+16))/2,
+      }));
+      expect(Math.min(...centers.map(p=>Math.hypot(p.x-layout.joint.x,p.y-layout.joint.y)))).toBeLessThan(.006);
+      expect(glove.getObjectByName("glove-thumb-web-bridge")).toBeTruthy();
+    }
   });
 
   it("keeps the resting glove mesh aligned with the unrotated collision anatomy", () => {
@@ -391,7 +387,6 @@ describe("procedural 3D assets", () => {
     const backhand = collectByName(glove, /^glove-textile-backhand-contoured$/)[0];
     const cuff = collectByName(glove, /^glove-long-wrist-cuff$/)[0];
     const strap = collectByName(glove, /^glove-wrist-strap-main$/)[0];
-    const textileRibs = collectByName(glove, /^glove-textile-knit-rib-/);
     const latexWraps = collectByName(glove, /^glove-latex-finger-wrap-/);
 
     expect(glove.userData.pbrMaterialSystem).toBe("pbr-latex-textile-match-glove-materials");
@@ -412,9 +407,9 @@ describe("procedural 3D assets", () => {
     expect(backhand.material.bumpMap?.anisotropy).toBeGreaterThanOrEqual(8);
     expect(cuff.material.bumpMap?.userData.assetSystem).toBe("procedural-woven-cuff-glove-texture");
     expect(strap.material.roughnessMap?.userData.assetSystem).toBe("procedural-woven-cuff-glove-texture");
-    expect(textileRibs.length).toBeGreaterThanOrEqual(6);
+    expect(cuff.material.map.userData.surfaceKind).toBe("albedo");
     expect(latexWraps).toHaveLength(4);
-    expect(textileRibs.every((detail) => detail.userData.pbrMaterialSystem === "pbr-latex-textile-match-glove-materials")).toBe(true);
+    expect(strap.material.map).toBe(cuff.material.map);
   });
 
   it("uses a premium non-grass academy surface with reusable PBR detail", () => {
@@ -754,7 +749,7 @@ describe("procedural 3D assets", () => {
 
     expect(glove.userData.materialSystem).toBe("continuous-latex-palm-textile-backhand-silicone-strike-zones");
     expect(collectByName(glove, /^glove-vent-perforation-/)).toHaveLength(0);
-    expect(collectByName(glove, /^glove-silicone-strike-zone-/).length).toBeGreaterThanOrEqual(7);
+    expect(collectByName(glove, /^glove-silicone-strike-zone-finger-/)).toHaveLength(4);
     expect(collectByName(glove, /^glove-wrist-strap-/)).toHaveLength(1);
     expect(collectByName(glove, /^glove-wrist-closure-tab$/)).toHaveLength(1);
 
