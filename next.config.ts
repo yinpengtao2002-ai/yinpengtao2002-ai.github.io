@@ -151,7 +151,10 @@ const nextConfig: NextConfig = {
   },
 
   async rewrites() {
-    return [{ source: "/checkmi/", destination: "/checkmi/index.html" }];
+    return [
+      { source: "/checkmi/", destination: "/checkmi/index.html" },
+      { source: "/design/", destination: "/design/index.html" },
+    ];
   },
 
   async redirects() {
