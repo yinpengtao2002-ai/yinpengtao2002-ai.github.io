@@ -569,7 +569,10 @@ test("goalkeeper landscape lab is a hidden internal workbench route", async () =
   assert.match(labReplay, /Replay selected scenario/);
   assert.match(labApi, /runLowRollingBallLabScenario/);
   assert.match(labApi, /NextResponse\.json/);
-  assert.match(packageJson, /"@dimforge\/rapier3d-compat"/);
+  const labDependencies = JSON.parse(packageJson).dependencies;
+  for (const dependency of ["@dimforge/rapier3d-compat", "three"]) {
+    assert.ok(labDependencies[dependency], `The deployed lab API imports ${dependency} from the root install`);
+  }
   assert.doesNotMatch(sitemap, /goalkeeper-landscape-lab/);
   assert.doesNotMatch(thinkingLabContent, /goalkeeper-landscape-lab/);
   assert.doesNotMatch(thinkingClient, /goalkeeper-landscape-lab/);

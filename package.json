@@ -48,6 +48,7 @@
     "remark-math": "^6.0.0",
     "remark-rehype": "^11.1.2",
     "sharp": "0.35.6",
+    "three": "0.185.1",
     "unist-util-visit": "^5.0.0",
     "xlsx": "npm:@e965/xlsx@^0.20.3"
   },
