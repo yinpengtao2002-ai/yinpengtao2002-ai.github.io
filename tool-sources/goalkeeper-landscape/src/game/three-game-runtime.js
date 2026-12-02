@@ -1,5 +1,6 @@
+import { setDatasetValue } from "../ui/dataset.js";
 import { createAudioEngine } from "../audio/audio-engine.js";
-import { MAX_STRIKE_CHARGE, PENALTY_SPOT, penaltyAim, playerShot, readyKeeper, chooseDive } from "./player-penalty.js";
+import { MAX_STRIKE_CHARGE, PENALTY_SPOT, penaltyAim, playerShot, readyKeeper, chooseDive, canShowKickScore } from "./player-penalty.js";
 import { MAX_CONCEDED } from "../config/game-config.js";
 import { getContactEventSignature } from "./contact-event.js";
 import { readGamePreferences, saveGamePreferences } from "./game-preferences.js";
@@ -674,23 +675,33 @@ export async function createThreeGameRuntime(options) {
     release: kickFromPointer,
     cancel() { if(playerKick){ playerKick.held=false; playerKick.charge=0; } },
   });
-  windowRef.goalkeeperBootStatus = "three-scene";
-  var scene = createGoalkeeperScene(canvas);
-  var contextRecoveryReload = createContextRecoveryReloadFallback({ windowRef, stage });
-  var contextRecovery = createWebGLContextRecovery({
-    canvas,
-    context: scene.renderer?.getContext?.(),
-    stage,
-    windowRef,
-    onRestored() {
-      if (runningLoop) resize();
-    },
-    onRecoveryTimeout() {
-      contextRecoveryReload();
-    },
-  });
-  windowRef.goalkeeperBootStatus = "rapier-world";
-  var physics = await createRapierGoalkeeperWorld();
+  var scene, contextRecovery, physics;
+  try {
+    windowRef.goalkeeperBootStatus = "three-scene";
+    scene = createGoalkeeperScene(canvas, () => lifecycle?.invalidate());
+    var contextRecoveryReload = createContextRecoveryReloadFallback({ windowRef, stage });
+    contextRecovery = createWebGLContextRecovery({
+      canvas,
+      context: scene.renderer?.getContext?.(),
+      stage,
+      windowRef,
+      onRestored() {
+        if (runningLoop) resize();
+      },
+      onRecoveryTimeout() {
+        contextRecoveryReload();
+      },
+    });
+    windowRef.goalkeeperBootStatus = "rapier-world";
+    physics = await createRapierGoalkeeperWorld();
+  } catch (error) {
+    contextRecovery?.dispose();
+    scene?.dispose();
+    input.dispose();
+    hud.dispose?.();
+    audio.dispose();
+    throw error;
+  }
   windowRef.goalkeeperBootStatus = "runtime-ready";
 
   var bounds = { width: 1280, height: 720 };
@@ -719,6 +730,7 @@ export async function createThreeGameRuntime(options) {
   var musicStoppedForResult = false;
   var lastPointerInput = { x: 0, y: 0 };
   var runningLoop = false;
+  var disposed = false;
   var roundStartController = null;
   var debugKeysEnabled =
     windowRef.location &&
@@ -947,6 +959,7 @@ export async function createThreeGameRuntime(options) {
     aimFromPointer();
     const shot=playerShot(playerKick.aim,playerKick.charge);
     playerKick.dive=chooseDive(shot,playerKick.pose,selectedDifficulty);
+    physics.drivePenaltyDive(playerKick.dive);
     playerKick.diveTime=0;
     playerKick.phase="flight";
     playerKick.elapsed=0;
@@ -1006,7 +1019,7 @@ export async function createThreeGameRuntime(options) {
         kick.result=ball.outcome==="goal"?"goal":"miss";
         kick.phase="settle"; kick.elapsed=0;
       }
-    } else if(kick.phase==="settle" && kick.elapsed>=.45){
+    } else if(kick.phase==="settle" && canShowKickScore(kick)){
       scorePlayerKick(kick.result);
     } else if(kick.phase==="result" && penaltyRoundBreakTimer<=0){
       clearPlayerKick();
@@ -1017,7 +1030,6 @@ export async function createThreeGameRuntime(options) {
 
   function continuePlayerDive(kick,dt) {
     kick.diveTime+=dt;
-    physics.drivePenaltyDive(kick.dive,kick.diveTime);
     physics.step(dt);
     kick.pose=physics.getPenaltyPose();
   }
@@ -1078,8 +1090,12 @@ export async function createThreeGameRuntime(options) {
     if (cue) audio.play(cue);
   }
 
+  function finalDiveInMotion() {
+    return state.ended && !state.paused && playerKick?.phase==="result" && playerKick.diveTime<2.6;
+  }
+
   function update(dt) {
-    if(state.ended && !state.paused && playerKick?.phase==="result" && playerKick.diveTime<2.6) {
+    if(finalDiveInMotion()) {
       continuePlayerDive(playerKick,dt);
       return;
     }
@@ -1162,46 +1178,46 @@ export async function createThreeGameRuntime(options) {
   function syncDebugDataset() {
     var ball = physics.getBallState();
     var gloveScreenPoint = scene.projectWorldPointToScreen?.(gloveController.center, bounds);
-    stage.dataset.difficulty = selectedDifficulty;
-    stage.dataset.saveAssist = saveAssistEnabled ? "true" : "false";
-    stage.dataset.saveAssistMargin = String(SAVE_ASSIST_MARGIN);
-    stage.dataset.mode = selectedMode;
-    stage.dataset.bootStatus = windowRef.goalkeeperBootStatus || "";
-    stage.dataset.phase = director.phase;
-    stage.dataset.shotId = String(director.currentShot?.shotId ?? "");
-    stage.dataset.launchedShotId = String(launchedShotId ?? "");
-    stage.dataset.ballOutcome = ball?.outcome || "";
-    stage.dataset.ballZ = ball?.position ? String(Math.round(ball.position.z * 100) / 100) : "";
-    stage.dataset.ballX = ball?.position ? String(Math.round(ball.position.x * 100) / 100) : "";
-    stage.dataset.ballY = ball?.position ? String(Math.round(ball.position.y * 100) / 100) : "";
-    stage.dataset.handledOutcome = handledOutcome || "";
-    stage.dataset.lingeringBalls = String(lingeringBalls.length);
-    stage.dataset.score = String(state.score);
-    stage.dataset.conceded = String(state.conceded);
-    stage.dataset.roundIntro = String(Math.round(roundIntroTimer * 100) / 100);
-    stage.dataset.penaltyRound = String(state.shootout?.round || "");
-    stage.dataset.penaltyPhase = state.shootout?.phase || "";
-    stage.dataset.penaltyTeamScore = String(state.shootout?.teamGoals ?? "");
-    stage.dataset.penaltyOpponentScore = String(state.shootout?.opponentGoals ?? "");
-    stage.dataset.penaltySuddenDeath = state.shootout?.suddenDeath ? "true" : "false";
-    stage.dataset.penaltyFlow = penaltyRoundBreakTimer > 0 ? "score-break" : roundIntroTimer > 0 ? "countdown" : "play";
-    stage.dataset.playerKick = playerKick?.phase || "";
+    setDatasetValue(stage.dataset, "difficulty", selectedDifficulty);
+    setDatasetValue(stage.dataset, "saveAssist", saveAssistEnabled ? "true" : "false");
+    setDatasetValue(stage.dataset, "saveAssistMargin", String(SAVE_ASSIST_MARGIN));
+    setDatasetValue(stage.dataset, "mode", selectedMode);
+    setDatasetValue(stage.dataset, "bootStatus", windowRef.goalkeeperBootStatus || "");
+    setDatasetValue(stage.dataset, "phase", director.phase);
+    setDatasetValue(stage.dataset, "shotId", String(director.currentShot?.shotId ?? ""));
+    setDatasetValue(stage.dataset, "launchedShotId", String(launchedShotId ?? ""));
+    setDatasetValue(stage.dataset, "ballOutcome", ball?.outcome || "");
+    setDatasetValue(stage.dataset, "ballZ", ball?.position ? String(Math.round(ball.position.z * 100) / 100) : "");
+    setDatasetValue(stage.dataset, "ballX", ball?.position ? String(Math.round(ball.position.x * 100) / 100) : "");
+    setDatasetValue(stage.dataset, "ballY", ball?.position ? String(Math.round(ball.position.y * 100) / 100) : "");
+    setDatasetValue(stage.dataset, "handledOutcome", handledOutcome || "");
+    setDatasetValue(stage.dataset, "lingeringBalls", String(lingeringBalls.length));
+    setDatasetValue(stage.dataset, "score", String(state.score));
+    setDatasetValue(stage.dataset, "conceded", String(state.conceded));
+    setDatasetValue(stage.dataset, "roundIntro", String(Math.round(roundIntroTimer * 100) / 100));
+    setDatasetValue(stage.dataset, "penaltyRound", String(state.shootout?.round || ""));
+    setDatasetValue(stage.dataset, "penaltyPhase", state.shootout?.phase || "");
+    setDatasetValue(stage.dataset, "penaltyTeamScore", String(state.shootout?.teamGoals ?? ""));
+    setDatasetValue(stage.dataset, "penaltyOpponentScore", String(state.shootout?.opponentGoals ?? ""));
+    setDatasetValue(stage.dataset, "penaltySuddenDeath", state.shootout?.suddenDeath ? "true" : "false");
+    setDatasetValue(stage.dataset, "penaltyFlow", penaltyRoundBreakTimer > 0 ? "score-break" : roundIntroTimer > 0 ? "countdown" : "play");
+    setDatasetValue(stage.dataset, "playerKick", playerKick?.phase || "");
     if(playerKick?.phase==="aim"){
       stage.style.setProperty("--kick-charge",String(Math.min(1,playerKick.charge/MAX_STRIKE_CHARGE)));
     }
-    stage.dataset.penaltyRoundBreak = penaltyRoundBreakTimer > 0 ? "true" : "false";
-    stage.dataset.gloveX = String(Math.round((gloveController.center?.x || 0) * 100) / 100);
-    stage.dataset.pointerX = String(Math.round((lastPointerInput.x || 0) * 10) / 10);
-    stage.dataset.pointerY = String(Math.round((lastPointerInput.y || 0) * 10) / 10);
-    stage.dataset.gloveScreenX = gloveScreenPoint ? String(Math.round(gloveScreenPoint.x * 10) / 10) : "";
-    stage.dataset.gloveScreenY = gloveScreenPoint ? String(Math.round(gloveScreenPoint.y * 10) / 10) : "";
-    stage.dataset.pointerError = gloveScreenPoint
+    setDatasetValue(stage.dataset, "penaltyRoundBreak", penaltyRoundBreakTimer > 0 ? "true" : "false");
+    setDatasetValue(stage.dataset, "gloveX", String(Math.round((gloveController.center?.x || 0) * 100) / 100));
+    setDatasetValue(stage.dataset, "pointerX", String(Math.round((lastPointerInput.x || 0) * 10) / 10));
+    setDatasetValue(stage.dataset, "pointerY", String(Math.round((lastPointerInput.y || 0) * 10) / 10));
+    setDatasetValue(stage.dataset, "gloveScreenX", gloveScreenPoint ? String(Math.round(gloveScreenPoint.x * 10) / 10) : "");
+    setDatasetValue(stage.dataset, "gloveScreenY", gloveScreenPoint ? String(Math.round(gloveScreenPoint.y * 10) / 10) : "");
+    setDatasetValue(stage.dataset, "pointerError", gloveScreenPoint
       ? String(Math.round(Math.hypot(gloveScreenPoint.x - lastPointerInput.x, gloveScreenPoint.y - lastPointerInput.y) * 10) / 10)
-      : "";
-    stage.dataset.shotTargetX = String(Math.round((director.currentShot?.target?.x || 0) * 100) / 100);
-    stage.dataset.musicStatus = audio.getMusicStatus?.() || "unavailable";
-    stage.dataset.gloveImpactResult = publishedGloveImpactReview?.result || "";
-    stage.dataset.gloveImpactEventId = String(publishedGloveImpactReview?.impact?.eventId ?? "");
+      : "");
+    setDatasetValue(stage.dataset, "shotTargetX", String(Math.round((director.currentShot?.target?.x || 0) * 100) / 100));
+    setDatasetValue(stage.dataset, "musicStatus", audio.getMusicStatus?.() || "unavailable");
+    setDatasetValue(stage.dataset, "gloveImpactResult", publishedGloveImpactReview?.result || "");
+    setDatasetValue(stage.dataset, "gloveImpactEventId", String(publishedGloveImpactReview?.impact?.eventId ?? ""));
   }
 
   function getHudContext() {
@@ -1221,7 +1237,8 @@ export async function createThreeGameRuntime(options) {
     };
   }
 
-  function updateHud() {
+  function updateHud(wake=true) {
+    if (wake) lifecycle?.invalidate();
     hud.update(getHudStateForOutcomeHold(state, handledOutcome, outcomeTimer), audio.isEnabled(), getHudContext());
   }
 
@@ -1231,7 +1248,7 @@ export async function createThreeGameRuntime(options) {
   }
 
   function frame() {
-    updateHud();
+    updateHud(false);
     render();
   }
 
@@ -1241,6 +1258,7 @@ export async function createThreeGameRuntime(options) {
     onStep: update,
     onFrame: frame,
     onInterrupt: pauseForInterruption,
+    needsContinuousFrames: () => (state.running && !state.paused && !state.ended) || finalDiveInMotion(),
   });
 
   function forcePlan(plan, gloveTarget) {
@@ -1311,12 +1329,14 @@ export async function createThreeGameRuntime(options) {
       rememberPreferences();
       syncSaveAssist();
       hud.updateDifficulty(selectedDifficulty);
+      lifecycle.invalidate();
     },
     onAssist(value) {
       saveAssistEnabled = Boolean(value);
       rememberPreferences();
       syncSaveAssist();
       hud.updateAssist(saveAssistEnabled);
+      lifecycle.invalidate();
     },
     onMode(value) {
       if (state.running && !state.ended) return;
@@ -1463,6 +1483,8 @@ export async function createThreeGameRuntime(options) {
       forcePlan(createDebugGrazeGoalPlan(), { x: 0.74, y: 1.25, z: 3.15 });
     },
     dispose() {
+      if (disposed) return;
+      disposed = true;
       this.stop();
       roundStartController.dispose();
       input.dispose();
@@ -1470,7 +1492,7 @@ export async function createThreeGameRuntime(options) {
       contextRecovery.dispose();
       physics.dispose();
       scene.dispose();
-      audio.stopMusic?.();
+      audio.dispose();
     },
   };
 

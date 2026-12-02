@@ -130,10 +130,17 @@ export function createAudioEngine(root = window) {
   var musicGain = null;
   var musicWanted = false;
   var musicPaused = false;
+  var disposed = false;
+  var contextUnavailable = false;
+  var pendingCues = new Set();
+  var loads = new AbortController();
 
   function getContext() {
-    if (!AudioContextCtor) return null;
-    if (!context) context = new AudioContextCtor();
+    if (disposed || !enabled || !AudioContextCtor || contextUnavailable) return null;
+    if (!context) {
+      try { context = new AudioContextCtor(); }
+      catch { contextUnavailable = true; return null; }
+    }
     return context;
   }
 
@@ -191,24 +198,24 @@ export function createAudioEngine(root = window) {
     var ctx = getContext();
     var fetcher = getFetcher();
     if (!asset || !ctx || !fetcher || !ctx.decodeAudioData) return Promise.resolve(null);
-    if (sampleBuffers[name]) return Promise.resolve(sampleBuffers[name]);
-    if (samplePromises[name]) return samplePromises[name];
+    if (sampleBuffers[asset.url]) return Promise.resolve(sampleBuffers[asset.url]);
+    if (samplePromises[asset.url]) return samplePromises[asset.url];
 
-    samplePromises[name] = fetcher(asset.url)
+    samplePromises[asset.url] = fetcher(asset.url, {signal:loads.signal})
       .then((response) => {
         if (!response || !response.ok) return null;
         return response.arrayBuffer();
       })
       .then((arrayBuffer) => {
-        if (!arrayBuffer) return null;
+        if (!arrayBuffer || disposed) return null;
         return ctx.decodeAudioData(arrayBuffer);
       })
       .then((buffer) => {
-        sampleBuffers[name] = buffer;
+        if (!disposed) sampleBuffers[asset.url] = buffer;
         return buffer;
       })
       .catch(() => null);
-    return samplePromises[name];
+    return samplePromises[asset.url];
   }
 
   function loadMusic() {
@@ -218,17 +225,17 @@ export function createAudioEngine(root = window) {
     if (musicBuffer) return Promise.resolve(musicBuffer);
     if (musicPromise) return musicPromise;
 
-    musicPromise = fetcher(MUSIC_ASSET.url)
+    musicPromise = fetcher(MUSIC_ASSET.url, {signal:loads.signal})
       .then((response) => {
         if (!response || !response.ok) return null;
         return response.arrayBuffer();
       })
       .then((arrayBuffer) => {
-        if (!arrayBuffer) return null;
+        if (!arrayBuffer || disposed) return null;
         return ctx.decodeAudioData(arrayBuffer);
       })
       .then((buffer) => {
-        musicBuffer = buffer;
+        if (!disposed) musicBuffer = buffer;
         return buffer;
       })
       .catch(() => null);
@@ -236,7 +243,7 @@ export function createAudioEngine(root = window) {
   }
 
   function preload() {
-    getContext();
+    if (!getContext()) return Promise.resolve();
     return Promise.all([...Object.keys(SAMPLE_ASSETS).map(loadSample), loadMusic()]).then(() => undefined);
   }
 
@@ -246,12 +253,13 @@ export function createAudioEngine(root = window) {
   }
 
   function syncMusicGain() {
-    var ctx = getContext();
+    var ctx = context;
     if (!musicGain || !ctx) return;
     setAudioParam(musicGain.gain, getMusicGainValue(), ctx.currentTime || 0);
   }
 
   function startMusic() {
+    if (disposed) return Promise.resolve(false);
     musicWanted = true;
     var ctx = getContext();
     if (!ctx || !ctx.createBufferSource || !ctx.createGain) return Promise.resolve(false);
@@ -262,7 +270,7 @@ export function createAudioEngine(root = window) {
     }
 
     return loadMusic().then((buffer) => {
-      if (!buffer || !musicWanted || musicSource) return Boolean(musicSource);
+      if (!buffer || disposed || !enabled || !musicWanted || musicSource) return Boolean(musicSource);
       var source = ctx.createBufferSource();
       var gain = ctx.createGain();
       source.buffer = buffer;
@@ -287,6 +295,7 @@ export function createAudioEngine(root = window) {
 
   function setMusicPaused(paused) {
     musicPaused = Boolean(paused);
+    if (musicPaused) cancelCues();
     syncMusicGain();
   }
 
@@ -304,7 +313,8 @@ export function createAudioEngine(root = window) {
   }
 
   function getMusicStatus() {
-    if (!AudioContextCtor) return "unavailable";
+    if (!AudioContextCtor || contextUnavailable || disposed) return "unavailable";
+    if (musicWanted && (!enabled || musicPaused)) return "paused";
     if (!musicSource) return musicWanted ? "loading" : "stopped";
     if (!enabled || musicPaused) return "paused";
     return "playing";
@@ -312,7 +322,7 @@ export function createAudioEngine(root = window) {
 
   function playSample(name, ctx, modifiers = {}) {
     var asset = SAMPLE_ASSETS[name];
-    var buffer = sampleBuffers[name];
+    var buffer = sampleBuffers[asset?.url];
     if (!asset || !buffer || !ctx.createBufferSource) return false;
     var source = ctx.createBufferSource();
     var gain = ctx.createGain();
@@ -362,7 +372,7 @@ export function createAudioEngine(root = window) {
   }
 
   function play(name, modifiers = {}) {
-    if (!enabled) return;
+    if (disposed || !enabled || musicPaused) return;
     var ctx = getContext();
     if (!ctx) return;
     resumeContext(ctx);
@@ -374,6 +384,7 @@ export function createAudioEngine(root = window) {
   }
 
   function playEvent(eventName) {
+    if (disposed || !enabled || musicPaused) return;
     var plan = getAudioEventPlan(eventName);
     if (!plan.length) return;
     var schedule = root.setTimeout || (typeof setTimeout !== "undefined" ? setTimeout : null);
@@ -382,31 +393,54 @@ export function createAudioEngine(root = window) {
     plan.forEach((cue) => {
       var delayMs = Math.max(0, Math.round((cue.delay || 0) * 1000));
       if (delayMs > 0 && schedule) {
-        schedule.call(root, () => play(cue.name, { ...cue, haptic: false }), delayMs);
+        var cueTimer = {};
+        pendingCues.add(cueTimer);
+        cueTimer.id = schedule.call(root, () => {
+          if (!pendingCues.delete(cueTimer)) return;
+          play(cue.name, { ...cue, haptic: false });
+        }, delayMs);
       } else {
         play(cue.name, { ...cue, haptic: false });
       }
     });
   }
 
+  function cancelCues() {
+    for (const cueTimer of pendingCues) (root.clearTimeout || clearTimeout).call(root,cueTimer.id);
+    pendingCues.clear();
+  }
+
+  function dispose() {
+    if (disposed) return;
+    disposed = true;
+    loads.abort();
+    cancelCues();
+    stopMusic();
+    const ctx=context;
+    context=null; musicBuffer=null; musicPromise=null; sampleBuffers={}; samplePromises={};
+    if (ctx && ctx.state!=="closed") void ctx.close?.()?.catch?.(()=>{});
+  }
+
   function toggle() {
+    if (disposed) return false;
     enabled = !enabled;
     if (enabled) {
       prime();
       if (musicWanted) startMusic();
-    }
+    } else cancelCues();
     syncMusicGain();
     return enabled;
   }
 
   function getStatus() {
-    if (!AudioContextCtor) return "unavailable";
+    if (!AudioContextCtor || contextUnavailable || disposed) return "unavailable";
     if (!enabled) return "muted";
     if (unlocked || context?.state === "running") return "ready";
     return "locked";
   }
 
   return {
+    dispose,
     prime,
     preload,
     play,

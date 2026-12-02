@@ -6,6 +6,7 @@ const fakes = vi.hoisted(() => ({
     startMusic: vi.fn(),
     setMusicPaused: vi.fn(),
     stopMusic: vi.fn(),
+    dispose: vi.fn(),
     isEnabled: vi.fn(() => true),
     getStatus: vi.fn(() => "ready"),
     getMusicStatus: vi.fn(() => "stopped"),
@@ -143,6 +144,7 @@ describe("runtime disposal", () => {
     expect(restartButton.listenerCount("click")).toBe(1);
 
     runtime.dispose();
+    expect(fakes.audio.dispose).toHaveBeenCalledTimes(1);
     expect(restartButton.listenerCount("click")).toBe(0);
     restartButton.click();
 

@@ -4,6 +4,80 @@ import { KEEPER_PARTS, chooseDive, playerShot, readyKeeper } from "../src/game/p
 import { createPenaltyEnd } from "../src/three/penalty-end.js";
 import { keeperRig } from "../src/game/penalty-rig.js";
 
+it.each([-1, 1])("transfers weight from the landing glove to the shoulder and hip on side %i", async (side) => {
+  const w = await createRapierGoalkeeperWorld(), end = createPenaltyEnd();
+  try {
+    const ready = readyKeeper(0), aim = {x: side * 2.8, y: 2.1, z: ready.z};
+    const dive = chooseDive(playerShot(aim, .4, () => 0), ready, "hard", 0);
+    const hip = end.group.getObjectByName("hip" + side);
+    const original = hip.geometry.attributes.position.array.slice();
+    let first, peakPalm = 0, rest;
+    w.setPenaltyKeeper(ready);
+    for (let i = 1; i <= 264; i++) {
+      w.drivePenaltyDive(dive, i / 120);
+      w.step(1 / 120);
+      rest = w.getPenaltyPose();
+      end.update({pose: rest, aim, phase: "flight", charge: 0});
+      if (!first && rest.floorHit) first = rest.floorHit.bone;
+      for (const {hit, compression} of rest.supports || []) {
+        if (hit.bone === "glove" + side) peakPalm = Math.max(peakPalm, compression);
+      }
+    }
+    expect(first).toBe("glove" + side);
+    expect(peakPalm).toBeGreaterThan(.12);
+    expect(rest.landedFor).toBeGreaterThan(.5);
+    expect(rest.supports.filter(s => s.compression > .03).map(s => s.hit.bone)).toEqual(
+      expect.arrayContaining(["shoulder" + side, "hip" + side]));
+    const loaded = keeperRig(rest), unloaded = keeperRig({...rest, armSink: 0, hipSink: 0});
+    expect(loaded.body.rotation.angleTo(unloaded.body.rotation)).toBeGreaterThan(.03);
+    expect(loaded["shin" + -side].rotation.angleTo(unloaded["shin" + -side].rotation)).toBeGreaterThan(.04);
+    const skin = hip.geometry.attributes.position.array;
+    expect(skin.some((n, i) => Math.abs(n - original[i]) > .002)).toBe(true);
+    end.update({pose: ready, aim, phase: "aim", charge: 0});
+    expect(skin).toEqual(original);
+  } finally { end.dispose(); w.dispose(); }
+});
+
+it("lands in the same place at 30, 60, 120 and 144 Hz", async () => {
+  const poses = [];
+  for (const hz of [120, 30, 60, 144]) {
+    const w = await createRapierGoalkeeperWorld();
+    try {
+      const ready = readyKeeper(.4), shot = playerShot({x: 2.6, y: 2.1}, .5, () => 0);
+      const dive = chooseDive(shot, ready, "hard", 0);
+      w.setPenaltyKeeper(ready); w.launchShot(shot);
+      for(let i=1;i<=2*hz;i++){ w.drivePenaltyDive(dive, i/hz); w.step(1/hz); }
+      poses.push(w.getPenaltyPose());
+    } finally { w.dispose(); }
+  }
+  for (const p of poses.slice(1)) {
+    expect(p.x).toBeCloseTo(poses[0].x, 4);
+    expect(p.y).toBeCloseTo(poses[0].y, 4);
+    expect(p.floorHit.time).toBeCloseTo(poses[0].floorHit.time, 5);
+  }
+});
+
+it("gives the free limbs their own inertia on landing and removes every joint on the next turn", async () => {
+  const w = await createRapierGoalkeeperWorld();
+  try {
+    const count = () => w.world.bodies.len(), initial = count();
+    const ready = readyKeeper(0), shot = playerShot({x: -2.8, y: 2.1}, .35, () => 0);
+    const dive = chooseDive(shot, ready, "hard", 0);
+    w.setPenaltyKeeper(ready); w.drivePenaltyDive(dive);
+    for (let i=0;i<246;i++) w.step(1/120);
+    const pose = w.getPenaltyPose();
+    expect(w.world.impulseJoints.len()).toBe(4);
+    expect(count()).toBe(initial + 5);
+    for (const bone of ["hip1", "shin1", "boot1", "shoulder1", "forearm1", "glove1"]) {
+      expect(pose.freeLimbs[bone]).toBeDefined();
+      expect(pose.freeLimbs[bone].position.length()).toBeLessThan(2);
+    }
+    w.setPenaltyKeeper(null);
+    expect(count()).toBe(initial);
+    expect(w.world.impulseJoints.len()).toBe(0);
+  } finally { w.dispose(); }
+});
+
 it.each([-1, 1])(
   "carries a wide dive through free fall, floor contact and rest on side %s",
   async (side) => {

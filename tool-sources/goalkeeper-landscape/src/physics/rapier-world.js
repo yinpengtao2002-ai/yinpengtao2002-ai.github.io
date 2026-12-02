@@ -412,7 +412,7 @@ class RapierGoalkeeperWorld {
 
   setPenaltyKeeper(pose) {
     if (!pose) {
-      if (this.penaltyKeeper) this.world.removeRigidBody(this.penaltyKeeper);
+      this.opponent?.dispose();
       this.penaltyKeeper = this.opponent = null;
     } else if (!this.opponent) {
       this.opponent = new PenaltyKeeperBody(this.world, this.R, this.fieldCollider, pose);
@@ -422,7 +422,13 @@ class RapierGoalkeeperWorld {
     }
   }
 
-  drivePenaltyDive(dive, time) { this.opponent.drive(dive, time); }
+  drivePenaltyDive(dive) {
+    if (this.opponent && this.opponent.dive !== dive) {
+      this.opponent.dive = dive;
+      this.opponent.ticks = 0;
+      this.opponent.remainder = 0;
+    }
+  }
   getPenaltyPose() { return this.opponent?.pose; }
 
   setSaveAssist(options = {}) {
@@ -462,6 +468,18 @@ class RapierGoalkeeperWorld {
   step(dt = 1 / 60) {
     var remaining = Math.max(0, Math.min(dt, 0.05));
     var substep = 1 / 120;
+    if (this.opponent?.dive) {
+      // Ball, moving colliders and contact springs share a clock, even on 144 Hz screens.
+      const keeper = this.opponent;
+      keeper.remainder += remaining;
+      while (keeper.remainder + 1e-10 >= substep) {
+        keeper.drive(keeper.dive, ++keeper.ticks * substep);
+        this.stepOnce(substep);
+        keeper.afterStep(substep);
+        keeper.remainder -= substep;
+      }
+      return;
+    }
     while (remaining > 0) {
       var h = Math.min(substep, remaining);
       this.stepOnce(h);
@@ -514,7 +532,7 @@ class RapierGoalkeeperWorld {
 
     if (this.outcome === "live" && this.penaltyKeeper) {
       this.world.contactPairsWith(this.ballCollider, other => {
-        if (other.parent()?.handle !== this.penaltyKeeper.handle) return;
+        if (!this.opponent.parts.has(other.handle)) return;
         this.world.contactPair(this.ballCollider,other,manifold => {
           if (!manifold.numSolverContacts() || this.outcome !== "live") return;
           this.outcome = "deflected";

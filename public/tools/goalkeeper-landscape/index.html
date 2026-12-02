@@ -13,14 +13,22 @@
     <title>守门挑战</title>
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%2369c97a'/%3E%3Ccircle cx='32' cy='32' r='16' fill='%23fffdf2'/%3E%3Cpath d='M20 32h24M32 20v24' stroke='%23222' stroke-width='5' stroke-linecap='round'/%3E%3C/svg%3E">
     <link rel="manifest" href="/tools/goalkeeper-landscape/manifest.webmanifest">
-    <script type="module" crossorigin src="/tools/goalkeeper-landscape/assets/index-CltxJ1du.js"></script>
-    <link rel="stylesheet" crossorigin href="/tools/goalkeeper-landscape/assets/index-KspP3E43.css">
+    <script type="module" crossorigin src="/tools/goalkeeper-landscape/assets/index-BMOBTAtH.js"></script>
+    <link rel="stylesheet" crossorigin href="/tools/goalkeeper-landscape/assets/index-B59UtdW1.css">
   </head>
-  <body>
+  <body data-goalkeeper-standalone>
     <main class="app" aria-label="守门挑战">
       <section class="game-shell">
-        <div class="stage" id="stage">
+        <div class="stage" id="stage" data-keeper-load="loading">
           <canvas id="gameCanvas" width="1280" height="720" aria-label="守门挑战游戏"></canvas>
+          <div class="keeper-boot" id="keeperBoot">
+            <div class="keeper-boot-copy">
+              <strong>守门挑战</strong>
+              <p id="keeperBootMessage" role="status">正在准备球场…</p>
+              <noscript>请启用 JavaScript 后重新载入。</noscript>
+              <a href="" class="keeper-boot-retry">重新载入</a>
+            </div>
+          </div>
 
           <section class="game-hud broadcast-scorebug" id="gameHud" data-hud-system="broadcast-scorebug-compact-hud" aria-label="比赛状态">
             <div class="glass-panel hud-score hud-metric">

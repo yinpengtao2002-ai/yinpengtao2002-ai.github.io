@@ -3,6 +3,33 @@ import * as THREE from "three";
 import { createPenaltyEnd } from "../src/three/penalty-end.js";
 import { KEEPER_PARTS, readyKeeper, strikeSpread } from "../src/game/player-penalty.js";
 import { createRapierGoalkeeperWorld } from "../src/physics/rapier-world.js";
+import { chooseDive, playerShot } from "../src/game/player-penalty.js";
+import { keeperBone } from "../src/game/penalty-rig.js";
+
+it("keeps the articulated model on its colliders before, during and after landing", async () => {
+  const w = await createRapierGoalkeeperWorld(), end = createPenaltyEnd();
+  try {
+    const ready = readyKeeper(0), aim = {x:2.8,y:2.1,z:ready.z};
+    w.setPenaltyKeeper(ready); w.drivePenaltyDive(chooseDive(playerShot(aim,.2,()=>0),ready,"hard",0));
+    let worst = 0, sample;
+    for (let tick=1;tick<=270;tick++) {
+      w.step(1/120);
+      if(tick%6) continue;
+      end.update({pose:w.getPenaltyPose(),aim,phase:"flight",charge:0});
+      for (const [name,,a,b] of KEEPER_PARTS) {
+        const key=keeperBone(name);
+        if(key==="body") continue;
+        const center = new THREE.Vector3(...a).lerp(new THREE.Vector3(...b),.5);
+        end.group.getObjectByName(key).localToWorld(center);
+        const part=[...w.opponent.parts.values()].find(p=>p.key===key);
+        const p=part.collider.translation();
+        const delta = center.distanceTo(new THREE.Vector3(p.x,p.y,p.z));
+        if (delta > worst) { worst=delta; sample=key+" at tick "+tick; }
+      }
+    }
+    expect(worst, sample).toBeLessThan(.018);
+  } finally {end.dispose();w.dispose();}
+});
 
 it("keeps both animated gloves on their physical colliders throughout mirrored dives", async () => {
   const physics = await createRapierGoalkeeperWorld();
@@ -68,6 +95,23 @@ it("keeps the soles planted while the hips shift and the palms stay low and forw
   } finally {
     end.dispose();
   }
+});
+
+it("grounds the two standing boots, fading their contact shadows when the keeper leaves the turf", () => {
+  const end = createPenaltyEnd(), pose = readyKeeper(.24);
+  const kick = { pose, phase: "flight", aim: {x:0,y:1,z:0}, charge:0 };
+  try {
+    end.update(kick);
+    const mesh = end.group.getObjectByName("keeper-contact-shadows");
+    expect(mesh?.isInstancedMesh).toBe(true);
+    const alpha = mesh.geometry.attributes.contactOpacity;
+    expect(alpha.getX(1)).toBeGreaterThan(.24);
+    expect(alpha.getX(2)).toBeGreaterThan(.24);
+    end.update({...kick, pose:{...pose,y:pose.y+1}});
+    expect(alpha.getX(1)).toBe(0);
+    expect(alpha.getX(2)).toBe(0);
+    expect(alpha.getX(0)).toBeGreaterThan(0);
+  } finally { end.dispose(); }
 });
 
 it("draws the same accuracy envelope the shot samples at every charge level", () => {

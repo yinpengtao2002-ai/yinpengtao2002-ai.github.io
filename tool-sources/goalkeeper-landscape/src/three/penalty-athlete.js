@@ -537,7 +537,8 @@ export function createPenaltyAthlete() {
       updateSkin(pose);
       root.position.set(pose.x, pose.y, pose.z);
       root.rotation.z = pose.roll;
-      for (const [key, b] of Object.entries(keeperRig(pose))) {
+      for (const [key, controlled] of Object.entries(pose.solvedRig || keeperRig(pose))) {
+        const b = pose.freeLimbs?.[key] || controlled;
         bones[key].position.copy(b.position);
         bones[key].quaternion.copy(b.rotation);
       }

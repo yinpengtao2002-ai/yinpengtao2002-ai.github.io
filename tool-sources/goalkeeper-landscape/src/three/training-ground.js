@@ -4,7 +4,7 @@ const TERRACE_MAP = "/tools/goalkeeper-landscape/assets/environment/floodlit-ter
 
 // The terrace is in world space so the horizon and field markings
 // keep their perspective when the camera changes aspect or reacts to a save.
-export function installTerrace(scene, loader = new THREE.TextureLoader()) {
+export function installTerrace(scene, loader = new THREE.TextureLoader(), onReady) {
   const width = 116;
   const geometry = new THREE.PlaneGeometry(width, 70, 1, 2);
   const vertices = geometry.attributes.position;
@@ -28,6 +28,7 @@ export function installTerrace(scene, loader = new THREE.TextureLoader()) {
     material.map = texture;
     material.needsUpdate = true;
     mesh.visible = true;
+    onReady?.();
   }, undefined, () => { /* The procedural sky remains available offline. */ });
   return {
     resize(camera, attacking=false) {

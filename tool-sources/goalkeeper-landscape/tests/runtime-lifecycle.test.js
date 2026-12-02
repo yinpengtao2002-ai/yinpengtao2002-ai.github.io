@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { createRuntimeLifecycle } from "../src/game/runtime-lifecycle.js";
 import { createGameState, startRound, tickRound, togglePause } from "../src/game/game-state.js";
 
-function setup() {
+function setup(options={}) {
   const documentRef = new EventTarget();
   const windowRef = new EventTarget();
   const callbacks = new Map();
@@ -14,7 +14,7 @@ function setup() {
   windowRef.requestAnimationFrame = (fn) => { callbacks.set(++id, fn); return id; };
   windowRef.cancelAnimationFrame = (key) => callbacks.delete(key);
   const loop = createRuntimeLifecycle({
-    windowRef, documentRef,
+    windowRef, documentRef, ...options,
     onStep(dt) { state = tickRound(state, dt); longestStep = Math.max(longestStep, dt); },
     onFrame() { frames++; },
     onInterrupt() { if (!state.paused) state = togglePause(state); },
@@ -31,6 +31,18 @@ function setup() {
 }
 
 describe("runtime lifecycle", () => {
+  it("parks an unchanged scene and coalesces redraws without charging idle time to the match", () => {
+    let active=false;
+    const game=setup({needsContinuousFrames:()=>active});
+    game.loop.start();game.step(100);
+    expect(game.callbacks.size).toBe(0);
+    game.loop.invalidate();game.loop.invalidate();expect(game.callbacks.size).toBe(1);
+    game.step(5100);expect(game.frames).toBe(2);expect(game.callbacks.size).toBe(0);
+    active=true;game.loop.invalidate();game.step(20100);game.step(20120);
+    expect(game.state.timeLeft).toBeCloseTo(59.98);
+    active=false;game.step(20140);expect(game.callbacks.size).toBe(0);
+    game.loop.stop();game.loop.invalidate();expect(game.callbacks.size).toBe(0);
+  });
   it("advances a full second at 15 fps and bounds the jump after a long stall", () => {
     const game = setup();
     game.loop.start();

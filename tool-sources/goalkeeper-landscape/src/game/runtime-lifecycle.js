@@ -1,7 +1,7 @@
 const MAX_FRAME_SECONDS = 0.1;
 const MAX_STEP_SECONDS = 0.04;
 
-export function createRuntimeLifecycle({ windowRef, documentRef, onStep, onFrame, onInterrupt }) {
+export function createRuntimeLifecycle({ windowRef, documentRef, onStep, onFrame, onInterrupt, needsContinuousFrames = () => true }) {
   var running = false;
   var frameId = null;
   var lastFrame = null;
@@ -27,7 +27,8 @@ export function createRuntimeLifecycle({ windowRef, documentRef, onStep, onFrame
     var steps = Math.ceil(dt / MAX_STEP_SECONDS);
     for (var i = 0; i < steps; i++) onStep(dt / steps);
     onFrame();
-    scheduleFrame();
+    if (needsContinuousFrames()) scheduleFrame();
+    else lastFrame = null;
   }
 
   function handleVisibility() {
@@ -42,6 +43,7 @@ export function createRuntimeLifecycle({ windowRef, documentRef, onStep, onFrame
   }
 
   return {
+    invalidate: scheduleFrame,
     start() {
       if (running) return;
       running = true;

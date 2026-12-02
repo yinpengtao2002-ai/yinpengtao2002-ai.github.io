@@ -15,11 +15,19 @@
     <link rel="manifest" href="/tools/goalkeeper-landscape/manifest.webmanifest">
     <link rel="stylesheet" href="/styles.css">
   </head>
-  <body>
+  <body data-goalkeeper-standalone>
     <main class="app" aria-label="守门挑战">
       <section class="game-shell">
-        <div class="stage" id="stage">
+        <div class="stage" id="stage" data-keeper-load="loading">
           <canvas id="gameCanvas" width="1280" height="720" aria-label="守门挑战游戏"></canvas>
+          <div class="keeper-boot" id="keeperBoot">
+            <div class="keeper-boot-copy">
+              <strong>守门挑战</strong>
+              <p id="keeperBootMessage" role="status">正在准备球场…</p>
+              <noscript>请启用 JavaScript 后重新载入。</noscript>
+              <a href="" class="keeper-boot-retry">重新载入</a>
+            </div>
+          </div>
 
           <section class="game-hud broadcast-scorebug" id="gameHud" data-hud-system="broadcast-scorebug-compact-hud" aria-label="比赛状态">
             <div class="glass-panel hud-score hud-metric">

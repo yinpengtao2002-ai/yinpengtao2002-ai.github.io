@@ -57,24 +57,29 @@ function yieldToHit(rot, anchor, hit, flex) {
   return rot;
 }
 
-let lastRoll, lastStance, lastBrace, lastHit, lastFlex, lastRig;
-export function keeperRig({ roll, stance = 0, brace = 0, ballHit, ballFlex = 0 }) {
+let lastRoll, lastStance, lastBrace, lastHit, lastFlex, lastArmSink, lastHipSink, lastRig;
+export function keeperRig({ roll, stance = 0, brace = 0, ballHit, ballFlex = 0, armSink = 0, hipSink = 0 }) {
   if (
     lastRoll === roll &&
     lastStance === stance &&
     lastBrace === brace &&
     lastFlex === ballFlex &&
+    armSink === lastArmSink &&
+    hipSink === lastHipSink &&
     lastHit === ballHit
   )
     return lastRig;
   const reach = Math.min(1, Math.abs(roll) / 1.05),
     weight = setWeight(stance);
   const origin = v(0, 0, 0);
+  const side = -Math.sign(roll);
   const torso = attach(
     origin,
     origin,
     yieldToHit(
-      spin(zAxis, -0.055 * stance * (1 - reach)).multiply(spin(xAxis, -0.27 * (1 - reach))),
+      spin(zAxis, -0.055 * stance * (1 - reach) + side * 0.15 * armSink)
+        .multiply(spin(yAxis, side * (0.29 * armSink + 0.12 * hipSink)))
+        .multiply(spin(xAxis, -0.27 * (1 - reach) - 0.2 * hipSink)),
       origin,
       ballHit,
       ballHit?.bone === "body" ? 0.16 * ballFlex : 0,
@@ -83,7 +88,8 @@ export function keeperRig({ roll, stance = 0, brace = 0, ballHit, ballFlex = 0 }
   const neck = v(0, 0.671, -0.05);
   const bones = {
     body: torso,
-    head: attach(neck, transformed(neck, torso), spin(xAxis, -0.105 * (1 - reach))),
+    head: attach(neck, transformed(neck, torso),
+      spin(zAxis, side * .36 * armSink).multiply(spin(xAxis, -.105 * (1 - reach) - .17 * armSink))),
   };
   for (const s of [-1, 1]) {
     const leads = roll * s < 0,
@@ -109,7 +115,7 @@ export function keeperRig({ roll, stance = 0, brace = 0, ballHit, ballFlex = 0 }
     // Once planted, fold the lower-side limbs into depth. An outstretched elbow
     // or boot otherwise props the entire torso above the turf like a side plank.
     if (leads && brace) {
-      armPose.rotation.slerp(turn(upper, v(-s * 0.012, 0.125, -0.19)), brace);
+      armPose.rotation.slerp(turn(upper, v(-s * (0.012 + .09 * armSink), 0.125, -0.19)), brace);
       armPose.position.copy(shoulderAt).sub(upper.start.clone().applyQuaternion(armPose.rotation));
     }
     const elbowAt = transformed(lower.start, armPose);
@@ -124,7 +130,7 @@ export function keeperRig({ roll, stance = 0, brace = 0, ballHit, ballFlex = 0 }
       ),
     );
     if (leads && brace) {
-      forearmPose.rotation.slerp(turn(lower, v(-s * 0.065, 0.19, 0.055)), brace);
+      forearmPose.rotation.slerp(turn(lower, v(-s * 0.065, 0.19, 0.055 + .11 * armSink)), brace);
       forearmPose.position.copy(elbowAt).sub(lower.start.clone().applyQuaternion(forearmPose.rotation));
     }
     bones["shoulder" + s] = armPose;
@@ -152,14 +158,16 @@ export function keeperRig({ roll, stance = 0, brace = 0, ballHit, ballFlex = 0 }
       hipAt,
       turn(thigh, knee.clone().sub(hipAt))
         .slerp(spin(zAxis, hipAngle), reach)
-        .slerp(turn(thigh, v(s * 0.038, -0.26, -0.16)), leads ? brace : 0),
+        .slerp(turn(thigh, v(s * 0.038, -0.26, -0.16)), leads ? brace : 0)
+        .multiply(spin(xAxis, .62 * hipSink * (leads ? .4 : 1))),
     );
     const shinPose = attach(
       shin.start,
       transformed(shin.start, hipPose),
       turn(shin, ankleAt.clone().sub(knee))
         .slerp(spin(zAxis, shinAngle), reach)
-        .slerp(turn(shin, v(-s * 0.055, -0.21, 0.23)), leads ? brace : 0),
+        .slerp(turn(shin, v(-s * 0.055, -0.21, 0.23)), leads ? brace : 0)
+        .multiply(spin(xAxis, -.92 * hipSink * (leads ? .45 : 1))),
     );
     bones["hip" + s] = hipPose;
     bones["shin" + s] = shinPose;
@@ -170,6 +178,8 @@ export function keeperRig({ roll, stance = 0, brace = 0, ballHit, ballFlex = 0 }
   lastHit = ballHit;
   lastFlex = ballFlex;
   lastBrace = brace;
+  lastArmSink = armSink;
+  lastHipSink = hipSink;
   lastRig = bones;
   return bones;
 }

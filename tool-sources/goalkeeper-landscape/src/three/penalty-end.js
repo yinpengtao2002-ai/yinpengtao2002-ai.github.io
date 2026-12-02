@@ -1,24 +1,13 @@
 import * as THREE from "three";
 import { PENALTY_SPOT, strikeSpread } from "../game/player-penalty.js";
-import { createContactShadowGeometry } from "./training-ground.js";
+import { createKeeperShadow } from "./keeper-contact-shadows.js";
 
 import { createPenaltyAthlete } from "./penalty-athlete.js";
 
 export function createPenaltyEnd() {
   const group = new THREE.Group();
   const athlete = createPenaltyAthlete();
-  const shadow = new THREE.Mesh(
-    createContactShadowGeometry(1),
-    new THREE.MeshBasicMaterial({
-      color: 0x182a26,
-      vertexColors: true,
-      transparent: true,
-      opacity: 0.32,
-      depthWrite: false,
-    }),
-  );
-  shadow.rotation.x = -Math.PI / 2;
-  shadow.scale.set(0.69, 0.34, 1);
+  const shadow = createKeeperShadow(athlete.root);
   const sight = new THREE.Group();
   const ring = (inner, outer, color) => {
     const mesh = new THREE.Mesh(
@@ -74,7 +63,7 @@ export function createPenaltyEnd() {
   );
   spot.rotation.x = -Math.PI / 2;
   spot.position.set(PENALTY_SPOT.x, -0.014, PENALTY_SPOT.z);
-  group.add(athlete.root, shadow, sight, spot);
+  group.add(athlete.root, shadow.mesh, sight, spot);
   group.visible = false;
   return {
     group,
@@ -83,16 +72,13 @@ export function createPenaltyEnd() {
       if (!kick) return;
       const pose = kick.pose;
       athlete.pose(pose);
-      const sideways = Math.abs(Math.sin(pose.roll)),
-        height = Math.max(0, pose.y - 0.52);
-      shadow.position.set(pose.x - 0.12 * Math.sin(pose.roll), 0.008, pose.z);
-      shadow.scale.set(0.67 + sideways * 0.55, 0.34 + 0.17 * height, 1);
-      shadow.material.opacity = 0.36 / (1 + height * 1.6);
+      shadow.update(pose);
       sight.visible = kick.phase === "aim";
       sight.position.set(kick.aim.x, kick.aim.y, kick.aim.z - 0.18);
       if (sight.visible) updateSight(kick);
     },
     dispose() {
+      shadow.mesh.dispose();
       const materials = new Set();
       group.traverse((node) => {
         node.geometry?.dispose();

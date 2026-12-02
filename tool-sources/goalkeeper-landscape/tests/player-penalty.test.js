@@ -7,9 +7,18 @@ import {
   divingKeeper,
   PENALTY_SPOT,
   strikeSpread,
+  canShowKickScore,
 } from "../src/game/player-penalty.js";
 
 describe("player penalty", () => {
+  it("shows a wide dive landing before the scoreboard, without delaying a standing block", () => {
+    const kick = { elapsed: .55, dive: { reach: 2 }, pose: {} };
+    expect(canShowKickScore(kick)).toBe(false);
+    expect(canShowKickScore({...kick, pose: {landedFor: .08}})).toBe(false);
+    expect(canShowKickScore({...kick, pose: {landedFor: .45}})).toBe(true);
+    expect(canShowKickScore({...kick, dive: {reach: .35}})).toBe(true);
+    expect(canShowKickScore({...kick, elapsed: 2})).toBe(true);
+  });
   it("changes shot speed without moving the spot or the intended corner", () => {
     const target = { x: 2.9, y: 1.95 };
     const tap = playerShot(target, 0, () => 0),

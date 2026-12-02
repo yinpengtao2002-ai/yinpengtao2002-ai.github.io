@@ -246,6 +246,46 @@ function createLayeredAudioRoot() {
 }
 
 describe("audio engine", () => {
+  it("decodes a shared recording once even when three cues use different pitches", async () => {
+    const root=createFakeAudioRoot(), audio=createAudioEngine(root);
+    await Promise.all([audio.prime(),audio.preload(),audio.startMusic()]);
+    expect(root.fetchedUrls.length).toBe(new Set(root.fetchedUrls).size);
+    for(const cue of ["save","catch","frame"]) audio.play(cue);
+    const impacts=root.startedSources.filter(s=>!s.loop);
+    expect(new Set(impacts.map(s=>s.buffer)).size).toBe(1);
+    expect(new Set(impacts.map(s=>s.playbackRate.value)).size).toBe(3);
+  });
+
+  it("can start muted without creating a context and unlocks when sound is enabled", async () => {
+    const root=createFakeAudioRoot(), Original=root.AudioContext;
+    let contexts=0;
+    root.AudioContext=function(){contexts++;return new Original();};
+    const audio=createAudioEngine(root);
+    audio.toggle();await audio.prime();await audio.startMusic();
+    expect(contexts).toBe(0);expect(root.fetchedUrls).toEqual([]);
+    audio.toggle();await audio.startMusic();
+    expect(contexts).toBe(1);expect(audio.getMusicStatus()).toBe("playing");
+  });
+
+  it("stays playable without Web Audio when the browser refuses a context", async () => {
+    const audio=createAudioEngine({AudioContext:function(){throw new Error("device unavailable")}});
+    await audio.prime();expect(await audio.startMusic()).toBe(false);
+    expect(()=>audio.play("shot")).not.toThrow();expect(audio.getStatus()).toBe("unavailable");
+  });
+
+  it("closes once on unmount and cannot play an old delayed cue or late music decode", async () => {
+    const root=createLayeredAudioRoot();let closed=0, scheduled, release, cleared=0;
+    root.context.close=()=>{closed++;return Promise.resolve();};
+    root.setTimeout=fn=>{scheduled=fn;return 9;};root.clearTimeout=()=>cleared++;
+    const originalFetch=root.fetch.bind(root);
+    root.fetch=url=>url.endsWith(".mp3")?new Promise(r=>{release=()=>r({ok:true,arrayBuffer:async()=>new ArrayBuffer(8)});}):originalFetch(url);
+    const audio=createAudioEngine(root);
+    audio.playEvent("save-streak");const music=audio.startMusic();
+    audio.dispose();audio.dispose();release();scheduled();
+    expect(await music).toBe(false);
+    expect(closed).toBe(1);expect(cleared).toBe(1);
+    expect(root.startedSources).toEqual([]);expect(root.startedOscillators).toEqual([]);
+  });
   it("maps core game events to downloaded football-style samples", () => {
     const manifest = getSoundAssetManifest();
 

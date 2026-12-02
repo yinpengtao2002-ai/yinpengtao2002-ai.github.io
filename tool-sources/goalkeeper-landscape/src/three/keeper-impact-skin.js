@@ -76,11 +76,13 @@ export function createKeeperImpactSkin(bones) {
     }
     pos.needsUpdate = normal.needsUpdate = true;
   }
-  return function update({ ballHit, ballFlex, floorHit, floorFlex }) {
-    if (!active.length && !(ballFlex > 0.001 || floorFlex > 0.001)) return;
+  return function update({ ballHit, ballFlex, supports }) {
+    if (!active.length && !(ballFlex > 0.001 || supports?.length)) return;
     const next = [];
     if (ballFlex > 0.001) next.push([patch(ballHit, false), ballFlex]);
-    if (floorFlex > 0.001) next.push([patch(floorHit, true), floorFlex]);
+    for (const {hit, compression} of supports || []) {
+      if (compression > 0.001) next.push([patch(hit, true), compression]);
+    }
     if (active.length === next.length && active.every(([m, a], i) => m === next[i][0] && a === next[i][1]))
       return;
     for (const [m] of active) write(m, 0, true);

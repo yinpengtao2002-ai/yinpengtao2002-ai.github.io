@@ -1,3 +1,4 @@
+import { setDatasetValue } from "../ui/dataset.js";
 import * as THREE from "three";
 import { createPenaltyEnd } from "./penalty-end.js";
 import { PENALTY_SPOT } from "../game/player-penalty.js";
@@ -1992,7 +1993,7 @@ export function createSkyEnvironment(tuning = SCENE_TUNING.environment) {
   };
 }
 
-export function createGoalkeeperScene(canvas) {
+export function createGoalkeeperScene(canvas, onAssetsChanged) {
   var tuning = SCENE_TUNING;
   var renderer = new THREE.WebGLRenderer({
     canvas,
@@ -2039,7 +2040,7 @@ export function createGoalkeeperScene(canvas) {
   var penaltyEnd = null;
   var postprocessingPipeline = createPostprocessingPipeline(renderer, scene, camera, tuning.postprocessing);
   scene.add(skyEnvironment.sky, camera);
-  var terrace = installTerrace(scene);
+  var terrace = installTerrace(scene, undefined, onAssetsChanged);
   terrace.resize(camera);
 
   scene.userData.lightingAssetSystem = tuning.lighting.assetSystem;
@@ -2559,11 +2560,11 @@ export function createGoalkeeperScene(canvas) {
     renderer.setSize(width, height, false);
     postprocessingPipeline?.resize(width, height, qualityPlan.pixelRatio);
     if (canvas.dataset) {
-      canvas.dataset.renderQualitySystem = qualityPlan.system;
-      canvas.dataset.renderPixelRatio = String(qualityPlan.pixelRatio);
-      canvas.dataset.renderWidth = String(qualityPlan.renderWidth);
-      canvas.dataset.renderHeight = String(qualityPlan.renderHeight);
-      canvas.dataset.antialiasSystem = qualityPlan.antialiasSystem;
+      setDatasetValue(canvas.dataset, "renderQualitySystem", qualityPlan.system);
+      setDatasetValue(canvas.dataset, "renderPixelRatio", String(qualityPlan.pixelRatio));
+      setDatasetValue(canvas.dataset, "renderWidth", String(qualityPlan.renderWidth));
+      setDatasetValue(canvas.dataset, "renderHeight", String(qualityPlan.renderHeight));
+      setDatasetValue(canvas.dataset, "antialiasSystem", qualityPlan.antialiasSystem);
     }
     camera.aspect = width / height;
     viewportHeight = height;
@@ -3360,9 +3361,9 @@ export function createGoalkeeperScene(canvas) {
     presentationFocusRing.scale.setScalar(Math.min(presentationWash.scale.x, presentationWash.scale.y) * plan.focusRingScale);
 
     if (canvas.dataset) {
-      canvas.dataset.presentationLayerSystem = plan.system;
-      canvas.dataset.presentationTier = plan.active ? plan.tier : "ambient";
-      canvas.dataset.presentationWash = String(Math.round(plan.screenWashOpacity * 1000) / 1000);
+      setDatasetValue(canvas.dataset, "presentationLayerSystem", plan.system);
+      setDatasetValue(canvas.dataset, "presentationTier", plan.active ? plan.tier : "ambient");
+      setDatasetValue(canvas.dataset, "presentationWash", String(Math.round(plan.screenWashOpacity * 1000) / 1000));
     }
 
     advanceCameraPresentationState(cameraPresentationState, tuning.presentation);
@@ -3373,13 +3374,15 @@ export function createGoalkeeperScene(canvas) {
     postprocessingPipeline?.apply(plan);
 
     if (canvas.dataset) {
-      canvas.dataset.postprocessingSystem = plan.system;
-      canvas.dataset.postprocessingTier = plan.active ? plan.tier : "ambient";
-      canvas.dataset.postprocessingBloom = String(Math.round(plan.strength * 1000) / 1000);
+      setDatasetValue(canvas.dataset, "postprocessingSystem", plan.system);
+      setDatasetValue(canvas.dataset, "postprocessingTier", plan.active ? plan.tier : "ambient");
+      setDatasetValue(canvas.dataset, "postprocessingBloom", String(Math.round(plan.strength * 1000) / 1000));
     }
 
     advancePostprocessingBloomState(postprocessingBloomState, tuning.postprocessing);
   }
+
+  if (onAssetsChanged) void environmentAssetPipeline.ready.then(onAssetsChanged);
 
   function updateVisuals(snapshot) {
     const kick = snapshot.playerKick;
@@ -3396,13 +3399,13 @@ export function createGoalkeeperScene(canvas) {
     leftGlove.visible=rightGlove.visible=!attacking;
     var ballRenderPlan = getSceneBallRenderPlan(snapshot);
     if (canvas.dataset) {
-      canvas.dataset.renderVisibleBalls = String(ballRenderPlan.visibleBallCount);
-      canvas.dataset.hideActiveBallForReplay = ballRenderPlan.hideActiveBallForReplay ? "true" : "false";
-      canvas.dataset.gloveVisualStyle = leftGlove.userData.visualStyle;
-      canvas.dataset.environmentSystem = tuning.environment.system;
-      canvas.dataset.environmentTechnique = tuning.environment.technique;
-      canvas.dataset.reusableEnvironmentAssetSystem = tuning.environment.reusableAssetSystem;
-      canvas.dataset.reusableEnvironmentAssetStatus = scene.userData.reusableEnvironmentAssetStatus || "loading";
+      setDatasetValue(canvas.dataset, "renderVisibleBalls", String(ballRenderPlan.visibleBallCount));
+      setDatasetValue(canvas.dataset, "hideActiveBallForReplay", ballRenderPlan.hideActiveBallForReplay ? "true" : "false");
+      setDatasetValue(canvas.dataset, "gloveVisualStyle", leftGlove.userData.visualStyle);
+      setDatasetValue(canvas.dataset, "environmentSystem", tuning.environment.system);
+      setDatasetValue(canvas.dataset, "environmentTechnique", tuning.environment.technique);
+      setDatasetValue(canvas.dataset, "reusableEnvironmentAssetSystem", tuning.environment.reusableAssetSystem);
+      setDatasetValue(canvas.dataset, "reusableEnvironmentAssetStatus", scene.userData.reusableEnvironmentAssetStatus || "loading");
     }
     updateShooterModel(shooter, snapshot.director || { phase: "cue", phaseTime: 0, currentShot: null });
     updateStadiumScoreboard(snapshot);
@@ -3438,6 +3441,9 @@ export function createGoalkeeperScene(canvas) {
     environmentAssetPipeline.dispose();
     postprocessingPipeline?.dispose();
     renderer.dispose();
+    // React can reuse a connected canvas on a rapid remount. Retire the GPU
+    // context only once this canvas has actually left the document.
+    queueMicrotask(() => { if (!canvas.isConnected) renderer.forceContextLoss(); });
   }
 
   function projectPointerToGlovePlane(pointer, bounds, planeZ) {

@@ -16,6 +16,12 @@ export function penaltyAim(point) {
 }
 
 export const MAX_STRIKE_CHARGE = 0.85;
+export const SIDE_DIVE_REACH = 0.76;
+
+export function canShowKickScore({ elapsed, dive, pose }) {
+  // Let the audience see the weight transfer before covering the goal with the score.
+  return elapsed >= .45 && (dive.reach < SIDE_DIVE_REACH || pose.landedFor >= .38 || elapsed >= 1.65);
+}
 export function strikeSpread(aim, heldSeconds) {
   const power = clamp(heldSeconds / MAX_STRIKE_CHARGE, 0, 1);
   const width = Math.min(1, Math.abs(aim.x) / SHOT_3D.goalHalfWidth);

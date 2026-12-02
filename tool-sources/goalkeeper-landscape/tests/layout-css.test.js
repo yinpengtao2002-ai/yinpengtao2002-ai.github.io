@@ -48,7 +48,8 @@ describe("responsive layout css", () => {
 
     expect(main).toContain("syncMobileLandscape(stage, window)");
     expect(main).toContain("requestLandscapeOrientation(window, stage)");
-    expect(main.indexOf("requestLandscapeOrientation(window, stage)")).toBeLessThan(main.indexOf("async function boot()"));
+    expect(main).toContain("await createThreeGameRuntime");
+    expect(main.indexOf("requestLandscapeOrientation(window, stage)")).toBeLessThan(main.indexOf("await createThreeGameRuntime"));
   });
 
   it("declares a fullscreen landscape PWA launch mode", () => {

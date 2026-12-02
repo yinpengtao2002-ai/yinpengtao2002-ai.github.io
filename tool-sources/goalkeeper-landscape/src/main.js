@@ -1,4 +1,5 @@
 import { createThreeGameRuntime } from "./game/three-game-runtime.js";
+import { setKeeperBootState } from "./ui/boot-state.js";
 import {
   claimGoalkeeperMount,
   installGoalkeeperRuntime,
@@ -9,37 +10,35 @@ import {
   syncMobileLandscape,
 } from "./ui/mobile-landscape.js";
 
-var canvas = document.getElementById("gameCanvas");
-var stage = document.getElementById("stage");
-var requestedMountId = new URL(import.meta.url).searchParams.get("mount");
-var mountId = requestedMountId || "standalone-goalkeeper";
-
-syncMobileLandscape(stage, window);
-void requestLandscapeOrientation(window, stage);
-
-if (!requestedMountId) claimGoalkeeperMount(window, mountId);
-
-async function boot() {
+async function mountGoalkeeperGame(mountId) {
+  if (window.goalkeeperActiveMountId !== mountId) return;
+  const canvas = document.getElementById("gameCanvas");
+  const stage = document.getElementById("stage");
+  if (!stage || !canvas) return;
   window.goalkeeperBootStatus = "boot";
-  var runtime = await createThreeGameRuntime({
-    canvas,
-    stage,
-    documentRef: document,
-    windowRef: window,
-  });
-  if (!installGoalkeeperRuntime(window, mountId, runtime, canvas)) return;
-  window.goalkeeperBootStatus = "started";
+  setKeeperBootState(stage, "loading");
+  delete window.goalkeeperBootError;
   try {
+    syncMobileLandscape(stage, window);
+    void requestLandscapeOrientation(window, stage);
+    const runtime = await createThreeGameRuntime({ canvas, stage, documentRef: document, windowRef: window });
+    if (!installGoalkeeperRuntime(window, mountId, runtime, canvas)) return;
     runtime.start();
+    window.goalkeeperBootStatus = "started";
+    setKeeperBootState(stage, "ready");
   } catch (error) {
+    if (window.goalkeeperActiveMountId !== mountId) return;
+    setKeeperBootState(stage, window.goalkeeperBootStatus === "three-scene" ? "graphics" : "engine");
     releaseGoalkeeperMount(window, mountId);
-    throw error;
+    window.goalkeeperBootStatus = "failed";
+    window.goalkeeperBootError = String(error?.stack || error?.message || error);
+    console.error("Failed to start goalkeeper runtime", error);
   }
 }
 
-boot().catch(function handleBootError(error) {
-  if (window.goalkeeperActiveMountId !== mountId) return;
-  window.goalkeeperBootStatus = "failed";
-  window.goalkeeperBootError = String(error?.stack || error?.message || error);
-  console.error("Failed to start goalkeeper runtime", error);
-});
+// A module is evaluated once per document. Re-entering the Next route mounts
+// fresh match state, but reuses the same Three.js and WebAssembly module.
+window.mountGoalkeeperGame = mountGoalkeeperGame;
+if (document.body.hasAttribute("data-goalkeeper-standalone")) {
+  void mountGoalkeeperGame(claimGoalkeeperMount(window, "standalone-goalkeeper"));
+}

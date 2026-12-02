@@ -2898,3 +2898,30 @@ button {
   transform: scaleX(var(--kick-charge, 0));
   transform-origin: left;
 }
+
+.keeper-boot { display: none; }
+.stage[data-keeper-load]:not([data-keeper-load="ready"]) > :not(.keeper-boot):not(canvas) {
+  visibility: hidden;
+}
+.stage[data-keeper-load]:not([data-keeper-load="ready"]) .keeper-boot {
+  position: absolute;
+  inset: 0;
+  z-index: 50;
+  display: grid;
+  place-items: center;
+  padding: 18px;
+  background: #233832;
+  color: #f1f1df;
+  cursor: default;
+}
+.keeper-boot-copy {
+  max-width: 25rem;
+  padding-inline-start: 15px;
+  border-inline-start: 3px solid #eeb35e;
+  text-align: start;
+}
+.keeper-boot-copy strong { font-size: 24px; }
+.keeper-boot-copy p { margin: 6px 0 0; line-height: 1.5; font-size: 14px; }
+.keeper-boot-retry { display: inline-flex; align-items: center; min-height: 44px; color: #ffca87; }
+.stage[data-keeper-load="loading"] .keeper-boot-retry { animation: keeper-slow-load 8s step-end both; }
+@keyframes keeper-slow-load { from { visibility: hidden; } to { visibility: visible; } }

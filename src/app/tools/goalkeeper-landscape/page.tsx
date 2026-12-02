@@ -1,7 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import GoalkeeperLandscapeRuntime, { GOALKEEPER_SCRIPT_SRC } from "./GoalkeeperLandscapeRuntime";
 
-const GOALKEEPER_STYLESHEET_HREF = "/tools/goalkeeper-landscape/assets/index-KspP3E43.css";
+const GOALKEEPER_STYLESHEET_HREF = "/tools/goalkeeper-landscape/assets/index-B59UtdW1.css";
 
 export const metadata: Metadata = {
   title: "守门挑战",
@@ -33,8 +33,16 @@ export default function GoalkeeperLandscapePage() {
       <link rel="stylesheet" crossOrigin="anonymous" href={GOALKEEPER_STYLESHEET_HREF} />
       <div className="app" aria-label="守门挑战" data-script-src={GOALKEEPER_SCRIPT_SRC}>
         <section className="game-shell">
-          <div className="stage" id="stage">
+          <div className="stage" id="stage" data-keeper-load="loading">
             <canvas id="gameCanvas" width="1280" height="720" aria-label="守门挑战游戏" />
+            <div className="keeper-boot" id="keeperBoot">
+              <div className="keeper-boot-copy">
+                <strong>守门挑战</strong>
+                <p id="keeperBootMessage" role="status">正在准备球场…</p>
+                <noscript>请启用 JavaScript 后重新载入。</noscript>
+                <a href="" className="keeper-boot-retry">重新载入</a>
+              </div>
+            </div>
 
             <section className="game-hud broadcast-scorebug" id="gameHud" data-hud-system="broadcast-scorebug-compact-hud" aria-label="比赛状态">
               <div className="glass-panel hud-score hud-metric">
