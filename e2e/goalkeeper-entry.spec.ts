@@ -1,5 +1,30 @@
 import { expect, test } from "@playwright/test";
 
+for (const changed of [false, true]) {
+  test(`goalkeeper recovers automatically from a rollout 404 (new filename: ${changed})`, async ({ page }) => {
+    let first = "", requests = 0;
+    const script = /\/tools\/goalkeeper-landscape\/assets\/index-[\w-]+\.js/;
+    if (changed) await page.route("**/tools/goalkeeper-landscape/runtime-assets.json", route =>
+      route.fulfill({json:{"index.html":{file:"assets/index-nextRelease.js",isEntry:true}}}));
+    await page.route(script, async route => {
+      requests++;
+      if (requests === 1) {
+        first = route.request().url();
+        await route.fulfill({status:404, body:"retired"});
+      } else {
+        const response = await route.fetch({url:first});
+        await route.fulfill({response});
+      }
+    });
+    await page.goto("/tools/goalkeeper-landscape/");
+    const stage = page.locator("#stage");
+    await expect(stage).toHaveAttribute("data-keeper-load","ready",{timeout:25000});
+    expect(requests).toBe(2);
+    await page.locator("#startButton").click();
+    await expect(stage).toHaveAttribute("data-game-active","true");
+  });
+}
+
 test("goalkeeper uses the full playable surface on a small landscape phone", async ({ browser }) => {
   const ctx = await browser.newContext({ viewport: {width: 568, height: 320}, isMobile: true, hasTouch: true });
   try {

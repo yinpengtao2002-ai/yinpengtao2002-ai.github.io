@@ -30,7 +30,7 @@ export const viewport: Viewport = {
 export default function GoalkeeperLandscapePage() {
   return (
     <>
-      <link rel="stylesheet" crossOrigin="anonymous" href={GOALKEEPER_STYLESHEET_HREF} />
+      <link id="goalkeeperStylesheet" rel="stylesheet" crossOrigin="anonymous" href={GOALKEEPER_STYLESHEET_HREF} />
       <div className="app" aria-label="守门挑战" data-script-src={GOALKEEPER_SCRIPT_SRC}>
         <section className="game-shell">
           <div className="stage" id="stage" data-keeper-load="loading">

@@ -147,6 +147,11 @@ test("goalkeeper landscape game is exposed as a thinking lab tool", async () => 
   const gameStylePath = new URL("../public/tools/goalkeeper-landscape/assets/index-CxZx5ylU.css", import.meta.url);
   const gameStyles = await stat(gameStylePath);
   const gameStyleSource = await readFile(gameStylePath, "utf8");
+  const gameDir = new URL("../public/tools/goalkeeper-landscape/", import.meta.url);
+  const release = JSON.parse(await readFile(new URL("runtime-assets.json", gameDir), "utf8"))["index.html"];
+  assert.equal(release.isEntry, true);
+  assert.equal(new URL(release.file, gameDir).href, gameScriptPath.href);
+  assert.equal(new URL(release.css[0], gameDir).href, gameStylePath.href);
   const gameWasm = await stat(new URL("../public/tools/goalkeeper-landscape/vendor/rapier_wasm3d_bg.wasm", import.meta.url));
   const environmentManifest = await readFile(
     new URL("../public/tools/goalkeeper-landscape/assets/environment/SOURCES.md", import.meta.url),
