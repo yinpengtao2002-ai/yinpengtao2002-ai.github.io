@@ -83,7 +83,11 @@ export function createPenaltyEnd() {
       if (!kick) return;
       const pose = kick.pose;
       athlete.pose(pose);
-      shadow.position.set(pose.x, 0.008, pose.z);
+      const sideways = Math.abs(Math.sin(pose.roll)),
+        height = Math.max(0, pose.y - 0.52);
+      shadow.position.set(pose.x - 0.12 * Math.sin(pose.roll), 0.008, pose.z);
+      shadow.scale.set(0.67 + sideways * 0.55, 0.34 + 0.17 * height, 1);
+      shadow.material.opacity = 0.36 / (1 + height * 1.6);
       sight.visible = kick.phase === "aim";
       sight.position.set(kick.aim.x, kick.aim.y, kick.aim.z - 0.18);
       if (sight.visible) updateSight(kick);

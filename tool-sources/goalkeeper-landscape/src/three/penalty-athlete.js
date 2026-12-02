@@ -1,6 +1,7 @@
 import * as T from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { keeperAnchors, keeperRig } from "../game/penalty-rig.js";
+import { createKeeperImpactSkin } from "./keeper-impact-skin.js";
 
 const gold = 0xeaaa24,
   ochre = 0xb4751b,
@@ -529,9 +530,11 @@ export function createPenaltyAthlete() {
     root.add(mesh);
     bones[name] = mesh;
   }
+  const updateSkin = createKeeperImpactSkin(bones);
   return {
     root,
     pose(pose) {
+      updateSkin(pose);
       root.position.set(pose.x, pose.y, pose.z);
       root.rotation.z = pose.roll;
       for (const [key, b] of Object.entries(keeperRig(pose))) {

@@ -1,5 +1,5 @@
 import { createAudioEngine } from "../audio/audio-engine.js";
-import { MAX_STRIKE_CHARGE, PENALTY_SPOT, penaltyAim, playerShot, readyKeeper, chooseDive, divingKeeper } from "./player-penalty.js";
+import { MAX_STRIKE_CHARGE, PENALTY_SPOT, penaltyAim, playerShot, readyKeeper, chooseDive } from "./player-penalty.js";
 import { MAX_CONCEDED } from "../config/game-config.js";
 import { getContactEventSignature } from "./contact-event.js";
 import { readGamePreferences, saveGamePreferences } from "./game-preferences.js";
@@ -947,6 +947,7 @@ export async function createThreeGameRuntime(options) {
     aimFromPointer();
     const shot=playerShot(playerKick.aim,playerKick.charge);
     playerKick.dive=chooseDive(shot,playerKick.pose,selectedDifficulty);
+    playerKick.diveTime=0;
     playerKick.phase="flight";
     playerKick.elapsed=0;
     playerKick.held=false;
@@ -993,11 +994,7 @@ export async function createThreeGameRuntime(options) {
       }
       return;
     }
-    if(kick.phase==="flight") {
-      kick.pose=divingKeeper(kick.dive,kick.elapsed);
-      physics.setPenaltyKeeper(kick.pose);
-    }
-    physics.step(dt);
+    continuePlayerDive(kick,dt);
     if(kick.phase==="flight"){
       const ball=physics.getBallState();
       if(ball.lastContact?.type==="frame" || ball.lastContact?.type==="keeper-body") {
@@ -1016,6 +1013,13 @@ export async function createThreeGameRuntime(options) {
       outcomeTimer=PENALTY_NEXT_SHOT_DELAY;
       finishCurrentShotAfterReplay(0);
     }
+  }
+
+  function continuePlayerDive(kick,dt) {
+    kick.diveTime+=dt;
+    physics.drivePenaltyDive(kick.dive,kick.diveTime);
+    physics.step(dt);
+    kick.pose=physics.getPenaltyPose();
   }
 
   function handleBallOutcome(ball) {
@@ -1075,6 +1079,10 @@ export async function createThreeGameRuntime(options) {
   }
 
   function update(dt) {
+    if(state.ended && !state.paused && playerKick?.phase==="result" && playerKick.diveTime<2.6) {
+      continuePlayerDive(playerKick,dt);
+      return;
+    }
     if (!state.running || state.paused || state.ended) return;
 
     penaltyRoundBreakTimer = Math.max(0, penaltyRoundBreakTimer - Math.max(0, dt || 0));

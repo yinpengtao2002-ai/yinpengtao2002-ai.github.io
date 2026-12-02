@@ -1,7 +1,5 @@
 import RAPIER from "@dimforge/rapier3d-compat";
-import { Quaternion, Vector3 } from "three";
-import { KEEPER_PARTS } from "../game/player-penalty.js";
-import { keeperBone, keeperRig } from "../game/penalty-rig.js";
+import { PenaltyKeeperBody } from "./penalty-keeper-body.js";
 import { SHOT_3D } from "../game/shot-3d-director.js";
 import { getGloveColliderLayout } from "../config/glove-anatomy.js";
 import { GLOVE_3D } from "../input/glove-controller.js";
@@ -358,7 +356,7 @@ class RapierGoalkeeperWorld {
 
   createFieldColliders() {
     var body = this.world.createRigidBody(this.R.RigidBodyDesc.fixed().setTranslation(0, -0.055, -8.5));
-    this.world.createCollider(
+    this.fieldCollider = this.world.createCollider(
       this.R.ColliderDesc.cuboid(9.5, 0.055, 18.5).setRestitution(0.16).setFriction(0.88),
       body,
     );
@@ -415,41 +413,17 @@ class RapierGoalkeeperWorld {
   setPenaltyKeeper(pose) {
     if (!pose) {
       if (this.penaltyKeeper) this.world.removeRigidBody(this.penaltyKeeper);
-      this.penaltyKeeper = null;
-      this.penaltyBones = null;
-      return;
+      this.penaltyKeeper = this.opponent = null;
+    } else if (!this.opponent) {
+      this.opponent = new PenaltyKeeperBody(this.world, this.R, this.fieldCollider, pose);
+      this.penaltyKeeper = this.opponent.body;
+    } else {
+      this.opponent.command(pose);
     }
-    const rotation = {x:0,y:0,z:Math.sin(pose.roll/2),w:Math.cos(pose.roll/2)};
-    if (!this.penaltyKeeper) {
-      const R = this.R;
-      this.penaltyKeeper = this.world.createRigidBody(R.RigidBodyDesc.kinematicPositionBased()
-        .setTranslation(pose.x,pose.y,pose.z).setRotation(rotation));
-      this.penaltyBones = [];
-      this.penaltyRigRoll = null;
-      for (const [name, ,a,b,radius] of KEEPER_PARTS) {
-        const d = {x:b[0]-a[0],y:b[1]-a[1],z:b[2]-a[2]};
-        const x=(a[0]+b[0])/2, y=(a[1]+b[1])/2, z=(a[2]+b[2])/2;
-        const q=rotationFromYAxis(normalize3(d));
-        const collider=this.world.createCollider(R.ColliderDesc.capsule(length3(d)/2,radius)
-          .setTranslation(x,y,z).setRotation(q).setRestitution(.42).setFriction(.64),this.penaltyKeeper);
-        const key=keeperBone(name);
-        this.penaltyBones.push({key,collider,center:new Vector3(x,y,z),
-          rotation:new Quaternion(q.x,q.y,q.z,q.w),pos:new Vector3(),quat:new Quaternion()});
-      }
-    }
-    if (this.penaltyRigRoll !== pose.roll || this.penaltyRigStance !== pose.stance) {
-      const rig = keeperRig(pose);
-      for (const {key,collider,center,rotation,pos,quat} of this.penaltyBones) {
-        const bone = rig[key];
-        collider.setTranslationWrtParent(pos.copy(center).applyQuaternion(bone.rotation).add(bone.position));
-        collider.setRotationWrtParent(quat.multiplyQuaternions(bone.rotation,rotation));
-      }
-      this.penaltyRigRoll = pose.roll;
-      this.penaltyRigStance = pose.stance;
-    }
-    this.penaltyKeeper.setNextKinematicTranslation(pose);
-    this.penaltyKeeper.setNextKinematicRotation(rotation);
   }
+
+  drivePenaltyDive(dive, time) { this.opponent.drive(dive, time); }
+  getPenaltyPose() { return this.opponent?.pose; }
 
   setSaveAssist(options = {}) {
     this.saveAssist = {
@@ -491,6 +465,7 @@ class RapierGoalkeeperWorld {
     while (remaining > 0) {
       var h = Math.min(substep, remaining);
       this.stepOnce(h);
+      this.opponent?.afterStep(h);
       remaining -= h;
     }
   }
@@ -544,8 +519,14 @@ class RapierGoalkeeperWorld {
           if (!manifold.numSolverContacts() || this.outcome !== "live") return;
           this.outcome = "deflected";
           this.deflectionAge = 0;
+          const point=manifold.solverContactPoint(0);
+          const delta=subtract3(previousVelocity,ballVelocity);
+          let impulse=0;
+          for(let i=0;i<manifold.numContacts();i++) impulse+=manifold.contactImpulse(i);
+          this.opponent.strike(other.handle,point,length3(delta)>.01?delta:previousVelocity,
+            impulse>0 ? impulse/this.ballBody.mass() : length3(delta));
           this.lastContact = {type:"keeper-body",eventId:this.nextContactEventId(),
-            point:ballPosition,strength:length3(previousVelocity || ballVelocity)};
+            point:vector(point),strength:length3(previousVelocity || ballVelocity)};
         });
       });
     } else if (this.outcome === "live") {
