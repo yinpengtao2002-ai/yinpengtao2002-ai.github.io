@@ -1,4 +1,5 @@
 import { createAudioEngine } from "../audio/audio-engine.js";
+import { PENALTY_SPOT, penaltyAim, playerShot, readyKeeper, chooseDive, divingKeeper } from "./player-penalty.js";
 import { MAX_CONCEDED } from "../config/game-config.js";
 import { getContactEventSignature } from "./contact-event.js";
 import { readGamePreferences, saveGamePreferences } from "./game-preferences.js";
@@ -15,7 +16,6 @@ import {
   recordPenaltyTeamKick,
   recordSave,
   resolveGameMode,
-  simulatePenaltyTeamKick,
   startRound,
   tickRound,
   togglePause,
@@ -223,7 +223,7 @@ export function getPenaltySequenceAction(state, outcomeTimer, teamResolved) {
   if (state?.mode !== "penalty") return "standard";
   if (state.ended || state.shootout?.ended) return "complete";
   if (!teamResolved && state.shootout?.phase === "team-kick" && outcomeTimer >= PENALTY_TEAM_KICK_DELAY) {
-    return "simulate-team";
+    return "player-kick";
   }
   if (teamResolved && outcomeTimer >= PENALTY_NEXT_SHOT_DELAY) return "next-shot";
   return "wait";
@@ -664,7 +664,16 @@ export async function createThreeGameRuntime(options) {
   var audio = createAudioEngine(windowRef);
   if (!preferences.sound) audio.toggle();
   windowRef.goalkeeperBootStatus = "input";
-  var input = createPointerInput(stage);
+  var input = createPointerInput(stage, {
+    press() {
+      if (playerKick?.phase !== "aim" || !state.running || state.paused || state.ended) return false;
+      playerKick.held=true;
+      playerKick.charge=0;
+      return true;
+    },
+    release: kickFromPointer,
+    cancel() { if(playerKick){ playerKick.held=false; playerKick.charge=0; } },
+  });
   windowRef.goalkeeperBootStatus = "three-scene";
   var scene = createGoalkeeperScene(canvas);
   var contextRecoveryReload = createContextRecoveryReloadFallback({ windowRef, stage });
@@ -703,6 +712,7 @@ export async function createThreeGameRuntime(options) {
   var forcedGloveTimer = 0;
   var roundIntroTimer = 0;
   var penaltyTeamResolved = false;
+  var playerKick = null;
   var penaltyAnnouncement = "";
   var penaltyRoundBreak = null;
   var penaltyRoundBreakTimer = 0;
@@ -779,6 +789,7 @@ export async function createThreeGameRuntime(options) {
   }
 
   function resetRound() {
+    clearPlayerKick();
     selectedDifficulty = getModeDifficulty(
       selectedMode,
       selectedMode === "penalty" ? selectedPenaltyDifficulty : selectedTimedDifficulty,
@@ -881,15 +892,13 @@ export async function createThreeGameRuntime(options) {
     outcomeTimer += dt;
     if (state.mode === "penalty") {
       var action = getPenaltySequenceAction(state, outcomeTimer, penaltyTeamResolved);
-      if (action === "simulate-team") {
-        var previousPenaltyState = state;
-        state = simulatePenaltyTeamKick(state, Math.random());
-        penaltyTeamResolved = true;
-        penaltyAnnouncement = getPenaltyTeamAnnouncement(state);
-        penaltyRoundBreak = getPenaltyRoundBreak(state);
-        penaltyRoundBreakTimer = penaltyRoundBreak.visible ? PENALTY_ROUND_SCORE_HOLD_SECONDS : 0;
-        audio.playEvent(state.shootout?.lastEvent?.result === "goal" ? "penalty-team-goal" : "penalty-team-miss");
-        if (state.ended) playOutcomeAudioEvent(previousPenaltyState);
+      if (action === "player-kick") {
+        physics.resetBall();
+        lingeringBalls=[];
+        publishedGloveImpactReview=null;
+        playerKick={phase:"countdown", elapsed:0, clock:0, charge:0, held:false,
+          aim:penaltyAim({x:0,y:1.2}),pointerAtStart:input.getPointer(bounds),pose:readyKeeper(0)};
+        physics.setPenaltyKeeper(playerKick.pose);
         return;
       }
       if (action !== "next-shot") return;
@@ -919,6 +928,94 @@ export async function createThreeGameRuntime(options) {
       handledRoundEndAudio = true;
     }
     audio.playEvent(eventName);
+  }
+
+  function clearPlayerKick() {
+    if (!playerKick) return;
+    input.cancelGesture();
+    physics.setPenaltyKeeper(null);
+    playerKick=null;
+  }
+
+  function aimFromPointer() {
+    const point=scene.projectPointerToGlovePlane(input.getPointer(bounds),bounds,PENALTY_SPOT.z+11);
+    if(point) playerKick.aim=penaltyAim(point);
+  }
+
+  function kickFromPointer() {
+    if(playerKick?.phase!=="aim" || state.paused || state.ended) return;
+    aimFromPointer();
+    const shot=playerShot(playerKick.aim,playerKick.charge);
+    playerKick.dive=chooseDive(shot,playerKick.pose,selectedDifficulty);
+    playerKick.phase="flight";
+    playerKick.elapsed=0;
+    playerKick.held=false;
+    physics.launchShot(shot);
+    handledContactAudio=null;
+    audio.play("shot");
+  }
+
+  function scorePlayerKick(result) {
+    if(state.shootout?.phase!=="team-kick" || penaltyTeamResolved) return false;
+    const previous=state;
+    state=recordPenaltyTeamKick(state,result);
+    penaltyTeamResolved=true;
+    if(playerKick) { playerKick.phase="result"; playerKick.held=false; }
+    penaltyAnnouncement=getPenaltyTeamAnnouncement(state);
+    penaltyRoundBreak=getPenaltyRoundBreak(state);
+    penaltyRoundBreakTimer=PENALTY_ROUND_SCORE_HOLD_SECONDS;
+    outcomeTimer=PENALTY_TEAM_KICK_DELAY;
+    audio.playEvent(result==="goal"?"penalty-team-goal":"penalty-team-miss");
+    if(state.ended) {
+      playOutcomeAudioEvent(previous);
+      audio.stopMusic?.();
+      musicStoppedForResult=true;
+    }
+    return true;
+  }
+
+  function updatePlayerKick(dt) {
+    const kick=playerKick;
+    kick.elapsed+=dt;
+    kick.clock+=dt;
+    if(kick.phase==="countdown" || kick.phase==="aim"){
+      kick.pose=readyKeeper(kick.clock);
+      physics.setPenaltyKeeper(kick.pose);
+      physics.step(dt);
+      if(kick.phase==="countdown" && kick.elapsed>=PENALTY_KICK_COUNTDOWN_SECONDS){
+        kick.phase="aim"; kick.elapsed=0;
+      }
+      if(kick.phase==="aim"){
+        const pointer=input.getPointer(bounds);
+        const moved=Math.hypot(pointer.x-kick.pointerAtStart.x,pointer.y-kick.pointerAtStart.y)>2;
+        if((input.getMode()==="mouse" && moved) || kick.held) aimFromPointer();
+        if(kick.held) kick.charge=Math.min(.85,kick.charge+dt);
+      }
+      return;
+    }
+    if(kick.phase==="flight") {
+      kick.pose=divingKeeper(kick.dive,kick.elapsed);
+      physics.setPenaltyKeeper(kick.pose);
+    }
+    physics.step(dt);
+    if(kick.phase==="flight"){
+      const ball=physics.getBallState();
+      if(ball.lastContact?.type==="frame" || ball.lastContact?.type==="keeper-body") {
+        const id=ball.lastContact.eventId;
+        if(kick.contact!==id) audio.play(ball.lastContact.type==="frame"?"frame":"save");
+        kick.contact=id;
+      }
+      if(["goal","saved","missed"].includes(ball.outcome) || kick.elapsed>=4){
+        kick.result=ball.outcome==="goal"?"goal":"miss";
+        kick.phase="settle"; kick.elapsed=0;
+      }
+    } else if(kick.phase==="settle" && kick.elapsed>=.45){
+      scorePlayerKick(kick.result);
+    } else if(kick.phase==="result" && penaltyRoundBreakTimer<=0){
+      clearPlayerKick();
+      outcomeTimer=PENALTY_NEXT_SHOT_DELAY;
+      finishCurrentShotAfterReplay(0);
+    }
   }
 
   function handleBallOutcome(ball) {
@@ -981,6 +1078,7 @@ export async function createThreeGameRuntime(options) {
     if (!state.running || state.paused || state.ended) return;
 
     penaltyRoundBreakTimer = Math.max(0, penaltyRoundBreakTimer - Math.max(0, dt || 0));
+    if(playerKick){ updatePlayerKick(dt); return; }
 
     if (roundIntroTimer > 0) {
       updateGloveFromPointer(dt);
@@ -1049,6 +1147,7 @@ export async function createThreeGameRuntime(options) {
       lingeringBalls,
       gloves: physics.getGloveState(),
       gloveController,
+      playerKick,
     };
   }
 
@@ -1078,6 +1177,10 @@ export async function createThreeGameRuntime(options) {
     stage.dataset.penaltyOpponentScore = String(state.shootout?.opponentGoals ?? "");
     stage.dataset.penaltySuddenDeath = state.shootout?.suddenDeath ? "true" : "false";
     stage.dataset.penaltyFlow = penaltyRoundBreakTimer > 0 ? "score-break" : roundIntroTimer > 0 ? "countdown" : "play";
+    stage.dataset.playerKick = playerKick?.phase || "";
+    if(playerKick?.phase==="aim"){
+      stage.style.setProperty("--kick-charge",String(Math.min(1,playerKick.charge/.85)));
+    }
     stage.dataset.penaltyRoundBreak = penaltyRoundBreakTimer > 0 ? "true" : "false";
     stage.dataset.gloveX = String(Math.round((gloveController.center?.x || 0) * 100) / 100);
     stage.dataset.pointerX = String(Math.round((lastPointerInput.x || 0) * 10) / 10);
@@ -1096,10 +1199,13 @@ export async function createThreeGameRuntime(options) {
   function getHudContext() {
     return {
       audioStatus: audio.getStatus?.() || (audio.isEnabled() ? "locked" : "muted"),
-      roundIntroCue: state.mode === "penalty"
+      roundIntroCue: playerKick?.phase==="countdown"
+        ? {visible:true, label:String(Math.max(1,Math.ceil(PENALTY_KICK_COUNTDOWN_SECONDS-playerKick.elapsed))),
+          kicker:"我方主罚", ariaLabel:"我方主罚倒计时"}
+        : state.mode === "penalty"
         ? getPenaltyCountdownCue(roundIntroTimer, state)
         : getRoundIntroCue(roundIntroTimer),
-      penaltyAnnouncement,
+      penaltyAnnouncement: !state.paused && playerKick?.phase==="aim" ? "点按球门射门 · 长按加力" : penaltyAnnouncement,
       penaltyRoundBreak: penaltyRoundBreak
         ? { ...penaltyRoundBreak, visible: penaltyRoundBreak.visible && penaltyRoundBreakTimer > 0 && !state.ended }
         : { visible: false },
@@ -1174,6 +1280,7 @@ export async function createThreeGameRuntime(options) {
       startRoundWithMobileLandscape();
     },
     onPause() {
+      input.cancelGesture();
       state = togglePause(state);
       if (!state.paused) audio.prime();
       audio.setMusicPaused?.(state.paused);
@@ -1205,6 +1312,7 @@ export async function createThreeGameRuntime(options) {
     },
     onMode(value) {
       if (state.running && !state.ended) return;
+      clearPlayerKick();
       selectedMode = resolveGameMode(value).id;
       rememberPreferences();
       selectedDifficulty = getModeDifficulty(
@@ -1306,6 +1414,7 @@ export async function createThreeGameRuntime(options) {
     },
     setMode(value) {
       if (state.running && !state.ended) return false;
+      clearPlayerKick();
       selectedMode = resolveGameMode(value).id;
       rememberPreferences();
       selectedDifficulty = getModeDifficulty(
@@ -1329,12 +1438,7 @@ export async function createThreeGameRuntime(options) {
       return saveAssistEnabled;
     },
     forcePenaltyTeamResult(result) {
-      if (state.mode !== "penalty" || state.shootout?.phase !== "team-kick") return false;
-      state = recordPenaltyTeamKick(state, result);
-      penaltyTeamResolved = true;
-      penaltyAnnouncement = getPenaltyTeamAnnouncement(state);
-      penaltyRoundBreak = getPenaltyRoundBreak(state);
-      penaltyRoundBreakTimer = penaltyRoundBreak.visible ? PENALTY_ROUND_SCORE_HOLD_SECONDS : 0;
+      if (!scorePlayerKick(result)) return false;
       updateHud();
       return true;
     },

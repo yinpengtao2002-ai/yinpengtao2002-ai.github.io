@@ -1,12 +1,13 @@
 import { mapClientPointToStage } from "../ui/mobile-landscape.js";
 
-export function createPointerInput(element) {
+export function createPointerInput(element, gesture = {}) {
   var pointer = {
     x: 640,
     y: 560,
     mode: "mouse",
   };
   var activePointerId = null;
+  var armed = false;
   var clientPoint = null;
   var needsMapping = false;
   var previousBounds = null;
@@ -22,10 +23,11 @@ export function createPointerInput(element) {
   }
 
   function onPointerDown(event) {
-    if (shouldIgnore(event) || activePointerId !== null) return;
+    if (shouldIgnore(event) || activePointerId !== null || (event.button != null && event.button !== 0)) return;
     event.preventDefault();
     activePointerId = event.pointerId;
     updateFromEvent(event);
+    armed = Boolean(gesture.press?.());
     if (element.setPointerCapture && event.pointerId !== undefined) {
       try {
         element.setPointerCapture(event.pointerId);
@@ -46,6 +48,8 @@ export function createPointerInput(element) {
   function cancelGesture() {
     var id = activePointerId;
     activePointerId = null;
+    if (armed) gesture.cancel?.();
+    armed = false;
     if (id != null && element.hasPointerCapture?.(id)) {
       try {
         element.releasePointerCapture(id);
@@ -56,7 +60,13 @@ export function createPointerInput(element) {
   }
 
   function releasePointer(event) {
-    if (activePointerId === event.pointerId) cancelGesture();
+    if (activePointerId !== event.pointerId) return;
+    if (event.type === "pointerup" && armed) {
+      updateFromEvent(event);
+      armed = false;
+      gesture.release?.();
+    }
+    cancelGesture();
   }
 
   function onCaptureLost(event) {

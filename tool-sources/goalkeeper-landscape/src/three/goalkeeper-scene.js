@@ -1,4 +1,6 @@
 import * as THREE from "three";
+import { createPenaltyEnd } from "./penalty-end.js";
+import { PENALTY_SPOT } from "../game/player-penalty.js";
 import { createContactShadowGeometry, installTerrace } from "./training-ground.js";
 import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
 import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
@@ -2031,7 +2033,10 @@ export function createGoalkeeperScene(canvas) {
 
   var camera = new THREE.PerspectiveCamera(tuning.camera.fov, 16 / 9, 0.05, 90);
   var worldHeightPerPixel = 0;
+  var viewportHeight = 720;
   var cameraFraming = applyCameraTuning(camera, 16 / 9, tuning);
+  var attacking = false;
+  var penaltyEnd = null;
   var postprocessingPipeline = createPostprocessingPipeline(renderer, scene, camera, tuning.postprocessing);
   scene.add(skyEnvironment.sky, camera);
   var terrace = installTerrace(scene);
@@ -2561,10 +2566,8 @@ export function createGoalkeeperScene(canvas) {
       canvas.dataset.antialiasSystem = qualityPlan.antialiasSystem;
     }
     camera.aspect = width / height;
-    cameraFraming = applyCameraTuning(camera, camera.aspect, tuning);
-    terrace.resize(camera);
-    camera.updateProjectionMatrix();
-    worldHeightPerPixel = 2 * Math.tan(THREE.MathUtils.degToRad(camera.fov * 0.5)) / height;
+    viewportHeight = height;
+    applyRoleFraming();
     resizePresentationLayer();
   }
 
@@ -3379,6 +3382,18 @@ export function createGoalkeeperScene(canvas) {
   }
 
   function updateVisuals(snapshot) {
+    const kick = snapshot.playerKick;
+    if(Boolean(kick)!==attacking) {
+      attacking=Boolean(kick);
+      if(attacking && !penaltyEnd) {
+        penaltyEnd=createPenaltyEnd();
+        scene.add(penaltyEnd.group);
+      }
+      applyRoleFraming();
+      resizePresentationLayer();
+    }
+    penaltyEnd?.update(kick);
+    leftGlove.visible=rightGlove.visible=!attacking;
     var ballRenderPlan = getSceneBallRenderPlan(snapshot);
     if (canvas.dataset) {
       canvas.dataset.renderVisibleBalls = String(ballRenderPlan.visibleBallCount);
@@ -3391,8 +3406,17 @@ export function createGoalkeeperScene(canvas) {
     }
     updateShooterModel(shooter, snapshot.director || { phase: "cue", phaseTime: 0, currentShot: null });
     updateStadiumScoreboard(snapshot);
-    updateStateFeedback(snapshot);
-    updateBall(snapshot);
+    if(kick){
+      const shotBall=snapshot.ball?.position ? snapshot.ball : {position:PENALTY_SPOT,live:false,angularVelocity:{x:0,y:0,z:0}};
+      updateBallView(activeBall,shotBall,null);
+      activeBall.mesh.scale.setScalar(.11/tuning.ball.radius);
+      activeBall.halo.visible=false;
+      updateBallSpinGlints(null,null);
+      updateBallSpeedRibbons(null,null);
+    } else {
+      updateStateFeedback(snapshot);
+      updateBall(snapshot);
+    }
     updateLingeringBalls(snapshot);
     updatePhysicalNetContacts(snapshot);
     updateGroundSkids(snapshot);
@@ -3409,6 +3433,7 @@ export function createGoalkeeperScene(canvas) {
   }
 
   function dispose() {
+    penaltyEnd?.dispose();
     terrace.dispose();
     environmentAssetPipeline.dispose();
     postprocessingPipeline?.dispose();
@@ -3417,6 +3442,19 @@ export function createGoalkeeperScene(canvas) {
 
   function projectPointerToGlovePlane(pointer, bounds, planeZ) {
     return projectPointerToWorldPlane(camera, pointer, bounds, planeZ);
+  }
+
+  function applyRoleFraming() {
+    if (attacking) {
+      camera.fov=Math.max(35,THREE.MathUtils.radToDeg(2*Math.atan(.55/camera.aspect)));
+      camera.position.set(0,1.50,PENALTY_SPOT.z-4.45);
+      const lookAt=new THREE.Vector3(0,.56,PENALTY_SPOT.z+8);
+      camera.lookAt(lookAt);
+      cameraFraming={position:camera.position.clone(),lookAt};
+    } else cameraFraming=applyCameraTuning(camera,camera.aspect,tuning);
+    terrace.resize(camera,attacking);
+    camera.updateProjectionMatrix();
+    worldHeightPerPixel = 2 * Math.tan(THREE.MathUtils.degToRad(camera.fov * 0.5)) / viewportHeight;
   }
 
   function projectGlovePointToScreen(point, bounds) {

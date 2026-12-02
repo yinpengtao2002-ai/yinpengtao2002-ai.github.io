@@ -20,7 +20,7 @@ function createFakeStage() {
       throw new Error("No active pointer");
     },
     dispatch(type, event) {
-      listeners[type]?.(event);
+      listeners[type]?.({ ...event, type });
     },
   };
 }
@@ -28,6 +28,23 @@ function createFakeStage() {
 describe("pointer input", () => {
   const bounds = { width: 844, height: 390 };
   const touch = (id, x, y) => ({ pointerId: id, clientX: x, clientY: y, pointerType: "touch", preventDefault() {} });
+
+  it("shoots once on release at the final rotated-screen point, never on cancellation", () => {
+    const stage = createFakeStage();
+    const shots = [];
+    let ready = false;
+    const input = createPointerInput(stage,{press:()=>ready,release:()=>shots.push(input.getPointer(bounds))});
+    stage.dispatch("pointerdown",touch(1,30,100));
+    ready=true;
+    stage.dispatch("pointerup",touch(1,80,200));
+    stage.dispatch("pointerdown",touch(1,30,100));
+    stage.dispatch("pointercancel",touch(1,40,110));
+    stage.dispatch("pointerdown",touch(2,40,110));
+    stage.dispatch("pointerup",touch(3,10,120));
+    stage.dispatch("pointerup",touch(2,60,500));
+    stage.dispatch("pointerup",touch(2,60,500));
+    expect(shots).toEqual([{x:500,y:330}]);
+  });
 
   it("keeps the first finger in control until release or cancellation", () => {
     const stage = createFakeStage();

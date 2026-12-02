@@ -147,7 +147,7 @@ describe("three game runtime timing", () => {
     expect(RuntimeModule.resolveGloveDemoStyle).toBeUndefined();
   });
 
-  it("waits for the unseen team kick result before launching the next penalty", () => {
+  it("hands control to the player before starting the next defending round", () => {
     const state = {
       mode: "penalty",
       ended: false,
@@ -155,7 +155,7 @@ describe("three game runtime timing", () => {
     };
 
     expect(getPenaltySequenceAction(state, 0.5, false)).toBe("wait");
-    expect(getPenaltySequenceAction(state, 1.05, false)).toBe("simulate-team");
+    expect(getPenaltySequenceAction(state, 1.05, false)).toBe("player-kick");
     expect(getPenaltySequenceAction({ ...state, shootout: { phase: "defend" } }, 1.4, true)).toBe("wait");
     expect(getPenaltySequenceAction({ ...state, shootout: { phase: "defend" } }, 2.2, true)).toBe("wait");
     expect(getPenaltySequenceAction(

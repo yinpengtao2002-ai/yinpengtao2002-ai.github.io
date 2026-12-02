@@ -3,7 +3,6 @@ import {
   createPenaltyShootout,
   recordOpponentPenalty,
   recordTeamPenalty,
-  simulateTeamPenalty,
 } from "../src/game/penalty-shootout.js";
 
 function playPair(shootout, opponentResult, teamResult) {
@@ -72,9 +71,11 @@ describe("penalty shootout", () => {
     expect(shootout.round).toBe(6);
   });
 
-  it("simulates the unseen team kick with a stable football conversion rate", () => {
-    const goal = simulateTeamPenalty(recordOpponentPenalty(createPenaltyShootout(), "miss"), 0.2);
-    const miss = simulateTeamPenalty(recordOpponentPenalty(createPenaltyShootout(), "miss"), 0.92);
+  it("records the player's kick exactly once", () => {
+    const waiting = recordOpponentPenalty(createPenaltyShootout(), "miss");
+    const goal = recordTeamPenalty(waiting, "goal");
+    const miss = recordTeamPenalty(waiting, "miss");
+    expect(recordTeamPenalty(goal,"miss")).toBe(goal);
 
     expect(goal.teamKicks).toEqual(["goal"]);
     expect(goal.lastEvent).toEqual({ side: "team", result: "goal", round: 1 });

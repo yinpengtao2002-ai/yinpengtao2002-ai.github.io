@@ -3,7 +3,6 @@ import {
   createPenaltyShootout,
   recordOpponentPenalty,
   recordTeamPenalty,
-  simulateTeamPenalty,
 } from "./penalty-shootout.js";
 
 export const GAME_MODES = {
@@ -151,15 +150,8 @@ function applyPenaltyResult(state, shootout) {
 }
 
 export function recordPenaltyTeamKick(state, result) {
-  if (state.mode !== "penalty" || state.ended) return state;
+  if (state.mode !== "penalty" || state.ended || state.shootout?.phase !== "team-kick") return state;
   var shootout = recordTeamPenalty(state.shootout, result);
-  return applyPenaltyResult({ ...state, message: result === "goal" ? "team-goal" : "team-miss" }, shootout);
-}
-
-export function simulatePenaltyTeamKick(state, randomValue = Math.random()) {
-  if (state.mode !== "penalty" || state.ended) return state;
-  var shootout = simulateTeamPenalty(state.shootout, randomValue);
-  var result = shootout?.lastEvent?.result || "miss";
   return applyPenaltyResult({ ...state, message: result === "goal" ? "team-goal" : "team-miss" }, shootout);
 }
 

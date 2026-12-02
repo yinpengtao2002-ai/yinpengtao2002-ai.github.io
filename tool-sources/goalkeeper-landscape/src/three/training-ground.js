@@ -30,10 +30,12 @@ export function installTerrace(scene, loader = new THREE.TextureLoader()) {
     mesh.visible = true;
   }, undefined, () => { /* The procedural sky remains available offline. */ });
   return {
-    resize(camera) {
-      const distance = camera.position.z - mesh.position.z;
+    resize(camera, attacking=false) {
+      mesh.position.z = attacking ? 18 : -42;
+      mesh.rotation.y = attacking ? Math.PI : 0;
+      const distance = Math.abs(camera.position.z - mesh.position.z);
       const halfHeight = distance * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
-      mesh.scale.x = Math.max(1, halfHeight * camera.aspect * 2.03 / width);
+      mesh.scale.x = Math.max(attacking ? 0.25 : 1, halfHeight * camera.aspect * 2.03 / width);
       mesh.scale.y = (halfHeight + camera.position.y + 2) / 70;
       // Keep the foot of the stand on the same ground plane at all aspect ratios.
       mesh.position.y = 35 * mesh.scale.y - 0.55;

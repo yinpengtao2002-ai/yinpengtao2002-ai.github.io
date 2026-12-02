@@ -1,5 +1,4 @@
 export const PENALTY_REGULATION_KICKS = 5;
-export const PENALTY_TEAM_CONVERSION_RATE = 0.76;
 
 function countGoals(kicks) {
   return kicks.filter((result) => result === "goal").length;
@@ -99,9 +98,4 @@ export function recordTeamPenalty(shootout, result) {
     teamKicks: [...shootout.teamKicks, normalizedResult],
     lastEvent: { side: "team", result: normalizedResult, round },
   });
-}
-
-export function simulateTeamPenalty(shootout, randomValue = Math.random()) {
-  var result = randomValue < PENALTY_TEAM_CONVERSION_RATE ? "goal" : "miss";
-  return recordTeamPenalty(shootout, result);
 }
