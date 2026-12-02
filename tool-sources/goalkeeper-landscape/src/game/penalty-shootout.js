@@ -12,9 +12,10 @@ function withDerivedScore(shootout) {
   var ended = false;
   var winner = null;
   var endReason = null;
-  var suddenDeath = shootout.suddenDeath || (teamTaken >= PENALTY_REGULATION_KICKS && opponentTaken >= PENALTY_REGULATION_KICKS);
+  const regulationComplete = teamTaken >= PENALTY_REGULATION_KICKS && opponentTaken >= PENALTY_REGULATION_KICKS;
+  var suddenDeath = shootout.suddenDeath;
 
-  if (!suddenDeath) {
+  if (!suddenDeath && !regulationComplete) {
     var teamRemaining = Math.max(0, PENALTY_REGULATION_KICKS - teamTaken);
     var opponentRemaining = Math.max(0, PENALTY_REGULATION_KICKS - opponentTaken);
     if (teamGoals > opponentGoals + opponentRemaining) {
@@ -28,11 +29,11 @@ function withDerivedScore(shootout) {
     }
   }
 
-  if (!ended && teamTaken >= PENALTY_REGULATION_KICKS && opponentTaken >= PENALTY_REGULATION_KICKS && teamTaken === opponentTaken) {
+  if (!ended && regulationComplete && teamTaken === opponentTaken) {
     if (teamGoals !== opponentGoals) {
       ended = true;
       winner = teamGoals > opponentGoals ? "team" : "opponent";
-      endReason = suddenDeath && teamTaken > PENALTY_REGULATION_KICKS ? "sudden-death" : "regulation";
+      endReason = suddenDeath ? "sudden-death" : "regulation";
     } else {
       suddenDeath = true;
     }

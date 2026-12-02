@@ -56,6 +56,16 @@ describe("penalty shootout", () => {
     expect(shootout.round).toBe(6);
   });
 
+  it.each([["goal","miss","opponent"],["miss","goal","team"]])(
+    "keeps a deciding fifth pair in regulation (%s / %s)",
+    (op, team, winner) => {
+      let s = createPenaltyShootout();
+      for (let i = 0; i < 4; i++) s = playPair(s, "goal", "goal");
+      s = playPair(s, op, team);
+      expect(s).toMatchObject({round: 5, ended: true, winner, endReason: "regulation", suddenDeath: false});
+    },
+  );
+
   it("waits for both sudden-death kicks before declaring a winner", () => {
     let shootout = createPenaltyShootout();
     for (let round = 0; round < 5; round += 1) shootout = playPair(shootout, "goal", "goal");
