@@ -1,5 +1,6 @@
 import RAPIER from "@dimforge/rapier3d-compat";
 import { KEEPER_PARTS } from "../game/player-penalty.js";
+import { keeperBone, keeperRig } from "../game/penalty-rig.js";
 import { SHOT_3D } from "../game/shot-3d-director.js";
 import { getGloveColliderLayout } from "../config/glove-anatomy.js";
 import { GLOVE_3D } from "../input/glove-controller.js";
@@ -414,6 +415,7 @@ class RapierGoalkeeperWorld {
     if (!pose) {
       if (this.penaltyKeeper) this.world.removeRigidBody(this.penaltyKeeper);
       this.penaltyKeeper = null;
+      this.penaltyBones = null;
       return;
     }
     const rotation = {x:0,y:0,z:Math.sin(pose.roll/2),w:Math.cos(pose.roll/2)};
@@ -421,12 +423,27 @@ class RapierGoalkeeperWorld {
       const R = this.R;
       this.penaltyKeeper = this.world.createRigidBody(R.RigidBodyDesc.kinematicPositionBased()
         .setTranslation(pose.x,pose.y,pose.z).setRotation(rotation));
-      for (const [, ,a,b,radius] of KEEPER_PARTS) {
+      this.penaltyBones = [];
+      this.penaltyRigRoll = null;
+      for (const [name, ,a,b,radius] of KEEPER_PARTS) {
         const d = {x:b[0]-a[0],y:b[1]-a[1],z:b[2]-a[2]};
-        this.world.createCollider(R.ColliderDesc.capsule(length3(d)/2,radius)
-          .setTranslation((a[0]+b[0])/2,(a[1]+b[1])/2,(a[2]+b[2])/2)
-          .setRotation(rotationFromYAxis(normalize3(d))).setRestitution(.42).setFriction(.64),this.penaltyKeeper);
+        const x=(a[0]+b[0])/2, y=(a[1]+b[1])/2, z=(a[2]+b[2])/2;
+        const q=rotationFromYAxis(normalize3(d));
+        const collider=this.world.createCollider(R.ColliderDesc.capsule(length3(d)/2,radius)
+          .setTranslation(x,y,z).setRotation(q).setRestitution(.42).setFriction(.64),this.penaltyKeeper);
+        const key=keeperBone(name);
+        if (key !== "body") this.penaltyBones.push({key,collider,x,y,z,q});
       }
+    }
+    if (this.penaltyRigRoll !== pose.roll || this.penaltyRigStance !== pose.stance) {
+      const rig = keeperRig(pose);
+      for (const {key,collider,x,y,z,q} of this.penaltyBones) {
+        const bone = rig[key], s = Math.sin(bone.angle/2), c = Math.cos(bone.angle/2);
+        collider.setTranslationWrtParent({x:bone.x+bone.c*x-bone.s*y,y:bone.y+bone.s*x+bone.c*y,z});
+        collider.setRotationWrtParent({x:c*q.x-s*q.y,y:c*q.y+s*q.x,z:c*q.z+s*q.w,w:c*q.w-s*q.z});
+      }
+      this.penaltyRigRoll = pose.roll;
+      this.penaltyRigStance = pose.stance;
     }
     this.penaltyKeeper.setNextKinematicTranslation(pose);
     this.penaltyKeeper.setNextKinematicRotation(rotation);

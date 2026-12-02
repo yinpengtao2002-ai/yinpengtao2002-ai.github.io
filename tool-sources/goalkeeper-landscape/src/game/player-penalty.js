@@ -38,8 +38,7 @@ export function playerShot(target, heldSeconds) {
   };
 }
 
-// Each shape is used for both the keeper's mesh and its compound collider.
-// Endpoints are local to the pelvis pivot, which rolls with the dive.
+// Anatomical anchors in pelvis space. The uniform and limbs are fitted around these.
 export const KEEPER_PARTS = [
   ["jersey", "kit", [0, 0.09, 0], [0, 0.51, 0], 0.22],
   ["shorts", "shorts", [0, -0.06, 0], [0, 0.07, 0], 0.18],
@@ -84,6 +83,7 @@ export function readyKeeper(time) {
     y: 0.745 + 0.015 * Math.cos(time * 3.9),
     z: SHOT_3D.netPlaneZ - 0.39,
     roll: 0,
+    stance: Math.sin(time * 3.9),
   };
 }
 
@@ -109,5 +109,6 @@ export function divingKeeper(dive, time) {
     y: dive.pose.y + dive.lift * eased + 0.14 * Math.sin(t * Math.PI),
     z: dive.pose.z - 0.12 * eased,
     roll: -dive.side * eased * Math.min(1.14, 0.28 + dive.reach * 0.37),
+    stance: (dive.pose.stance || 0) * (1 - eased),
   };
 }

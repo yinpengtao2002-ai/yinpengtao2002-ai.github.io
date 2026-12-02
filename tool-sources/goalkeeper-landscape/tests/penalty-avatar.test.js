@@ -1,0 +1,45 @@
+import { expect, it } from "vitest";
+import * as THREE from "three";
+import { createPenaltyEnd } from "../src/three/penalty-end.js";
+import { KEEPER_PARTS, readyKeeper } from "../src/game/player-penalty.js";
+import { createRapierGoalkeeperWorld } from "../src/physics/rapier-world.js";
+
+it("keeps both animated gloves on their physical colliders throughout mirrored dives", async () => {
+  const physics = await createRapierGoalkeeperWorld();
+  const end = createPenaltyEnd();
+  try {
+    const restHeight = {};
+    for (const roll of [0, -1.05, 0.6, 1.05, 0]) {
+      const pose = { ...readyKeeper(0), roll };
+      physics.setPenaltyKeeper(pose);
+      end.update({ pose, phase: "flight", aim: { x: 0, y: 1, z: 0 }, charge: 0 });
+      for (const side of [-1, 1]) {
+        const name = "glove" + side;
+        const index = KEEPER_PARTS.findIndex((part) => part[0] === name);
+        const [, , a, b] = KEEPER_PARTS[index];
+        const limb = end.group.getObjectByName("forearm" + side);
+        expect(limb).toBeDefined();
+        limb.updateMatrix();
+        const palm = new THREE.Vector3(...a).lerp(new THREE.Vector3(...b), 0.5).applyMatrix4(limb.matrix);
+        const collider = physics.penaltyKeeper.collider(index).translationWrtParent();
+        expect(palm.distanceTo(new THREE.Vector3(collider.x, collider.y, collider.z))).toBeLessThan(
+          0.00001,
+        );
+        if (!roll) restHeight[side] = palm.y;
+        if (roll * side < -1) expect(palm.y).toBeGreaterThan(restHeight[side] + 0.18);
+      }
+    }
+    const athlete = end.group.getObjectByName("penalty-athlete");
+    const meshes = [];
+    athlete.traverse((n) => {
+      if (n.isMesh) meshes.push(n);
+    });
+    expect(meshes.length).toBeLessThanOrEqual(10);
+    expect(meshes.every((m) => [...m.geometry.attributes.position.array].every(Number.isFinite))).toBe(
+      true,
+    );
+  } finally {
+    end.dispose();
+    physics.dispose();
+  }
+});
