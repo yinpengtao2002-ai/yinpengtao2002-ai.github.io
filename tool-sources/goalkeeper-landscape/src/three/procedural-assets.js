@@ -21,7 +21,7 @@ import {
   getGoalSideHalfWidthAtZ,
 } from "../physics/goal-net-geometry.js";
 import { RAPIER_GOAL } from "../physics/rapier-world.js";
-import { createCourtGeometry, createCourtPaint, createFrameShadow, createPerimeterRail } from "./training-ground.js";
+import { createCourtGeometry, createCourtPaint, createFrameShadow, createContactShadowGeometry } from "./training-ground.js";
 
 export const STADIUM_SCOREBOARD_DISPLAY_SYSTEM = "live-stadium-scoreboard-display";
 export const MATCHDAY_ASSET_POLISH_SYSTEM = "broadcast-matchday-polish-kit";
@@ -162,7 +162,9 @@ function createAcademyCourtSurfaceMap(kind) {
       var fineSpeckle = Math.sin((x + y) * 3.83) * 0.5 + 0.5;
       if (kind === "bump") return 112 + aggregate * 74 + crossAggregate * 34 + fineSpeckle * 18;
       return 184 + (1 - aggregate) * 36 + crossAggregate * 18 + fineSpeckle * 10;
-    }, 5.4, 14.2);
+    }, 50, 20);
+    detailTexture.generateMipmaps = true;
+    detailTexture.minFilter = THREE.LinearMipmapLinearFilter;
     detailTexture.userData.assetSystem = "micro-speckled-academy-polymer-surface";
     detailTexture.userData.surfaceKind = kind;
     return detailTexture;
@@ -689,9 +691,11 @@ export function updateStadiumScoreboardTexture(texture, plan = getStadiumScorebo
 }
 
 function createTrainingSurfaceMaterial() {
-  var material = new THREE.MeshStandardMaterial({
-    color: "#466a6d",
+  var material = new THREE.MeshPhysicalMaterial({
+    color: 0xffffff,
     vertexColors: true,
+    ior: 1.36,
+    specularIntensity: 0.28,
     map: createAcademyCourtSurfaceMap("albedo"),
     bumpMap: createAcademyCourtSurfaceMap("bump"),
     bumpScale: 0.009,
@@ -988,14 +992,14 @@ export function createFieldGroup() {
   group.userData.surfaceDetailSystem = "micro-speckled-polymer-floor-goalmouth-shadows";
   group.userData.surfaceFinishSystem = "micro-speckled-polymer-court-no-grass";
   group.userData.stadiumDressingSystem = "floodlit-terrace-training-ground";
-  group.userData.broadcastDressingSystem = "purpose-built-training-lane-safety-system";
+  group.userData.broadcastDressingSystem = "open-sided-training-court";
   group.userData.stadiumScoreboardSystem = STADIUM_SCOREBOARD_DISPLAY_SYSTEM;
   group.userData.stadiumLightingFinishSystem = "floodlight-lens-and-glare-halo-kit";
   group.userData.reusableAssetTechnique = "procedural-pbr-academy-court-kit";
   group.userData.matchUseDetailSystem = "plain-field-no-grass-clutter";
   group.userData.trainingFacilitySystem = "purpose-built-launcher-service-zone";
   group.userData.trainingLaneSystem = "cohesive-goalkeeper-training-lane";
-  group.userData.sideSafetySystem = "stray-ball-containment-padded-rails";
+  group.userData.sideSafetySystem = "flush-court-runoff";
   var surface = new THREE.Mesh(
     createCourtGeometry(),
     createTrainingSurfaceMaterial(),
@@ -1003,24 +1007,25 @@ export function createFieldGroup() {
   surface.name = "field-training-surface";
   surface.rotation.x = -Math.PI / 2;
   surface.position.set(0, -0.025, -21);
-  group.add(surface, createCourtPaint(RAPIER_GOAL.netPlaneZ), createPerimeterRail());
+  group.add(surface, createCourtPaint(RAPIER_GOAL.netPlaneZ));
   group.add(createFrameShadow([...GOAL_FRAME_SEGMENTS, ...GOAL_RETURN_FRAME_SEGMENTS]));
 
   var mouthShadowMaterial = new THREE.MeshBasicMaterial({
     color: "#283b40",
+    vertexColors: true,
     transparent: true,
     opacity: 0.18,
     depthWrite: false,
   });
   [
-    ["left", -RAPIER_GOAL.halfWidth - 0.28],
-    ["right", RAPIER_GOAL.halfWidth + 0.28],
+    ["left", -RAPIER_GOAL.halfWidth],
+    ["right", RAPIER_GOAL.halfWidth],
   ].forEach(function addGoalmouthShadow(item) {
-    var shadow = new THREE.Mesh(new THREE.CircleGeometry(1, 32), mouthShadowMaterial);
+    var shadow = new THREE.Mesh(createContactShadowGeometry(1), mouthShadowMaterial);
     shadow.name = "field-goalmouth-depth-shadow-" + item[0];
     shadow.rotation.x = -Math.PI / 2;
-    shadow.scale.set(0.28, 1.55, 1);
-    shadow.position.set(item[1], 0.006, RAPIER_GOAL.netPlaneZ - 0.8);
+    shadow.scale.set(0.29, 0.38, 1);
+    shadow.position.set(item[1], -0.008, RAPIER_GOAL.netPlaneZ);
     group.add(shadow);
   });
 
@@ -1370,53 +1375,6 @@ export function createFieldGroup() {
     color: "#e77932",
     roughness: 0.54,
     metalness: 0.02,
-  });
-  ["left", "right"].forEach(function addTrainingLaneBarrier(side) {
-    var sign = side === "left" ? -1 : 1;
-    [-1.8, -6.2, -10.6, -15].forEach(function addBarrierSegment(z, index) {
-      var barrier = makeBeveledBox(
-        "training-lane-safety-barrier-" + side + "-segment-" + index,
-        0.22,
-        0.42,
-        3.72,
-        0.075,
-        laneFrameMaterial.clone(),
-      );
-      barrier.position.set(sign * 7.02, 0.22, z);
-      barrier.userData.visualPurpose = "contain-stray-balls-and-protect-equipment";
-
-      var pad = makeBeveledBox(
-        "training-lane-impact-pad-" + side + "-segment-" + index,
-        0.12,
-        0.25,
-        2.86,
-        0.055,
-        lanePadMaterial.clone(),
-      );
-      pad.position.set(sign * 6.88, 0.27, z);
-      pad.userData.visualPurpose = "soften-ball-impact-and-unify-sideline";
-
-      var topRail = makeBeveledBox(
-        "training-lane-top-rail-" + side + "-segment-" + index,
-        0.25,
-        0.075,
-        3.78,
-        0.032,
-        lanePadMaterial.clone(),
-      );
-      topRail.position.set(sign * 7.02, 0.47, z);
-
-      var marker = makeBeveledBox(
-        "training-lane-safety-marker-" + side + "-segment-" + index,
-        0.14,
-        0.28,
-        0.18,
-        0.035,
-        laneAccentMaterial.clone(),
-      );
-      marker.position.set(sign * 6.86, 0.28, z + 1.36);
-      group.add(barrier, pad, topRail, marker);
-    });
   });
 
   var servicePad = makeBeveledBox(

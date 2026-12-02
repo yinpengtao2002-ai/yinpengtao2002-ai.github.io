@@ -141,7 +141,7 @@ test("goalkeeper landscape game is exposed as a thinking lab tool", async () => 
     new URL("../public/tools/goalkeeper-landscape/manifest.webmanifest", import.meta.url),
     "utf8"
   ));
-  const gameScriptPath = new URL("../public/tools/goalkeeper-landscape/assets/index-D0lhgEu-.js", import.meta.url);
+  const gameScriptPath = new URL("../public/tools/goalkeeper-landscape/assets/index-BbwU0L0Z.js", import.meta.url);
   const gameScript = await stat(gameScriptPath);
   const gameScriptSource = await readFile(gameScriptPath, "utf8");
   const gameStylePath = new URL("../public/tools/goalkeeper-landscape/assets/index-CyPBr1Nd.css", import.meta.url);
@@ -174,7 +174,7 @@ test("goalkeeper landscape game is exposed as a thinking lab tool", async () => 
   assert.match(goalkeeperPage, /GOALKEEPER_SCRIPT_SRC/);
   assert.match(goalkeeperPage, /GOALKEEPER_STYLESHEET_HREF/);
   assert.match(goalkeeperPage, /manifest:\s*"\/tools\/goalkeeper-landscape\/manifest\.webmanifest"/);
-  assert.match(goalkeeperRuntime, /index-D0lhgEu-\.js/);
+  assert.match(goalkeeperRuntime, /index-BbwU0L0Z\.js/);
   assert.match(goalkeeperRuntime, /goalkeeperRuntime/);
   assert.match(goalkeeperRuntime, /dispose\?\.\(\)/);
   assert.match(goalkeeperRuntime, /goalkeeperActiveMountId/);
@@ -244,7 +244,7 @@ test("goalkeeper landscape game is exposed as a thinking lab tool", async () => 
   assert.match(thinkingClient, /横屏守门挑战/);
   assert.match(clientShell, /\/tools\/goalkeeper-landscape/);
   assert.match(sitemap, /\$\{BASE_URL\}\/tools\/goalkeeper-landscape/);
-  assert.match(gameIndex, /\/tools\/goalkeeper-landscape\/assets\/index-D0lhgEu-\.js/);
+  assert.match(gameIndex, /\/tools\/goalkeeper-landscape\/assets\/index-BbwU0L0Z\.js/);
   assert.match(gameIndex, /\/tools\/goalkeeper-landscape\/assets\/index-CyPBr1Nd\.css/);
   assert.match(gameIndex, /\/tools\/goalkeeper-landscape\/manifest\.webmanifest/);
   assert.equal(gameManifest.display, "fullscreen");
@@ -315,8 +315,8 @@ test("goalkeeper landscape game is exposed as a thinking lab tool", async () => 
   assert.match(gameScriptSource, /three-rounded-box-beveled-prop-kit/);
   assert.match(gameScriptSource, /three\/addons\/geometries\/RoundedBoxGeometry/);
   assert.match(gameScriptSource, /cohesive-goalkeeper-training-lane/);
-  assert.match(gameScriptSource, /stray-ball-containment-padded-rails/);
-  assert.match(gameScriptSource, /training-lane-safety-barrier/);
+  assert.match(gameScriptSource, /flush-court-runoff/);
+  assert.doesNotMatch(gameScriptSource, /training-lane-safety-barrier|perimeter-steel-railing/);
   assert.match(gameScriptSource, /purpose-built-launcher-service-zone/);
   assert.match(gameScriptSource, /training-lane-ball-rack/);
   assert.match(gameScriptSource, /training-lane-control-cabinet/);
@@ -330,7 +330,7 @@ test("goalkeeper landscape game is exposed as a thinking lab tool", async () => 
   assert.match(gameScriptSource, /training-ground-atmospheric-sky/);
   assert.match(gameScriptSource, /environmentSystem/);
   assert.match(gameScriptSource, /micro-speckled-academy-polymer-surface/);
-  assert.match(gameScriptSource, /#466a6d/);
+  assert.match(gameScriptSource, /#5a8378/i);
   assert.match(gameScriptSource, /synthetic-polymer-floor-no-turf-blades/);
   assert.match(gameScriptSource, /#68737b/);
   assert.match(gameScriptSource, /three-spotlight-broadcast-rig/);

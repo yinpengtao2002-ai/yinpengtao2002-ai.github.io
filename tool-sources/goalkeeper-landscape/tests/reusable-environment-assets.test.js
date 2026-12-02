@@ -38,7 +38,7 @@ describe("reusable matchday environment assets", () => {
     expect(plan.environment.intensity).toBeGreaterThanOrEqual(0.08);
     expect(plan.environment.intensity).toBeLessThanOrEqual(0.1);
     expect(plan.court.repeat.x).toBeGreaterThanOrEqual(3);
-    expect(plan.court.repeat.y).toBeGreaterThan(plan.court.repeat.x);
+    expect(200/plan.court.repeat.x).toBeCloseTo(80/plan.court.repeat.y);
     expect(plan.court.normalScale).toBeGreaterThan(0);
     expect(plan.court.normalScale).toBeLessThanOrEqual(0.05);
     expect(plan.court.roughness).toBeGreaterThanOrEqual(0.96);

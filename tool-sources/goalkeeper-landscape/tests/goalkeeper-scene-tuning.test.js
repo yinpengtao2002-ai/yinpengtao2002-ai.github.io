@@ -188,7 +188,7 @@ describe("goalkeeper 3D scene tuning", () => {
   it("uses height-aware ball shadows so airborne and rolling balls read differently", () => {
     expect(SCENE_TUNING.ball.shadowAssetSystem).toBe("height-aware-ball-shadow");
     expect(SCENE_TUNING.ball.shadowGroundOpacity).toBeGreaterThan(SCENE_TUNING.ball.shadowAirOpacity);
-    expect(SCENE_TUNING.ball.shadowGroundScale).toBeGreaterThan(SCENE_TUNING.ball.shadowAirScale);
+    expect(SCENE_TUNING.ball.shadowGroundScale).toBeLessThan(SCENE_TUNING.ball.shadowAirScale);
     expect(SCENE_TUNING.ball.shadowHeightFade).toBeGreaterThanOrEqual(1.2);
   });
 

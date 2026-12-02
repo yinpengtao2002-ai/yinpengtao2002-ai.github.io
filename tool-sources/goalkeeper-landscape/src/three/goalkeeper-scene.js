@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { installTerrace } from "./training-ground.js";
+import { createContactShadowGeometry, installTerrace } from "./training-ground.js";
 import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
 import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
 import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
@@ -134,12 +134,12 @@ export const SCENE_TUNING = {
     haloGeometrySystem: "thin-ring-no-ball-shell",
     shadowRadius: 0.14,
     shadowAssetSystem: "height-aware-ball-shadow",
-    shadowGroundOpacity: 0.34,
+    shadowGroundOpacity: 0.52,
     shadowAirOpacity: 0.08,
-    shadowGroundScale: 0.34,
-    shadowAirScale: 0.12,
+    shadowGroundScale: 1.28,
+    shadowAirScale: 2.25,
     shadowHeightFade: 1.55,
-    shadowStretch: 0.58,
+    shadowStretch: 0.87,
     baseScale: 0.72,
     nearScale: 1.32,
     goalScale: 1.12,
@@ -2126,7 +2126,7 @@ export function createGoalkeeperScene(canvas) {
     tuning.ball.haloRadius,
     40,
   );
-  var shadowGeometry = new THREE.CircleGeometry(tuning.ball.shadowRadius, 24);
+  var shadowGeometry = createContactShadowGeometry(tuning.ball.shadowRadius);
   function createBallView(name) {
     var mesh = new THREE.Mesh(
       ballGeometry,
@@ -2145,7 +2145,7 @@ export function createGoalkeeperScene(canvas) {
     );
     var shadow = new THREE.Mesh(
       shadowGeometry,
-      new THREE.MeshBasicMaterial({ color: "#1b2930", transparent: true, opacity: 0.28, depthWrite: false }),
+      new THREE.MeshBasicMaterial({ color: "#182725", vertexColors: true, transparent: true, opacity: 0.28, depthWrite: false }),
     );
     mesh.name = name + "-ball";
     halo.name = name + "-halo";

@@ -31,8 +31,8 @@ export function getReusableEnvironmentAssetPlan(options = {}) {
       intensity: 0.08,
     },
     court: {
-      repeat: { x: 4.25, y: 12.5 },
-      normalScale: 0.035,
+      repeat: { x: 50, y: 20 },
+      normalScale: 0.024,
       roughness: 1,
       anisotropy: Math.max(1, Math.min(8, maxAnisotropy || 1)),
     },

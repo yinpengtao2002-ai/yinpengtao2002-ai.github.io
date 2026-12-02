@@ -2,7 +2,7 @@ import * as THREE from "three";
 
 const TERRACE_MAP = "/tools/goalkeeper-landscape/assets/environment/floodlit-terrace.webp";
 
-// The terrace is in world space so the horizon, field markings and railings
+// The terrace is in world space so the horizon and field markings
 // keep their perspective when the camera changes aspect or reacts to a save.
 export function installTerrace(scene, loader = new THREE.TextureLoader()) {
   const width = 116;
@@ -48,18 +48,45 @@ export function installTerrace(scene, loader = new THREE.TextureLoader()) {
   };
 }
 
+export const COURT_FOOTPRINT = Object.freeze({
+  halfWidth: 7.35, far: -22.8, near: 7.55, runoff: 2.15,
+});
+
+function axis(min, max, step, edges) {
+  const values = new Set([min, max, ...edges]);
+  for (let v = min + step; v < max; v += step) values.add(v);
+  return [...values].sort((a,b) => a-b);
+}
+
 export function createCourtGeometry() {
-  const plane = new THREE.PlaneGeometry(200, 80, 120, 64);
-  const points = plane.attributes.position;
-  const colors = [];
-  for (let i = 0; i < points.count; i++) {
-    const x = points.getX(i), z = -points.getY(i) - 21;
-    const lit = Math.exp(-((x / 11) ** 2) - (((z + 4) / 25) ** 2));
-    const sideLight = Math.exp(-(((x + 12) / 9) ** 2) - (((z + 22) / 14) ** 2));
-    const tone = 0.56 + lit * 0.40 + sideLight * 0.15;
-    colors.push(tone * 0.95, tone, tone * (1.03 - 0.09 * lit));
+  const {halfWidth, far, near, runoff} = COURT_FOOTPRINT;
+  // Bracket each colour change with vertices. The finish and flush runoff are
+  // one continuous mesh: no overlapping slabs or z-fighting at grazing angles.
+  const edges = bounds => bounds.flatMap(v => [v-.018, v+.018]);
+  const xs = axis(-100,100,2,edges([-halfWidth-runoff,-halfWidth,halfWidth,halfWidth+runoff]));
+  const zs = axis(-61,19,1.25,edges([far-runoff,far,near,near+runoff]));
+  const plane = new THREE.PlaneGeometry(200,80,xs.length-1,zs.length-1);
+  const points = plane.attributes.position, uv = plane.attributes.uv;
+  const color = new THREE.Color();
+  const court = new THREE.Color("#5a8378");
+  const apron = new THREE.Color("#967c70");
+  const surroundings = new THREE.Color("#626d6d");
+  const rgb = [];
+  for (let row = 0; row < zs.length; row++) {
+    for (let col = 0; col < xs.length; col++) {
+      const x = xs[col], z = zs[row], i = row * xs.length + col;
+      points.setXYZ(i,x,-z-21,0);
+      uv.setXY(i,(x+100)/200,(19-z)/80);
+      const outside = Math.max(Math.abs(x)-halfWidth,far-z,z-near);
+      color.copy(outside <= 0 ? court : outside <= runoff ? apron : surroundings);
+      const flood = Math.exp(-((x/12)**2) - (((z+6)/24)**2));
+      const grain = .014*Math.sin(x*1.23 + z*.44) + .016*Math.cos(z*.87-x*.53);
+      const mouth = Math.exp(-((x/3.8)**2) - (((z-3.4)/2.7)**2));
+      color.multiplyScalar(.76 + .23*flood + grain + .075*mouth);
+      rgb.push(color.r,color.g,color.b);
+    }
   }
-  plane.setAttribute("color", new THREE.Float32BufferAttribute(colors, 3));
+  plane.setAttribute("color",new THREE.Float32BufferAttribute(rgb,3));
   return plane;
 }
 
@@ -102,24 +129,25 @@ export function createCourtPaint(goalZ) {
   return paint;
 }
 
-export function createPerimeterRail() {
-  const sections = 14, count = (sections + 1 + 2) * 2;
-  const rail = new THREE.InstancedMesh(new THREE.BoxGeometry(1,1,1),
-    new THREE.MeshStandardMaterial({color:0x6c767b,metalness:0.36,roughness:0.65}), count);
-  rail.name = "perimeter-steel-railing";
-  const transform = new THREE.Object3D();
-  let i = 0;
-  function place(x,y,z,w,h,d) {
-    transform.position.set(x,y,z);
-    transform.scale.set(w,h,d);
-    transform.updateMatrix();
-    rail.setMatrixAt(i++,transform.matrix);
+export function createContactShadowGeometry(radius) {
+  const positions = [0,0,0], colors = [1,1,1,1], indices = [];
+  const steps = 24;
+  for (const [ring,opacity] of [[.32,.82],[.66,.32],[1,0]]) {
+    const first = positions.length/3;
+    for (let i=0;i<steps;i++) {
+      const a = Math.PI*2*i/steps;
+      positions.push(radius*ring*Math.cos(a),radius*ring*Math.sin(a),0);
+      colors.push(1,1,1,opacity);
+      const j = first+i, next = first+(i+1)%steps;
+      if (first===1) indices.push(0,j,next);
+      else indices.push(j-steps,j,next,next,next-steps,j-steps);
+    }
   }
-  for (const x of [-13,13]) {
-    for (let n=0; n<=sections; n++) place(x,.43,3-3*n,.05,.86,.05);
-    for (const y of [.32,.84]) place(x,y,-18,.065,.055,42);
-  }
-  return rail;
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute("position",new THREE.Float32BufferAttribute(positions,3));
+  geometry.setAttribute("color",new THREE.Float32BufferAttribute(colors,4));
+  geometry.setIndex(indices);
+  return geometry;
 }
 
 export function createFrameShadow(segments) {

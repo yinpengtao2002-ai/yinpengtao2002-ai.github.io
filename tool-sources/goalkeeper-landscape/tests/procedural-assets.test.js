@@ -422,8 +422,8 @@ describe("procedural 3D assets", () => {
     expect(field.userData.visualStyle).toBe("professional-goalkeeper-academy-court");
     expect(field.userData.markingSystem).toBe("clear-academy-court-no-pitch-stripes");
     expect(field.userData.surfaceFinishSystem).toBe("micro-speckled-polymer-court-no-grass");
-    expect(surface.material.color.getHexString()).toBe("466a6d");
-    expect(surface.material.color.b).toBeGreaterThan(surface.material.color.g);
+    expect(surface.material.vertexColors).toBe(true);
+    expect(surface.material.specularIntensity).toBeLessThan(0.4);
     expect(surface.material.map?.userData.assetSystem).toBe("micro-speckled-academy-polymer-surface");
     expect(surface.material.bumpMap?.userData.assetSystem).toBe("micro-speckled-academy-polymer-surface");
     expect(surface.material.roughnessMap?.userData.assetSystem).toBe("micro-speckled-academy-polymer-surface");
@@ -441,8 +441,8 @@ describe("procedural 3D assets", () => {
     const surface = collectByName(field, /^field-training-surface$/)[0];
 
     expect(surface.material.userData.surfacePaletteSystem).toBe("blue-green-academy-court-no-grass");
-    expect(surface.material.color.getHexString()).toBe("466a6d");
-    expect(surface.material.color.b).toBeGreaterThan(surface.material.color.g);
+    expect(surface.material.vertexColors).toBe(true);
+    expect(surface.material.specularIntensity).toBeLessThan(0.4);
     expect(surface.material.userData.grassReadabilityGuard).toBe("synthetic-polymer-floor-no-turf-blades");
   });
 
@@ -566,16 +566,15 @@ describe("procedural 3D assets", () => {
     expect(football.userData.polishSystem).toBe(profile.system);
   });
 
-  it("builds symmetric padded side rails that contain stray balls without decorating the shot lane", () => {
+  it("leaves both sidelines open without staging obstacles along the ball path", () => {
     const field = createFieldGroup();
 
     const barriers = collectByName(field, /^training-lane-safety-barrier-(left|right)-segment-/);
     const padding = collectByName(field, /^training-lane-impact-pad-(left|right)-segment-/);
     expect(field.userData.trainingLaneSystem).toBe("cohesive-goalkeeper-training-lane");
-    expect(field.userData.sideSafetySystem).toBe("stray-ball-containment-padded-rails");
-    expect(barriers).toHaveLength(8);
-    expect(padding).toHaveLength(8);
-    expect(barriers.every((barrier) => barrier.userData.visualPurpose === "contain-stray-balls-and-protect-equipment")).toBe(true);
+    expect(barriers).toHaveLength(0);
+    expect(padding).toHaveLength(0);
+    expect(collectByName(field, /^(perimeter-steel-railing|training-lane-(top-rail|safety-marker))/)).toHaveLength(0);
     expect(collectByName(field, /^broadcast-camera-pod-/)).toHaveLength(0);
     expect(collectByName(field, /^broadcast-sideline-safety-pad-/)).toHaveLength(0);
     expect(collectByName(field, /^stadium-light-cone-/)).toHaveLength(0);
@@ -779,8 +778,8 @@ describe("procedural 3D assets", () => {
     expect(field.userData.materialPipelineSystem).toBe("procedural-pbr-material-stack");
     expect(surface.material.userData.materialPipelineSystem).toBe("academy-polymer-training-surface-pbr");
     expect(surface.material.userData.surfacePaletteSystem).toBe("blue-green-academy-court-no-grass");
-    expect(surface.material.color.getHexString()).toBe("466a6d");
-    expect(surface.material.color.b).toBeGreaterThan(surface.material.color.g);
+    expect(surface.material.vertexColors).toBe(true);
+    expect(surface.material.specularIntensity).toBeLessThan(0.4);
     expect(surface.material.map?.userData.assetSystem).toBe("micro-speckled-academy-polymer-surface");
     expect(surface.material.bumpMap?.userData.assetSystem).toBe("micro-speckled-academy-polymer-surface");
     expect(surface.material.roughnessMap?.userData.assetSystem).toBe("micro-speckled-academy-polymer-surface");
@@ -1027,8 +1026,6 @@ describe("procedural 3D assets", () => {
     expect(launcher.group.userData.geometryPolishSystem).toBe("three-rounded-box-beveled-prop-kit");
 
     const roundedFieldProps = [
-      ...collectByName(field, /^training-lane-safety-barrier-/),
-      ...collectByName(field, /^training-lane-impact-pad-/),
       ...collectByName(field, /^training-lane-launcher-service-pad$/),
       ...collectByName(field, /^training-lane-ball-rack-base$/),
       ...collectByName(field, /^training-lane-control-cabinet$/),
@@ -1050,7 +1047,8 @@ describe("procedural 3D assets", () => {
 
     const allRoundedProps = [...roundedFieldProps, ...roundedGoalProps, ...roundedLauncherProps];
     expect(roundedGoalProps).toHaveLength(0);
-    expect(allRoundedProps.length).toBeGreaterThanOrEqual(20);
+    expect(roundedFieldProps).toHaveLength(3);
+    expect(roundedLauncherProps).toHaveLength(5);
     expect(allRoundedProps.every((prop) => prop.geometry?.type === "RoundedBoxGeometry")).toBe(true);
     expect(allRoundedProps.every((prop) => prop.userData.geometrySource === "three/addons/geometries/RoundedBoxGeometry")).toBe(true);
     expect(allRoundedProps.every((prop) => prop.userData.beveledAssetSystem === "three-rounded-box-beveled-prop-kit")).toBe(true);
