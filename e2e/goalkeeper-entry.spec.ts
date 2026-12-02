@@ -1,5 +1,33 @@
 import { expect, test } from "@playwright/test";
 
+test("goalkeeper uses the full playable surface on a small landscape phone", async ({ browser }) => {
+  const ctx = await browser.newContext({ viewport: {width: 568, height: 320}, isMobile: true, hasTouch: true });
+  try {
+    const p = await ctx.newPage();
+    await p.goto("/tools/goalkeeper-landscape/");
+    await p.locator("#startButton").tap();
+    await expect(p.locator("#stage")).toHaveAttribute("data-game-active","true");
+    expect(await p.locator("#stage").evaluate(el => {
+      const r = el.getBoundingClientRect();
+      return [r.left, r.top, innerWidth-r.right, innerHeight-r.bottom];
+    })).toEqual([0, 0, 0, 0]);
+  } finally { await ctx.close(); }
+});
+
+test("goalkeeper pause sends keyboard focus to the visible resume action", async ({ page }) => {
+  await page.goto("/tools/goalkeeper-landscape/");
+  await page.locator("#startButton").click();
+  const pause = page.locator("#pauseButton"), resume = page.locator("#pauseResumeButton");
+  await pause.focus();
+  await page.keyboard.press("Enter");
+  await expect(resume).toBeFocused({timeout:2000});
+  await expect(page.locator("#soundButton")).toBeDisabled();
+  await page.keyboard.press("Enter");
+  await expect(pause).toBeFocused();
+  await expect(page.locator("#stage")).toHaveAttribute("data-game-active", "true");
+  await expect(page.locator("#soundButton")).toBeEnabled();
+});
+
 test("goalkeeper recovers from a failed game download without leaving a dead start button", async ({ page }) => {
   const asset = /\/tools\/goalkeeper-landscape\/assets\/index-[\w-]+\.js/;
   await page.route(asset, route => route.abort("failed"));

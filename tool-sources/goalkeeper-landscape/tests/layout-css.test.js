@@ -71,11 +71,13 @@ describe("responsive layout css", () => {
     expect(css).toContain("left: max(64px, env(safe-area-inset-left));");
   });
 
-  it("keeps the native mobile landscape stage inside its padded viewport", () => {
+  it("keeps the small landscape pitch edge to edge, with safe areas on the HUD", () => {
     const css = readFileSync(stylesPath, "utf8");
 
     expect(css).toMatch(/@media \(max-width: 760px\)[\s\S]*?\.game-shell\s*\{[^}]*width:\s*100%;/);
-    expect(css).toMatch(/@media \(max-width: 760px\)[\s\S]*?\.stage\s*\{[^}]*width:\s*100%;[^}]*height:\s*calc\(100svh - 20px\);/);
+    expect(css).toMatch(/\.stage\s*\{[^}]*width:\s*100vw;[^}]*height:\s*100svh;/);
+    expect(css).not.toContain("height: calc(100svh - 20px)");
+    expect(css).toContain("env(safe-area-inset-right)");
   });
 
   it("defines a polished match-flow HUD layer instead of a single temporary start button", () => {

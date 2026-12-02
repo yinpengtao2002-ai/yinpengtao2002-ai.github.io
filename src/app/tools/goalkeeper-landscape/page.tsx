@@ -1,7 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import GoalkeeperLandscapeRuntime, { GOALKEEPER_SCRIPT_SRC } from "./GoalkeeperLandscapeRuntime";
 
-const GOALKEEPER_STYLESHEET_HREF = "/tools/goalkeeper-landscape/assets/index-BkIPS14e.css";
+const GOALKEEPER_STYLESHEET_HREF = "/tools/goalkeeper-landscape/assets/index-CxZx5ylU.css";
 
 export const metadata: Metadata = {
   title: "守门挑战",
@@ -166,7 +166,7 @@ export default function GoalkeeperLandscapePage() {
               </div>
             </div>
 
-            <div className="overlay pause-overlay hidden" id="pauseOverlay" aria-live="polite">
+            <div className="overlay pause-overlay hidden" id="pauseOverlay" role="dialog" aria-modal="true" aria-label="比赛暂停" aria-describedby="pauseHint">
               <div className="pause-panel">
                 <div className="pause-copy">
                   <span>比赛暂停</span>

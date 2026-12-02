@@ -1550,19 +1550,9 @@ button {
 }
 
 @media (max-width: 760px) {
-  .app {
-    padding: 10px;
-  }
-
   .game-shell {
     width: 100%;
     min-height: 0;
-  }
-
-  .stage {
-    width: 100%;
-    height: calc(100svh - 20px);
-    border-radius: 14px;
   }
 
   .game-hud {

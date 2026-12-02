@@ -624,6 +624,7 @@ export function createHud(documentRef) {
   };
   var eventDisposers = [];
   var lastDisplayValues = null;
+  var pauseVisible = false;
   var lastImpactReview;
 
   function bindEvent(element, name, listener) {
@@ -841,8 +842,8 @@ export function createHud(documentRef) {
     }
 
     setVisible(refs.pauseButton, isLive);
-    if (refs.pauseButton) refs.pauseButton.disabled = !isLive;
-    if (refs.soundButton) refs.soundButton.disabled = false;
+    if (refs.pauseButton) refs.pauseButton.disabled = !isLive || state.paused;
+    if (refs.soundButton) refs.soundButton.disabled = Boolean(state.paused);
   }
 
   function updateGloveImpactReview(review) {
@@ -1049,8 +1050,15 @@ export function createHud(documentRef) {
       updateMatchProgress(state, penaltyPlan, progressPercent);
       updateControlRail(state);
       setVisible(refs.startOverlay, !state.running && !state.ended);
-      setVisible(refs.pauseOverlay, state.running && state.paused && !state.ended);
+      const paused = Boolean(state.running && state.paused && !state.ended);
+      const resumeHadFocus = documentRef.activeElement === refs.pauseResumeButton;
+      setVisible(refs.pauseOverlay, paused);
       setVisible(refs.endOverlay, state.ended);
+      if (paused !== pauseVisible) {
+        pauseVisible = paused;
+        if (paused) refs.pauseResumeButton?.focus?.({preventScroll: true});
+        else if (resumeHadFocus && state.running) refs.pauseButton?.focus?.({preventScroll: true});
+      }
     },
   };
 }
