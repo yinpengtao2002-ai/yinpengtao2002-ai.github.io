@@ -37,6 +37,19 @@ import { createShot3DDirector } from "../src/game/shot-3d-director.js";
 import { RAPIER_GOAL, createRapierGoalkeeperWorld } from "../src/physics/rapier-world.js";
 
 describe("three game runtime timing", () => {
+  it("starts once on the CSS landscape surface even if the device never settles its lock request", async () => {
+    const resetRound = vi.fn(), resize = vi.fn();
+    const controller = RuntimeModule.createRoundStartController({
+      shouldForceLandscape: () => true, requestLandscape: () => new Promise(() => {}),
+      resize, resetRound,
+    });
+    const first = controller.start(), duplicate = controller.start();
+    await Promise.resolve();
+    expect(resetRound).toHaveBeenCalledTimes(1);
+    await expect(first).resolves.toBe(true);
+    await expect(duplicate).resolves.toBe(false);
+    expect(resize).toHaveBeenCalledTimes(1);
+  });
   it("cancels a pending landscape restart when its runtime is disposed", async () => {
     let resolveLandscape;
     const landscapeRequest = new Promise((resolve) => {

@@ -6,27 +6,24 @@ export function createContextRecoveryReloadFallback(options = {}) {
   var now = options.now || Date.now;
   var cooldownMs = Number.isFinite(options.cooldownMs) ? options.cooldownMs : 15_000;
   var storageKey = options.storageKey || CONTEXT_RECOVERY_RELOAD_KEY;
+  function manualRecovery() {
+    windowRef.goalkeeperBootStatus = "context-recovery-failed";
+    if (stage?.dataset) stage.dataset.bootStatus = "context-recovery-failed";
+    return false;
+  }
 
   return function reloadAfterContextRecoveryTimeout() {
     var timestamp = now();
-    var lastReloadAt = 0;
-
+    if (options.preserveMatch?.()) return manualRecovery();
     try {
-      lastReloadAt = Number(windowRef.sessionStorage?.getItem?.(storageKey)) || 0;
+      const storage = windowRef.sessionStorage;
+      const lastReloadAt = Number(storage.getItem(storageKey)) || 0;
+      if (lastReloadAt > 0 && timestamp - lastReloadAt < cooldownMs) return manualRecovery();
+      storage.setItem(storageKey, String(timestamp));
+      if (storage.getItem(storageKey) !== String(timestamp)) return manualRecovery();
     } catch {
-      lastReloadAt = 0;
-    }
-
-    if (lastReloadAt > 0 && timestamp - lastReloadAt < cooldownMs) {
-      windowRef.goalkeeperBootStatus = "context-recovery-failed";
-      if (stage?.dataset) stage.dataset.bootStatus = "context-recovery-failed";
-      return false;
-    }
-
-    try {
-      windowRef.sessionStorage?.setItem?.(storageKey, String(timestamp));
-    } catch {
-      // Reload recovery still works in browsers that block session storage.
+      // Can't bound reloads across documents without a durable cooldown.
+      return manualRecovery();
     }
 
     windowRef.goalkeeperBootStatus = "context-reloading";

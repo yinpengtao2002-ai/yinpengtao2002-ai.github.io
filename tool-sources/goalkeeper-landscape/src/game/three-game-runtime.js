@@ -44,6 +44,7 @@ import {
   createWebGLContextRecovery,
 } from "../three/webgl-context-recovery.js";
 import { createHud } from "../ui/hud.js";
+import { setKeeperBootState } from "../ui/boot-state.js";
 import {
   getStageRenderBounds,
   requestLandscapeOrientation,
@@ -627,16 +628,15 @@ export function createRoundStartController(options) {
       if (pending) return Promise.resolve(false);
 
       pending = true;
-      return Promise.resolve(options.requestLandscape()).then(() => {
+      // Some devices keep lock() pending until the player physically rotates.
+      // Use the gesture for the native request, but start on the ready CSS surface.
+      try { Promise.resolve(options.requestLandscape()).catch(() => {}); } catch { /* optional native API */ }
+      return Promise.resolve().then(() => {
         if (disposed || !pending) return false;
         pending = false;
         options.resize();
         return resetIfActive();
       });
-    },
-    completeAfterResize(needsLandscape) {
-      if (needsLandscape || !pending) return false;
-      return resetIfActive();
     },
     dispose() {
       disposed = true;
@@ -679,17 +679,25 @@ export async function createThreeGameRuntime(options) {
   try {
     windowRef.goalkeeperBootStatus = "three-scene";
     scene = createGoalkeeperScene(canvas, () => lifecycle?.invalidate());
-    var contextRecoveryReload = createContextRecoveryReloadFallback({ windowRef, stage });
+    var contextRecoveryReload = createContextRecoveryReloadFallback({
+      windowRef, stage, preserveMatch: () => state?.running || state?.ended,
+    });
     contextRecovery = createWebGLContextRecovery({
       canvas,
       context: scene.renderer?.getContext?.(),
       stage,
       windowRef,
+      onStatusChange(status) {
+        if (status === "context-lost") setKeeperBootState(stage, "context-lost");
+      },
       onRestored() {
-        if (runningLoop) resize();
+        if (runningLoop) {
+          setKeeperBootState(stage, "ready");
+          resize();
+        }
       },
       onRecoveryTimeout() {
-        contextRecoveryReload();
+        if (!contextRecoveryReload()) setKeeperBootState(stage, "context-failed");
       },
     });
     windowRef.goalkeeperBootStatus = "rapier-world";
@@ -764,7 +772,7 @@ export async function createThreeGameRuntime(options) {
   syncSaveAssist();
 
   function resize() {
-    var needsLandscape = syncMobileLandscape(stage, windowRef);
+    syncMobileLandscape(stage, windowRef);
     var rect = getStageRenderBounds(stage);
     bounds = {
       width: rect.width || 1280,
@@ -774,7 +782,6 @@ export async function createThreeGameRuntime(options) {
     lastPointerInput = input.getPointer(bounds);
     scene.resize(bounds);
     render();
-    roundStartController?.completeAfterResize(needsLandscape);
   }
 
   function updateGloveFromPointer(dt) {

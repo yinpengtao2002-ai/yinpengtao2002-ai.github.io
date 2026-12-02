@@ -134,6 +134,14 @@ describe("mobile landscape helpers", () => {
     expect(stage.dataset.mobileLandscape).toBe("forced");
   });
 
+  it("uses available WebKit fullscreen even when there is no orientation lock API", async () => {
+    const stage = makeStage();
+    stage.webkitRequestFullscreen = vi.fn().mockResolvedValue(undefined);
+    await requestLandscapeOrientation({ innerWidth: 390, innerHeight: 844, navigator: {maxTouchPoints: 5}}, stage);
+    expect(stage.webkitRequestFullscreen).toHaveBeenCalledOnce();
+    expect(stage.dataset.mobileLandscape).toBe("forced");
+  });
+
   it("does not fullscreen an already-landscape viewport", async () => {
     const requestFullscreen = vi.fn().mockResolvedValue(undefined);
     const lock = vi.fn().mockResolvedValue(undefined);

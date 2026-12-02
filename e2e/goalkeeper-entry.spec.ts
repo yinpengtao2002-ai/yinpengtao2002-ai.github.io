@@ -43,3 +43,50 @@ test("goalkeeper serves one module URL across two in-document visits and starts 
   }
   expect(urls.size).toBe(1);
 });
+
+test("goalkeeper starts in portrait when the device never acknowledges the orientation lock", async ({ browser }) => {
+  const ctx = await browser.newContext({viewport:{width:390,height:844},hasTouch:true,isMobile:true});
+  try {
+    const page=await ctx.newPage();
+    await page.addInitScript(()=>{
+      Object.defineProperty(Element.prototype,"requestFullscreen",{value:()=>Promise.resolve()});
+      Object.defineProperty(screen.orientation,"lock",{value:()=>new Promise(()=>{})});
+    });
+    await page.goto("/tools/goalkeeper-landscape/");
+    await expect(page.locator("#stage")).toHaveAttribute("data-keeper-load","ready",{timeout:30000});
+    await page.locator("#startButton").tap();
+    await expect(page.locator("#stage")).toHaveAttribute("data-game-active","true",{timeout:3000});
+    await expect(page.locator("#stage")).toHaveAttribute("data-mobile-landscape","forced");
+  } finally { await ctx.close(); }
+});
+
+test("goalkeeper preserves a paused match through a prolonged loss of WebGL", async ({page}) => {
+  await page.addInitScript(()=>{
+    const gl=WebGL2RenderingContext.prototype;
+    const native=gl.getExtension;
+    gl.getExtension=function(name:string) {
+      const ext=Reflect.apply(native,this,[name]);
+      if(name!=="WEBGL_lose_context" || !ext) return ext;
+      Reflect.set(window,"qaRestoreKeeperGL",()=>ext.restoreContext());
+      return {loseContext:()=>ext.loseContext(),restoreContext(){}};
+    };
+  });
+  await page.goto("/tools/goalkeeper-landscape/");
+  const stage=page.locator("#stage");
+  await expect(stage).toHaveAttribute("data-keeper-load","ready",{timeout:30000});
+  await page.locator("#startButton").click();
+  await expect(stage).toHaveAttribute("data-game-active","true");
+  const stamp=await page.evaluate(()=>{
+    document.querySelector<HTMLCanvasElement>("#gameCanvas")!.getContext("webgl2")!
+      .getExtension("WEBGL_lose_context")!.loseContext();
+    return performance.timeOrigin;
+  });
+  await expect(stage).toHaveAttribute("data-keeper-load","context-failed",{timeout:6500});
+  await expect(page.getByRole("link",{name:"重新载入"})).toBeVisible();
+  await page.evaluate(()=>Reflect.get(window,"qaRestoreKeeperGL")());
+  await expect(stage).toHaveAttribute("data-keeper-load","ready",{timeout:5000});
+  await expect(page.locator("#pauseResumeButton")).toBeVisible();
+  await page.locator("#pauseResumeButton").click();
+  await expect(stage).toHaveAttribute("data-game-active","true");
+  expect(await page.evaluate(()=>performance.timeOrigin)).toBe(stamp);
+});

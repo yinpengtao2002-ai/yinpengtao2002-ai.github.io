@@ -246,6 +246,32 @@ function createLayeredAudioRoot() {
 }
 
 describe("audio engine", () => {
+  it.each(["suspended","interrupted"])("a resume gesture restarts a %s context without playing the unlock note twice", async (state) => {
+    const root = createUnlockAudioRoot(), audio = createAudioEngine(root);
+    await audio.prime(); root.context.state = state;
+    await audio.prime();
+    expect(root.context.state).toBe("running");
+    expect(root.context.resumeCalls).toBe(2);
+    expect(root.startedOscillators.length).toBe(1);
+    audio.dispose();
+  });
+
+  it("retries failed recordings on a fresh gesture and starts just one music loop after reconnecting", async () => {
+    const root = createFakeAudioRoot(), fetch = root.fetch;
+    root.fetch = () => Promise.reject(Error("offline"));
+    const audio = createAudioEngine(root);
+    await audio.prime();
+    expect(await audio.startMusic()).toBe(false);
+    expect(audio.getMusicStatus()).toBe("unavailable");
+    root.fetch = fetch;
+    await audio.prime();
+    expect(audio.getMusicStatus()).toBe("playing");
+    expect(root.startedSources.filter(s=>s.loop)).toHaveLength(1);
+    await audio.prime();
+    expect(root.fetchedUrls).toHaveLength(4);
+    expect(root.startedSources.filter(s=>s.loop)).toHaveLength(1);
+    audio.dispose();
+  });
   it("decodes a shared recording once even when three cues use different pitches", async () => {
     const root=createFakeAudioRoot(), audio=createAudioEngine(root);
     await Promise.all([audio.prime(),audio.preload(),audio.startMusic()]);

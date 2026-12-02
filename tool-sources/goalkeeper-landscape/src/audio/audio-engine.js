@@ -124,8 +124,10 @@ export function createAudioEngine(root = window) {
   var unlocked = false;
   var sampleBuffers = {};
   var samplePromises = {};
+  var failedSamples = new Set();
   var musicBuffer = null;
   var musicPromise = null;
+  var musicFailed = false;
   var musicSource = null;
   var musicGain = null;
   var musicWanted = false;
@@ -154,14 +156,14 @@ export function createAudioEngine(root = window) {
   }
 
   function resumeContext(ctx) {
-    if (!ctx || ctx.state !== "suspended" || !ctx.resume) return;
-    var resumeResult = ctx.resume();
-    if (resumeResult?.catch) resumeResult.catch(() => undefined);
+    if (!ctx?.resume || (ctx.state !== "suspended" && ctx.state !== "interrupted")) return;
+    try { ctx.resume()?.catch?.(() => undefined); } catch { /* Audio is optional. */ }
   }
 
   function unlockContext(ctx) {
-    if (!ctx || unlocked) return;
+    if (!ctx) return;
     resumeContext(ctx);
+    if (unlocked) return;
 
     try {
       if (!ctx.createOscillator || !ctx.createGain) return;
@@ -184,7 +186,13 @@ export function createAudioEngine(root = window) {
   function prime() {
     var ctx = getContext();
     unlockContext(ctx);
-    return preload();
+    // Retry a transient download on the next gesture, not on every shot.
+    for (const url of failedSamples) delete samplePromises[url];
+    failedSamples.clear();
+    if (musicFailed) { musicFailed = false; musicPromise = null; }
+    return preload().then(() => {
+      if (musicWanted && !musicPaused && musicBuffer && !musicSource) return startMusic();
+    });
   }
 
   function getFetcher() {
@@ -214,7 +222,8 @@ export function createAudioEngine(root = window) {
         if (!disposed) sampleBuffers[asset.url] = buffer;
         return buffer;
       })
-      .catch(() => null);
+      .catch(() => null)
+      .then(buffer => { if (!buffer && !disposed) failedSamples.add(asset.url); return buffer; });
     return samplePromises[asset.url];
   }
 
@@ -238,7 +247,8 @@ export function createAudioEngine(root = window) {
         if (!disposed) musicBuffer = buffer;
         return buffer;
       })
-      .catch(() => null);
+      .catch(() => null)
+      .then(buffer => { if (!disposed) musicFailed = !buffer; return buffer; });
     return musicPromise;
   }
 
@@ -315,6 +325,7 @@ export function createAudioEngine(root = window) {
   function getMusicStatus() {
     if (!AudioContextCtor || contextUnavailable || disposed) return "unavailable";
     if (musicWanted && (!enabled || musicPaused)) return "paused";
+    if (musicWanted && musicFailed) return "unavailable";
     if (!musicSource) return musicWanted ? "loading" : "stopped";
     if (!enabled || musicPaused) return "paused";
     return "playing";

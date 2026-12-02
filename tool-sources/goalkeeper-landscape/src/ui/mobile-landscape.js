@@ -53,10 +53,7 @@ export async function requestLandscapeOrientation(windowRef, stage) {
   }
 
   var orientation = windowRef?.screen?.orientation;
-  if (!orientation?.lock) {
-    if (stage?.dataset) stage.dataset.mobileLandscape = "forced";
-    return false;
-  }
+  syncMobileLandscape(stage, windowRef);
 
   var documentRef = windowRef?.document;
   var fullscreenTarget = stage || documentRef?.documentElement;
@@ -66,11 +63,12 @@ export async function requestLandscapeOrientation(windowRef, stage) {
   if (!hasFullscreen && requestFullscreen) {
     try {
       await requestFullscreen.call(fullscreenTarget);
-    } catch (error) {
+    } catch {
       // Some browsers permit orientation lock without fullscreen.
     }
   }
 
+  if (!orientation?.lock) return false;
   try {
     await orientation.lock("landscape");
     syncMobileLandscape(stage, windowRef);

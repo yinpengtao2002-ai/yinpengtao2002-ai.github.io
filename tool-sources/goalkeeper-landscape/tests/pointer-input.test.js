@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { createPointerInput } from "../src/input/pointer-input.js";
 
 function createFakeStage() {
@@ -28,6 +28,16 @@ function createFakeStage() {
 describe("pointer input", () => {
   const bounds = { width: 844, height: 390 };
   const touch = (id, x, y) => ({ pointerId: id, clientX: x, clientY: y, pointerType: "touch", preventDefault() {} });
+
+  it("never captures a tap on the native recovery link as a kick", () => {
+    const stage = createFakeStage(), press = vi.fn(() => true), preventDefault = vi.fn();
+    const input = createPointerInput(stage, {press});
+    stage.dispatch("pointerdown", {...touch(1,20,80), preventDefault,
+      target: {closest: selector => selector.includes("a[href]") ? {} : null}});
+    expect(preventDefault).not.toHaveBeenCalled();
+    expect(press).not.toHaveBeenCalled();
+    input.dispose();
+  });
 
   it("shoots once on release at the final rotated-screen point, never on cancellation", () => {
     const stage = createFakeStage();

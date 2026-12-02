@@ -19,7 +19,7 @@ export function createPointerInput(element, gesture = {}) {
   }
 
   function shouldIgnore(event) {
-    return event.target && event.target.closest && event.target.closest("button");
+    return event.target?.closest?.("button, a[href], input, select, textarea, [role=button]");
   }
 
   function onPointerDown(event) {

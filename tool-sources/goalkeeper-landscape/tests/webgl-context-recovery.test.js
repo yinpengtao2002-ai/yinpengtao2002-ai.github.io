@@ -143,4 +143,16 @@ describe("WebGL context recovery", () => {
     expect(reload).toHaveBeenCalledTimes(1);
     expect(stage.dataset.bootStatus).toBe("context-recovery-failed");
   });
+
+  it.each(["missing","denied","read-only","active match"])("offers manual recovery without a reload loop: %s", (kind) => {
+    const reload = vi.fn(), stage = {dataset:{}};
+    const windowRef = { location:{reload} };
+    if(kind === "denied") Object.defineProperty(windowRef,"sessionStorage",{get(){throw Error("denied");}});
+    if(kind === "read-only") windowRef.sessionStorage = {getItem:()=>null,setItem(){throw Error("quota");}};
+    if(kind === "active match") windowRef.sessionStorage = {getItem:()=>null,setItem(){}};
+    const fallback = createContextRecoveryReloadFallback({windowRef,stage,preserveMatch:()=>kind === "active match"});
+    expect(fallback()).toBe(false);
+    expect(reload).not.toHaveBeenCalled();
+    expect(stage.dataset.bootStatus).toBe("context-recovery-failed");
+  });
 });
