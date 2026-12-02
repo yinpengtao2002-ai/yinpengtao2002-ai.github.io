@@ -546,7 +546,13 @@ class RapierGoalkeeperWorld {
     }
 
     this.resolveFrameContact(previousPosition || this.previousBallPosition, previousVelocity, ballPosition, ballVelocity);
+    const wasGoal = this.outcome === "goal";
     this.resolveGoalOrSave(previousPosition || this.previousBallPosition);
+    if (!wasGoal && this.outcome === "goal") {
+      // Predict the first turf impact on steep drops off the net. Keep live glove,
+      // post and goal-line contacts on the original competitive solver settings.
+      this.ballBody.setSoftCcdPrediction(this.ballRadius * .8);
+    }
     this.resolveNetContact(previousPosition || this.previousBallPosition, dt);
     this.previousBallPosition = vector(this.ballBody.translation());
   }

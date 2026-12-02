@@ -14,6 +14,24 @@ import {
 } from "../src/config/glove-anatomy.js";
 
 describe("Rapier goalkeeper world", () => {
+  it("bounces a scored ball off the turf without burying it for a frame", async () => {
+    const w = await createRapierGoalkeeperWorld();
+    try {
+      const radius = .11;
+      w.launchShot({origin:{x:1.6,y:1.4,z:4.2}, radius, velocity:{x:0,y:.5,z:18}});
+      let lowest = Infinity, rebound = 0;
+      for (let i = 0; i < 240; i++) {
+        w.step(1/120);
+        const ball = w.getBallState();
+        if (ball.outcome !== "goal") continue;
+        lowest = Math.min(lowest, ball.position.y);
+        if (ball.position.y < .18) rebound = Math.max(rebound, ball.velocity.y);
+      }
+      expect(lowest).toBeLessThan(radius + .005);
+      expect(lowest).toBeGreaterThan(radius - .005);
+      expect(rebound).toBeGreaterThan(.5);
+    } finally { w.dispose(); }
+  });
   it("creates rigid colliders for only the legal front goal frame", async () => {
     const world = await createRapierGoalkeeperWorld();
 

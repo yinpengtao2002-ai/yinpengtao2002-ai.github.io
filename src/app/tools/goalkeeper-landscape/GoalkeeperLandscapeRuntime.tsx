@@ -3,7 +3,7 @@
 import { useEffect } from "react";
 import { setKeeperBootState } from "../../../../tool-sources/goalkeeper-landscape/src/ui/boot-state";
 
-export const GOALKEEPER_SCRIPT_SRC = "/tools/goalkeeper-landscape/assets/index-5Q6QH1PV.js";
+export const GOALKEEPER_SCRIPT_SRC = "/tools/goalkeeper-landscape/assets/index-CG9dYiic.js";
 
 type GoalkeeperGameWindow = Window & {
   mountGoalkeeperGame?: (mountId: string) => Promise<void>;

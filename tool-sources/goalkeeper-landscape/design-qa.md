@@ -1,3 +1,7 @@
+**Penalty physics regression**
+- From this game directory: `npm run audit:penalties -- 160 7127371`. The arguments are case count and starting seed. This runs the actual Rapier world at 30, 60, 120 and 144 Hz plus uneven frame times. It checks the verdict, contact, landing and cleanup, without pinning the goal percentage or using a browser.
+- Reproduce an individual failure: `npm run audit:penalties -- 1 <seed>`. Also play the penalty turn on a rotated touch viewport: a low central block should plant the boots; a wide dive should settle on its side before the round score covers it.
+
 **Source Visual Truth**
 - Reference images supplied by the user:
   - `/Users/lucasyin/Pictures/Photos Library.photoslibrary/resources/derivatives/masters/E/E018B424-24C9-439D-BBEB-92F0F75DEEC9_4_5005_c.jpeg`

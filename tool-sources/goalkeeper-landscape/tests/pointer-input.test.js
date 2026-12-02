@@ -29,6 +29,24 @@ describe("pointer input", () => {
   const bounds = { width: 844, height: 390 };
   const touch = (id, x, y) => ({ pointerId: id, clientX: x, clientY: y, pointerType: "touch", preventDefault() {} });
 
+  it("cancels a charge when capture is revoked before gotpointercapture can fire", () => {
+    const stage = createFakeStage(), release = vi.fn(), cancel = vi.fn();
+    let captured = false;
+    stage.setPointerCapture = () => { captured = true; };
+    stage.hasPointerCapture = () => captured;
+    stage.releasePointerCapture = () => { captured = false; };
+    const input = createPointerInput(stage, {press: () => true, release, cancel});
+    stage.dispatch("pointerdown", touch(1, 30, 140));
+    stage.releasePointerCapture();
+    stage.dispatch("pointerup", touch(1, 30, 140));
+    expect(release).not.toHaveBeenCalled();
+    expect(cancel).toHaveBeenCalledOnce();
+    stage.dispatch("pointerdown", touch(2, 40, 140));
+    stage.dispatch("pointerup", touch(2, 40, 140));
+    expect(release).toHaveBeenCalledOnce();
+    input.dispose();
+  });
+
   it("never captures a tap on the native recovery link as a kick", () => {
     const stage = createFakeStage(), press = vi.fn(() => true), preventDefault = vi.fn();
     const input = createPointerInput(stage, {press});

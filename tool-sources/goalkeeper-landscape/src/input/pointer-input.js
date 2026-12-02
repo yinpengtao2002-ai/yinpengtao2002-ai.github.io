@@ -7,6 +7,7 @@ export function createPointerInput(element, gesture = {}) {
     mode: "mouse",
   };
   var activePointerId = null;
+  var ownedCapture = false;
   var armed = false;
   var clientPoint = null;
   var needsMapping = false;
@@ -31,6 +32,7 @@ export function createPointerInput(element, gesture = {}) {
     if (element.setPointerCapture && event.pointerId !== undefined) {
       try {
         element.setPointerCapture(event.pointerId);
+        ownedCapture = Boolean(element.hasPointerCapture?.(event.pointerId));
       } catch {
         // Synthetic touch events and some embedded browsers may not create an
         // active pointer before pointerdown reaches this handler.
@@ -48,6 +50,7 @@ export function createPointerInput(element, gesture = {}) {
   function cancelGesture() {
     var id = activePointerId;
     activePointerId = null;
+    ownedCapture = false;
     if (armed) gesture.cancel?.();
     armed = false;
     if (id != null && element.hasPointerCapture?.(id)) {
@@ -61,7 +64,8 @@ export function createPointerInput(element, gesture = {}) {
 
   function releasePointer(event) {
     if (activePointerId !== event.pointerId) return;
-    if (event.type === "pointerup" && armed) {
+    // Pending capture can be revoked without ever emitting lostpointercapture.
+    if (event.type === "pointerup" && armed && (!ownedCapture || element.hasPointerCapture(event.pointerId))) {
       updateFromEvent(event);
       armed = false;
       gesture.release?.();
