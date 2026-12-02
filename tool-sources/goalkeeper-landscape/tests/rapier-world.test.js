@@ -443,6 +443,23 @@ describe("Rapier goalkeeper world", () => {
     world.dispose();
   });
 
+  it("samples the same moving palm at the same physics instant across display refresh rates", async () => {
+    const contact = [];
+    for(const hz of [120,30,60,144]){
+      const w = await createRapierGoalkeeperWorld();
+      try {
+        const pointer=t=>({x:-.68+4.7*t,y:1.14+.46*t,z:3.15});
+        w.setGloveTarget(pointer(0)); w.step(1/30);
+        w.launchShot({origin:{x:.20,y:1.32,z:.42},velocity:{x:0,y:0,z:19},radius:.11});
+        for(let f=1;f<=hz;f++) {w.setGloveTarget(pointer(f/hz));w.step(1/hz);}
+        const hit=w.getBallState().lastContact;
+        expect(hit?.type).toBe("glove");
+        contact.push([hit.gloveSpeed,hit.ballCenter.z,hit.normal.x,w.getBallState().position.x]);
+      } finally { w.dispose(); }
+    }
+    for(const c of contact.slice(1))c.forEach((v,i)=>expect(v).toBeCloseTo(contact[0][i],4));
+  });
+
   it("preserves a fast lateral follow-through when the edge contact lands one substep later", async () => {
     for (const direction of [-1, 1]) {
       const world = await createRapierGoalkeeperWorld();
@@ -535,6 +552,49 @@ describe("Rapier goalkeeper world", () => {
     });
 
     world.dispose();
+  });
+
+  it("does not award a goal while any of the ball is still over the line", async () => {
+    const w = await createRapierGoalkeeperWorld();
+    try {
+      const z = RAPIER_GOAL.netPlaneZ;
+      w.launchShot({origin:{x:1.5,y:1,z:z-.025}, radius:.11, velocity:{x:0,y:0,z:.4}});
+      w.ballBody.setGravityScale(0,true);
+      for(let i=0;i<24;i++)w.step(1/120);
+      expect(w.getBallState().position.z).toBeGreaterThan(z);
+      expect(w.getBallState().live).toBe(true);
+      for(let i=0;i<36;i++)w.step(1/120);
+      expect(w.getBallState().outcome).toBe("goal");
+    } finally {w.dispose();}
+  });
+
+  it("counts a stationary blocked ball as saved, but waits for a trickling deflection that might still score", async () => {
+    for (const vz of [0,.14]) {
+      const w = await createRapierGoalkeeperWorld();
+      try {
+        w.launchShot({origin:{x:1.5,y:.11,z:4.06},radius:.11,velocity:{x:0,y:0,z:vz},
+          angularVelocity:{x:vz/.11,y:0,z:0}});
+        w.outcome="deflected"; w.deflectionAge=0;
+        w.lastContact={type:"keeper-body",eventId:1};
+        for(let i=0;i<480;i++)w.step(1/120);
+        expect(w.getBallState().outcome).toBe(vz ? "deflected" : "saved");
+        for(let i=0;i<700 && w.getBallState().live;i++)w.step(1/120);
+        expect(w.getBallState().outcome).toBe(vz ? "goal" : "saved");
+      } finally {w.dispose();}
+    }
+  });
+
+  it("registers the actual inside face of a post even when the rebound is clear of it by frame end", async () => {
+    const w = await createRapierGoalkeeperWorld();
+    try {
+      w.launchShot({origin:{x:0,y:.115,z:-6.35}, radius:.11,
+        velocity:{x:-7.1782733726,y:4.3303715327,z:22.1170347453},
+        angularVelocity:{x:13.19,y:2.276,z:-1.463}});
+      w.setGloveTarget({x:3,y:2,z:3.15});
+      for(let i=0;i<180 && w.getBallState().live;i++)w.step(1/120);
+      expect(w.getBallState().lastContact).toMatchObject({type:"frame",part:"left-post"});
+      expect(w.getBallState().outcome).toBe("missed");
+    } finally {w.dispose();}
   });
 
   it("does not credit a parry until the deflected ball is safely away from goal", async () => {

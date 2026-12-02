@@ -173,6 +173,25 @@ it("regains a planted stance after a central block rather than falling on its si
   }
 });
 
+it("absorbs a high central jump through the knees and returns to ready height", async () => {
+  const w = await createRapierGoalkeeperWorld();
+  try {
+    const ready=readyKeeper(0),shot=playerShot({x:0,y:2.3},.4,()=>0);
+    w.setPenaltyKeeper(ready); w.drivePenaltyDive(chooseDive(shot,ready,"hard",0));
+    let apex=0,minimum=ready.y;
+    for(let i=1;i<=264;i++){
+      w.step(1/120);
+      const p=w.getPenaltyPose();apex=Math.max(apex,p.y);
+      if(p.footLandedFor>0)minimum=Math.min(minimum,p.y);
+      expect(p.floorHit).toBeFalsy();
+    }
+    expect(apex-ready.y).toBeGreaterThan(.4);
+    expect(ready.y-minimum).toBeGreaterThan(.075);
+    expect(ready.y-minimum).toBeLessThan(.16);
+    expect(w.getPenaltyPose().y).toBeCloseTo(ready.y,4);
+  } finally {w.dispose();}
+});
+
 it("dents the actually struck mesh, then restores its undeformed vertices", async () => {
   const world = await createRapierGoalkeeperWorld(),
     end = createPenaltyEnd();

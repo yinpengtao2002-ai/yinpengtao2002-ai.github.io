@@ -129,3 +129,22 @@ it("draws the same accuracy envelope the shot samples at every charge level", ()
     end.dispose();
   }
 });
+
+it.each([0,.6,1.2,-2.8])("keeps the visible boots and shins above turf on a low save at x=%s", async (x) => {
+  const end=createPenaltyEnd(),w=await createRapierGoalkeeperWorld();
+  try {
+    const ready=readyKeeper(.5),aim={x,y:.2,z:4.65};
+    w.setPenaltyKeeper(ready);w.drivePenaltyDive(chooseDive(playerShot(aim,.44,()=>0),ready,"hard",.18));
+    let minY=Infinity;
+    for(let tick=1;tick<=240;tick++){
+      w.step(1/120);
+      if(tick%3)continue;
+      end.update({pose:w.getPenaltyPose(),aim,phase:"flight",charge:0});end.group.updateMatrixWorld(true);
+      for(const name of ["boot-1","boot1","shin-1","shin1"]){
+        const mesh=end.group.getObjectByName(name),p=mesh.geometry.attributes.position.array,e=mesh.matrixWorld.elements;
+        for(let j=0;j<p.length;j+=6)minY=Math.min(minY,e[1]*p[j]+e[5]*p[j+1]+e[9]*p[j+2]+e[13]);
+      }
+    }
+    expect(minY).toBeGreaterThan(-.025);
+  } finally {end.dispose();w.dispose();}
+});

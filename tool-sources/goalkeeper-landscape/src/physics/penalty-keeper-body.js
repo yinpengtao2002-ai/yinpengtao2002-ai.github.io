@@ -84,6 +84,16 @@ export class PenaltyKeeperBody {
         blend = t * t * (3 - 2 * t);
       const braced = { ...pose };
       for (const k of ["x", "y", "z", "roll", "stance"]) braced[k] += (dive.pose[k] - pose[k]) * blend;
+      if (age >= .5 && dive.lift > .16) {
+        const drop = age - .5, g = -this.world.gravity.y, down = .14 * Math.PI / .5;
+        const height = pose.y - dive.pose.y;
+        const speedAtFloor = Math.sqrt(down * down + 2 * g * height);
+        const landedFor = drop - (speedAtFloor - down) / g;
+        braced.footLandedFor = Math.max(0, landedFor);
+        // Continue the jump's downward velocity into a damped knee spring on contact.
+        braced.y = landedFor < 0 ? pose.y - down * drop - .5 * g * drop * drop
+          : dive.pose.y - (landedFor > .9 ? 0 : speedAtFloor * landedFor * Math.exp(-13 * landedFor));
+      }
       this.command(braced);
       return;
     }

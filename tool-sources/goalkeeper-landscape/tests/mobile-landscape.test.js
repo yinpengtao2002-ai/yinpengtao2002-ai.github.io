@@ -142,6 +142,16 @@ describe("mobile landscape helpers", () => {
     expect(stage.dataset.mobileLandscape).toBe("forced");
   });
 
+  it("fullscreens the document rather than letting fullscreen UA styles unrotate the pitch", async () => {
+    const page = {requestFullscreen:vi.fn().mockResolvedValue(undefined)};
+    const stage = {...makeStage(),requestFullscreen:vi.fn()};
+    await requestLandscapeOrientation({innerWidth:390,innerHeight:844,navigator:{maxTouchPoints:5},
+      document:{documentElement:page}}, stage);
+    expect(page.requestFullscreen).toHaveBeenCalledOnce();
+    expect(stage.requestFullscreen).not.toHaveBeenCalled();
+    expect(stage.dataset.mobileLandscape).toBe("forced");
+  });
+
   it("does not fullscreen an already-landscape viewport", async () => {
     const requestFullscreen = vi.fn().mockResolvedValue(undefined);
     const lock = vi.fn().mockResolvedValue(undefined);

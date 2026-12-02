@@ -178,26 +178,14 @@ function getNearestGlovePart(gloveParts, point) {
   return nearest;
 }
 
-function isStrongVelocityChange(previousVelocity, velocity) {
-  if (!previousVelocity || !velocity) return false;
-  var delta = subtract3(previousVelocity, velocity);
-  return length3(delta) > 8 && previousVelocity.z > 4 && velocity.z < previousVelocity.z - 8;
-}
-
-function getGoalLineCrossing(previousPosition, position) {
-  if (!previousPosition || !position) return null;
-  if (previousPosition.z >= RAPIER_GOAL.netPlaneZ || position.z < RAPIER_GOAL.netPlaneZ) return null;
-  var travelZ = position.z - previousPosition.z;
-  var t = Math.abs(travelZ) < 0.0001 ? 1 : clamp((RAPIER_GOAL.netPlaneZ - previousPosition.z) / travelZ, 0, 1);
+function getGoalLineCrossing(previousPosition, position, lineZ = RAPIER_GOAL.netPlaneZ) {
+  if (!previousPosition || !position || previousPosition.z >= lineZ || position.z < lineZ) return null;
+  const t = (lineZ - previousPosition.z) / (position.z - previousPosition.z);
   return {
     x: previousPosition.x + (position.x - previousPosition.x) * t,
     y: previousPosition.y + (position.y - previousPosition.y) * t,
     z: RAPIER_GOAL.netPlaneZ,
   };
-}
-
-function isBallCenterInsideGoalMouth(point) {
-  return Math.abs(point.x) <= RAPIER_GOAL.halfWidth && point.y >= 0 && point.y <= RAPIER_GOAL.height;
 }
 
 function isWholeBallInsideGoalMouth(point, radius) {
@@ -272,6 +260,8 @@ class RapierGoalkeeperWorld {
     this.previousBallPosition = null;
     this.time = 0;
     this.gloveTarget = makeTarget({ x: 0, y: 1.2, z: GLOVE_3D.planeZ });
+    this.lastGloveSample = this.nextGloveSample = this.gloveTarget;
+    this.stepRemainder = 0;
     this.gloveVelocity = { x: 0, y: 0, z: 0 };
     this.gloveSwipeVelocity = { x: 0, y: 0, z: 0 };
     this.gloveSwipeMemory = 0;
@@ -367,6 +357,10 @@ class RapierGoalkeeperWorld {
   }
 
   resetBall() {
+    this.stepRemainder = 0;
+    this.goalEntry = null;
+    this.lastFrameTime = -Infinity;
+    this.stoppedFor = 0;
     if (this.ballBody) {
       this.world.removeRigidBody(this.ballBody);
     }
@@ -407,7 +401,7 @@ class RapierGoalkeeperWorld {
   }
 
   setGloveTarget(center) {
-    this.gloveTarget = makeTarget(center);
+    this.nextGloveSample = makeTarget(center);
   }
 
   setPenaltyKeeper(pose) {
@@ -426,7 +420,7 @@ class RapierGoalkeeperWorld {
     if (this.opponent && this.opponent.dive !== dive) {
       this.opponent.dive = dive;
       this.opponent.ticks = 0;
-      this.opponent.remainder = 0;
+      this.stepRemainder = 0;
     }
   }
   getPenaltyPose() { return this.opponent?.pose; }
@@ -466,26 +460,26 @@ class RapierGoalkeeperWorld {
   }
 
   step(dt = 1 / 60) {
-    var remaining = Math.max(0, Math.min(dt, 0.05));
-    var substep = 1 / 120;
-    if (this.opponent?.dive) {
-      // Ball, moving colliders and contact springs share a clock, even on 144 Hz screens.
+    const elapsed = Math.max(0, Math.min(dt, .05)), h = 1 / 120;
+    if (!elapsed) return;
+    const from = this.lastGloveSample.center, to = this.nextGloveSample.center;
+    const moving = from.x !== to.x || from.y !== to.y || from.z !== to.z;
+    this.stepRemainder += elapsed;
+    while (this.stepRemainder + 1e-10 >= h) {
+      this.stepRemainder -= h;
+      const t = clamp(1 - this.stepRemainder / elapsed, 0, 1);
+      // Moving the whole frame's travel in just its first physics tick would
+      // give players on 30 Hz screens a much stronger slap than those on 120 Hz.
+      this.gloveTarget = moving && t < 1 ? makeTarget({
+        x: from.x + (to.x - from.x) * t, y: from.y + (to.y - from.y) * t,
+        z: from.z + (to.z - from.z) * t,
+      }) : this.nextGloveSample;
       const keeper = this.opponent;
-      keeper.remainder += remaining;
-      while (keeper.remainder + 1e-10 >= substep) {
-        keeper.drive(keeper.dive, ++keeper.ticks * substep);
-        this.stepOnce(substep);
-        keeper.afterStep(substep);
-        keeper.remainder -= substep;
-      }
-      return;
-    }
-    while (remaining > 0) {
-      var h = Math.min(substep, remaining);
+      if (keeper?.dive) keeper.drive(keeper.dive, ++keeper.ticks * h);
       this.stepOnce(h);
-      this.opponent?.afterStep(h);
-      remaining -= h;
+      keeper?.afterStep(h);
     }
+    this.lastGloveSample = this.nextGloveSample;
   }
 
   stepOnce(dt) {
@@ -805,11 +799,15 @@ class RapierGoalkeeperWorld {
   }
 
   resolveGoalOrSave(previousPosition) {
-    if (!this.ballBody) return;
+    if (!this.ballBody || (this.outcome !== "live" && this.outcome !== "deflected")) return;
     var position = vector(this.ballBody.translation());
     var velocity = vector(this.ballBody.linvel());
-    var goalLineCrossing = getGoalLineCrossing(previousPosition, position);
-    var crossedNet = goalLineCrossing && isBallCenterInsideGoalMouth(goalLineCrossing);
+    // Judge the opening where the ball passed, but don't score while its
+    // trailing edge is still on the line and a last-ditch block is possible.
+    if (position.z < RAPIER_GOAL.netPlaneZ) this.goalEntry = null;
+    else this.goalEntry ||= getGoalLineCrossing(previousPosition, position);
+    var crossedNet = getGoalLineCrossing(previousPosition, position, RAPIER_GOAL.netPlaneZ + this.ballRadius);
+    var goalLineCrossing = this.goalEntry || crossedNet;
 
     if (this.outcome === "deflected" && crossedNet) {
       var gloveContact = this.lastContact;
@@ -877,8 +875,8 @@ class RapierGoalkeeperWorld {
       this.deflectionAge = (this.deflectionAge || 0) + this.world.timestep;
       var escaped =
         position.z < -0.25 ||
-        Math.abs(position.x) > RAPIER_GOAL.halfWidth + 0.55 ||
-        position.y > RAPIER_GOAL.height + 0.6 ||
+        (Math.abs(position.x) > RAPIER_GOAL.halfWidth + 0.55 && position.x * velocity.x >= 0) ||
+        (position.y > RAPIER_GOAL.height + 0.6 && velocity.z < 0) ||
         position.y < -0.35;
       var travelingAwayFromGoal = velocity.z < -0.8 && position.z < RAPIER_GOAL.glovePlaneZ - 0.25;
       if (escaped && this.deflectionAge > 0.28) {
@@ -891,58 +889,51 @@ class RapierGoalkeeperWorld {
         };
       }
     }
+    if (this.outcome !== "live" && this.outcome !== "deflected") return;
+    const grounded = position.y <= this.ballRadius + .04 && Math.abs(velocity.y) < .38;
+    const stopped = grounded && velocity.z < .025 && Math.hypot(velocity.x, velocity.z) < .32;
+    this.stoppedFor = stopped ? this.stoppedFor + this.world.timestep : 0;
+    const landed = !this.opponent?.falling || this.opponent.pose.landedFor > .24;
+    const rollingAway = grounded && velocity.z < -.18 && position.z < RAPIER_GOAL.glovePlaneZ && this.deflectionAge > .75;
+    const beyondField = Math.abs(position.x) > 9.5 || position.y < -.5;
+    if ((landed && this.stoppedFor > .42) || rollingAway || beyondField || this.time >= 12) {
+      this.outcome = this.outcome === "deflected" ? "saved" : "missed";
+    }
   }
 
   resolveFrameContact(previousPosition, previousVelocity, position, velocity) {
     if (!previousPosition || !this.ballBody) return;
     if (this.outcome !== "live" && this.outcome !== "deflected") return;
-    if (!isStrongVelocityChange(previousVelocity, velocity)) return;
-    if (Math.abs(position.z - RAPIER_GOAL.netPlaneZ) > 0.45) return;
-
-    var postX = RAPIER_GOAL.halfWidth + 0.06;
-    var nearLeftPost = Math.abs(position.x + postX) <= this.ballRadius + 0.17;
-    var nearRightPost = Math.abs(position.x - postX) <= this.ballRadius + 0.17;
-    var nearCrossbar = Math.abs(position.y - (RAPIER_GOAL.height + 0.06)) <= this.ballRadius + 0.2;
-    var withinPostHeight = position.y >= -this.ballRadius && position.y <= RAPIER_GOAL.height + this.ballRadius * 1.8;
-    var withinCrossbarWidth = Math.abs(position.x) <= RAPIER_GOAL.halfWidth + this.ballRadius * 1.8;
-    var part = null;
-    var point = null;
-
-    if (nearLeftPost && withinPostHeight) {
-      part = "left-post";
-      point = {
-        x: -postX,
-        y: clamp(position.y, 0, RAPIER_GOAL.height),
-        z: RAPIER_GOAL.netPlaneZ,
-      };
-    } else if (nearRightPost && withinPostHeight) {
-      part = "right-post";
-      point = {
-        x: postX,
-        y: clamp(position.y, 0, RAPIER_GOAL.height),
-        z: RAPIER_GOAL.netPlaneZ,
-      };
-    } else if (nearCrossbar && withinCrossbarWidth) {
-      part = "crossbar";
-      point = {
-        x: clamp(position.x, -RAPIER_GOAL.halfWidth, RAPIER_GOAL.halfWidth),
-        y: RAPIER_GOAL.height + 0.06,
-        z: RAPIER_GOAL.netPlaneZ,
-      };
-    }
-
-    if (!part) return;
+    if (Math.abs(position.z - RAPIER_GOAL.netPlaneZ) > .5) return;
+    const strength = length3(subtract3(previousVelocity, velocity));
+    if (strength < .75) return;
+    let part, point, strongest = 0;
+    this.world.contactPairsWith(this.ballCollider, other => {
+      const frame = this.goalFrameColliders.find(f => f.collider.handle === other.handle);
+      if (!frame) return;
+      this.world.contactPair(this.ballCollider, other, m => {
+        if (!m.numSolverContacts()) return;
+        let impulse = 0;
+        for (let i = 0; i < m.numContacts(); i++) impulse += m.contactImpulse(i);
+        if (impulse <= strongest) return;
+        strongest = impulse;
+        part = frame.name.replace("front-", "");
+        point = vector(m.solverContactPoint(0));
+      });
+    });
+    if (!part || (this.lastContact?.part === part && this.time - this.lastFrameTime < .13)) return;
+    this.lastFrameTime = this.time;
 
     this.lastContact = {
       type: "frame",
       eventId: this.nextContactEventId(),
       part: part,
       point: point,
-      strength: length3(subtract3(previousVelocity, velocity)),
+      strength,
     };
     // From the spot a shot can clip the inside of the post and still cross.
     // Keep tracking forward rebounds; the goal-line check owns that verdict.
-    if (!this.penaltyKeeper || velocity.z < -.5) {
+    if (velocity.z < -.5 || (velocity.z <= 0 && Math.abs(position.x) > RAPIER_GOAL.halfWidth && position.x * velocity.x > 0)) {
       this.outcome = this.outcome === "deflected" ? "saved" : "missed";
     }
   }

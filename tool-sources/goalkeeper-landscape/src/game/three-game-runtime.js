@@ -1022,7 +1022,7 @@ export async function createThreeGameRuntime(options) {
         if(kick.contact!==id) audio.play(ball.lastContact.type==="frame"?"frame":"save");
         kick.contact=id;
       }
-      if(["goal","saved","missed"].includes(ball.outcome) || kick.elapsed>=4){
+      if(["goal","saved","missed"].includes(ball.outcome)){
         kick.result=ball.outcome==="goal"?"goal":"miss";
         kick.phase="settle"; kick.elapsed=0;
       }

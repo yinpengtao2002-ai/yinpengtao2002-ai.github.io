@@ -36,12 +36,11 @@ export function keeperBone(name) {
 
 // Solve the two fixed-length leg segments against a planted ankle.
 // Bend toward the pitch and slightly outward rather than sideways like a paper figure.
-function kneeAt(hip, ankle, upper, lower, side) {
+function kneeAt(hip, ankle, upper, lower, side, pole = v(side * 0.46, 0, -1)) {
   const axis = ankle.clone().sub(hip),
     length = axis.length();
   axis.normalize();
   const along = (upper ** 2 - lower ** 2 + length ** 2) / (2 * length);
-  const pole = v(side * 0.46, 0, -1);
   pole.addScaledVector(axis, -pole.dot(axis)).normalize();
   return hip
     .clone()
@@ -57,10 +56,11 @@ function yieldToHit(rot, anchor, hit, flex) {
   return rot;
 }
 
-let lastRoll, lastStance, lastBrace, lastHit, lastFlex, lastArmSink, lastHipSink, lastRig;
-export function keeperRig({ roll, stance = 0, brace = 0, ballHit, ballFlex = 0, armSink = 0, hipSink = 0 }) {
+let lastRoll, lastHeight, lastStance, lastBrace, lastHit, lastFlex, lastArmSink, lastHipSink, lastRig;
+export function keeperRig({ roll, y: height, stance = 0, brace = 0, ballHit, ballFlex = 0, armSink = 0, hipSink = 0 }) {
   if (
     lastRoll === roll &&
+    lastHeight === height &&
     lastStance === stance &&
     lastBrace === brace &&
     lastFlex === ballFlex &&
@@ -153,7 +153,7 @@ export function keeperRig({ roll, stance = 0, brace = 0, ballHit, ballFlex = 0, 
     const knee = kneeAt(hipAt, ankleAt, thigh.length, shin.length, s);
     const hipAngle = s * ((leads ? -0.24 : 0.34) * reach + (leads ? 0.28 : -0.28) * brace),
       shinAngle = hipAngle - s * ((leads ? 0.09 : 0.84) * reach + 0.32 * brace);
-    const hipPose = attach(
+    let hipPose = attach(
       thigh.start,
       hipAt,
       turn(thigh, knee.clone().sub(hipAt))
@@ -161,7 +161,7 @@ export function keeperRig({ roll, stance = 0, brace = 0, ballHit, ballFlex = 0, 
         .slerp(turn(thigh, v(s * 0.038, -0.26, -0.16)), leads ? brace : 0)
         .multiply(spin(xAxis, .62 * hipSink * (leads ? .4 : 1))),
     );
-    const shinPose = attach(
+    let shinPose = attach(
       shin.start,
       transformed(shin.start, hipPose),
       turn(shin, ankleAt.clone().sub(knee))
@@ -169,11 +169,33 @@ export function keeperRig({ roll, stance = 0, brace = 0, ballHit, ballFlex = 0, 
         .slerp(turn(shin, v(-s * 0.055, -0.21, 0.23)), leads ? brace : 0)
         .multiply(spin(xAxis, -.92 * hipSink * (leads ? .45 : 1))),
     );
+    let bootRoll = shinAngle * reach;
+    const soleUp = v(Math.sin(roll), Math.cos(roll), 0);
+    const ankle = transformed(shin.end, shinPose);
+    const ankleHeight = height + ankle.dot(soleUp);
+    const soleDepth = .088 * Math.abs(Math.cos(roll + bootRoll)) + .064 * Math.abs(Math.sin(roll + bootRoll));
+    if (ankleHeight < soleDepth - .002) {
+      // Keep the sole on the turf during low blocks. Rotate the two fixed-length
+      // leg bones toward a reachable ankle, rather than lifting the entire player.
+      const load = Math.min(1, (soleDepth - ankleHeight) / .085);
+      bootRoll += (-roll - bootRoll) * load;
+      const supportDepth = .088 * Math.abs(Math.cos(roll + bootRoll)) + .064 * Math.abs(Math.sin(roll + bootRoll));
+      const axis = ankle.clone().sub(hipAt).normalize();
+      const pole = transformed(shin.start, hipPose).sub(hipAt);
+      pole.addScaledVector(axis, -pole.dot(axis)).normalize()
+        .lerp(v(s * .24, 0, -1).addScaledVector(soleUp, .45).normalize(), load);
+      ankle.addScaledVector(soleUp, Math.max(0, supportDepth + .001 - ankleHeight));
+      const bend = kneeAt(hipAt, ankle, thigh.length, shin.length, s, pole);
+      hipPose = attach(thigh.start, hipAt, turn(thigh, bend.clone().sub(hipAt)));
+      const actualKnee = transformed(shin.start, hipPose);
+      shinPose = attach(shin.start, actualKnee, turn(shin, ankle.clone().sub(actualKnee)));
+    }
     bones["hip" + s] = hipPose;
     bones["shin" + s] = shinPose;
-    bones["boot" + s] = attach(shin.end, transformed(shin.end, shinPose), spin(zAxis, shinAngle * reach));
+    bones["boot" + s] = attach(shin.end, transformed(shin.end, shinPose), spin(zAxis, bootRoll));
   }
   lastRoll = roll;
+  lastHeight = height;
   lastStance = stance;
   lastHit = ballHit;
   lastFlex = ballFlex;

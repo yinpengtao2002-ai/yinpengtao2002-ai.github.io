@@ -20,7 +20,10 @@ export const SIDE_DIVE_REACH = 0.76;
 
 export function canShowKickScore({ elapsed, dive, pose }) {
   // Let the audience see the weight transfer before covering the goal with the score.
-  return elapsed >= .45 && (dive.reach < SIDE_DIVE_REACH || pose.landedFor >= .38 || elapsed >= 1.65);
+  const landingVisible = dive.reach < SIDE_DIVE_REACH
+    ? !(dive.lift > .16) || pose.footLandedFor >= .24
+    : pose.landedFor >= .38;
+  return elapsed >= .45 && (landingVisible || elapsed >= 1.65);
 }
 export function strikeSpread(aim, heldSeconds) {
   const power = clamp(heldSeconds / MAX_STRIKE_CHARGE, 0, 1);

@@ -56,7 +56,10 @@ export async function requestLandscapeOrientation(windowRef, stage) {
   syncMobileLandscape(stage, windowRef);
 
   var documentRef = windowRef?.document;
-  var fullscreenTarget = stage || documentRef?.documentElement;
+  // Browsers remove transforms from the fullscreen element itself. Keep the
+  // rotated stage inside it when the OS cannot (or won't) rotate the display.
+  var root = documentRef?.documentElement;
+  var fullscreenTarget = root?.requestFullscreen || root?.webkitRequestFullscreen ? root : stage;
   var requestFullscreen = fullscreenTarget?.requestFullscreen || fullscreenTarget?.webkitRequestFullscreen;
   var hasFullscreen = Boolean(documentRef?.fullscreenElement || documentRef?.webkitFullscreenElement);
 
