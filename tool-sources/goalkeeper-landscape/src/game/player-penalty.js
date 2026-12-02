@@ -15,22 +15,42 @@ export function penaltyAim(point) {
   };
 }
 
-export function playerShot(target, heldSeconds) {
-  const power = clamp(heldSeconds / 0.85, 0, 1);
-  const t = 0.66 - 0.22 * power,
-    aim = penaltyAim(target);
+export const MAX_STRIKE_CHARGE = 0.85;
+export function strikeSpread(aim, heldSeconds) {
+  const power = clamp(heldSeconds / MAX_STRIKE_CHARGE, 0, 1);
+  const width = Math.min(1, Math.abs(aim.x) / SHOT_3D.goalHalfWidth);
+  const height = clamp(aim.y / SHOT_3D.goalHeight, 0, 1);
+  const radius =
+    0.13 + power ** 1.8 * (0.34 + 0.21 * width ** 2 + 0.09 * height ** 2);
+  return { x: radius, y: radius * 0.78, power };
+}
+
+export function playerShot(target, heldSeconds, random = Math.random) {
+  const aim = penaltyAim(target);
+  const spread = strikeSpread(aim, heldSeconds),
+    { power } = spread;
+  // Draw once on release. Most strikes stay near the centre; the painted rim is the limit.
+  const radius = random(),
+    angle = 2 * Math.PI * random();
+  const landing = {
+    x: aim.x + radius * spread.x * Math.cos(angle),
+    y: aim.y + radius * spread.y * Math.sin(angle),
+    z: aim.z,
+  };
+  const t = 0.66 - 0.22 * power;
   // Compensate the small linear drag used by the shared Rapier ball.
   const drag = 0.035,
     travel = -Math.expm1(-drag * t) / drag;
   return {
     origin: { ...PENALTY_SPOT },
-    target: aim,
+    aim,
+    target: landing,
     radius: 0.11,
     flightTime: t,
     velocity: {
-      x: aim.x / travel,
+      x: landing.x / travel,
       y:
-        (aim.y - PENALTY_SPOT.y - (SHOT_3D.gravity * (t - travel)) / drag) /
+        (landing.y - PENALTY_SPOT.y - (SHOT_3D.gravity * (t - travel)) / drag) /
         travel,
       z: (aim.z - PENALTY_SPOT.z) / travel,
     },
@@ -77,25 +97,30 @@ export const KEEPER_PARTS = [
   ]),
 ];
 
+export function setWeight(stance) {
+  return { x: 0.066 * stance, y: 0.622 + 0.012 * stance ** 2 };
+}
+
 export function readyKeeper(time) {
+  const stance = Math.sin(time * 2.1);
   return {
-    x: 0.24 * Math.sin(time * 1.95),
-    y: 0.745 + 0.015 * Math.cos(time * 3.9),
+    ...setWeight(stance),
     z: SHOT_3D.netPlaneZ - 0.39,
     roll: 0,
-    stance: Math.sin(time * 3.9),
+    stance,
   };
 }
 
 export function chooseDive(shot, pose, difficulty, roll = Math.random()) {
   const read = difficulty === "extreme" ? 0.79 : 0.61;
-  let side = Math.sign(shot.target.x - pose.x) || (roll > 0.5 ? 1 : -1);
+  const intent = shot.aim;
+  let side = Math.sign(intent.x - pose.x) || (roll > 0.5 ? 1 : -1);
   if (roll > read) side *= -1;
   return {
     pose: { ...pose },
     side,
-    reach: clamp(Math.abs(shot.target.x - pose.x), 0.35, 2.35),
-    lift: clamp(shot.target.y - 0.8, -0.3, 0.6),
+    reach: clamp(Math.abs(intent.x - pose.x), 0.35, 2.35),
+    lift: clamp(intent.y - 0.8, -0.3, 0.6),
     delay: difficulty === "extreme" ? 0.085 : 0.15,
   };
 }
@@ -106,7 +131,7 @@ export function divingKeeper(dive, time) {
   const eased = t * t * (3 - 2 * t);
   return {
     x: dive.pose.x + dive.side * dive.reach * 0.8 * eased,
-    y: dive.pose.y + dive.lift * eased + 0.14 * Math.sin(t * Math.PI),
+    y: dive.pose.y + (dive.lift + 0.11) * eased + 0.14 * Math.sin(t * Math.PI),
     z: dive.pose.z - 0.12 * eased,
     roll: -dive.side * eased * Math.min(1.14, 0.28 + dive.reach * 0.37),
     stance: (dive.pose.stance || 0) * (1 - eased),

@@ -1,4 +1,5 @@
 import RAPIER from "@dimforge/rapier3d-compat";
+import { Quaternion, Vector3 } from "three";
 import { KEEPER_PARTS } from "../game/player-penalty.js";
 import { keeperBone, keeperRig } from "../game/penalty-rig.js";
 import { SHOT_3D } from "../game/shot-3d-director.js";
@@ -432,15 +433,16 @@ class RapierGoalkeeperWorld {
         const collider=this.world.createCollider(R.ColliderDesc.capsule(length3(d)/2,radius)
           .setTranslation(x,y,z).setRotation(q).setRestitution(.42).setFriction(.64),this.penaltyKeeper);
         const key=keeperBone(name);
-        if (key !== "body") this.penaltyBones.push({key,collider,x,y,z,q});
+        this.penaltyBones.push({key,collider,center:new Vector3(x,y,z),
+          rotation:new Quaternion(q.x,q.y,q.z,q.w),pos:new Vector3(),quat:new Quaternion()});
       }
     }
     if (this.penaltyRigRoll !== pose.roll || this.penaltyRigStance !== pose.stance) {
       const rig = keeperRig(pose);
-      for (const {key,collider,x,y,z,q} of this.penaltyBones) {
-        const bone = rig[key], s = Math.sin(bone.angle/2), c = Math.cos(bone.angle/2);
-        collider.setTranslationWrtParent({x:bone.x+bone.c*x-bone.s*y,y:bone.y+bone.s*x+bone.c*y,z});
-        collider.setRotationWrtParent({x:c*q.x-s*q.y,y:c*q.y+s*q.x,z:c*q.z+s*q.w,w:c*q.w-s*q.z});
+      for (const {key,collider,center,rotation,pos,quat} of this.penaltyBones) {
+        const bone = rig[key];
+        collider.setTranslationWrtParent(pos.copy(center).applyQuaternion(bone.rotation).add(bone.position));
+        collider.setRotationWrtParent(quat.multiplyQuaternions(bone.rotation,rotation));
       }
       this.penaltyRigRoll = pose.roll;
       this.penaltyRigStance = pose.stance;

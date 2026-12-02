@@ -2,7 +2,7 @@
 
 import { useEffect } from "react";
 
-export const GOALKEEPER_SCRIPT_SRC = "/tools/goalkeeper-landscape/assets/index-D8B53JMu.js";
+export const GOALKEEPER_SCRIPT_SRC = "/tools/goalkeeper-landscape/assets/index-7_v9sHMi.js";
 
 type GoalkeeperGameWindow = Window & {
   goalkeeperActiveMountId?: string;

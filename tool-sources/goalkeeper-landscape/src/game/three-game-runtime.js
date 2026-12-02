@@ -1,5 +1,5 @@
 import { createAudioEngine } from "../audio/audio-engine.js";
-import { PENALTY_SPOT, penaltyAim, playerShot, readyKeeper, chooseDive, divingKeeper } from "./player-penalty.js";
+import { MAX_STRIKE_CHARGE, PENALTY_SPOT, penaltyAim, playerShot, readyKeeper, chooseDive, divingKeeper } from "./player-penalty.js";
 import { MAX_CONCEDED } from "../config/game-config.js";
 import { getContactEventSignature } from "./contact-event.js";
 import { readGamePreferences, saveGamePreferences } from "./game-preferences.js";
@@ -989,7 +989,7 @@ export async function createThreeGameRuntime(options) {
         const pointer=input.getPointer(bounds);
         const moved=Math.hypot(pointer.x-kick.pointerAtStart.x,pointer.y-kick.pointerAtStart.y)>2;
         if((input.getMode()==="mouse" && moved) || kick.held) aimFromPointer();
-        if(kick.held) kick.charge=Math.min(.85,kick.charge+dt);
+        if(kick.held) kick.charge=Math.min(MAX_STRIKE_CHARGE,kick.charge+dt);
       }
       return;
     }
@@ -1179,7 +1179,7 @@ export async function createThreeGameRuntime(options) {
     stage.dataset.penaltyFlow = penaltyRoundBreakTimer > 0 ? "score-break" : roundIntroTimer > 0 ? "countdown" : "play";
     stage.dataset.playerKick = playerKick?.phase || "";
     if(playerKick?.phase==="aim"){
-      stage.style.setProperty("--kick-charge",String(Math.min(1,playerKick.charge/.85)));
+      stage.style.setProperty("--kick-charge",String(Math.min(1,playerKick.charge/MAX_STRIKE_CHARGE)));
     }
     stage.dataset.penaltyRoundBreak = penaltyRoundBreakTimer > 0 ? "true" : "false";
     stage.dataset.gloveX = String(Math.round((gloveController.center?.x || 0) * 100) / 100);
@@ -1205,7 +1205,7 @@ export async function createThreeGameRuntime(options) {
         : state.mode === "penalty"
         ? getPenaltyCountdownCue(roundIntroTimer, state)
         : getRoundIntroCue(roundIntroTimer),
-      penaltyAnnouncement: !state.paused && playerKick?.phase==="aim" ? "点按球门射门 · 长按加力" : penaltyAnnouncement,
+      penaltyAnnouncement: !state.paused && playerKick?.phase==="aim" ? "轻点稳射 · 长按大力射门" : penaltyAnnouncement,
       penaltyRoundBreak: penaltyRoundBreak
         ? { ...penaltyRoundBreak, visible: penaltyRoundBreak.visible && penaltyRoundBreakTimer > 0 && !state.ended }
         : { visible: false },

@@ -426,6 +426,8 @@ function limbs(s) {
     );
   }
   glove.push(
+    oval(-s * 0.026, 0.055, -0.027, 0.026, 0.034, 0.012, 0xe0debd, s * 0.26),
+    oval(s * 0.018, 0.038, -0.029, 0.025, 0.02, 0.01, 0xe6e1c6, -s * 0.25),
     along(
       [-s * 0.04, 0.039, 0],
       [-s * 0.101, 0.088, -0.02],
@@ -438,7 +440,7 @@ function limbs(s) {
       latex,
     ),
   );
-  for (const shape of glove) forearm.push(shape.rotateZ(tilt).translate(...palmOrigin));
+  for (const shape of glove) shape.rotateZ(tilt).translate(...palmOrigin);
   const hip = [
     along(
       thigh.a,
@@ -494,13 +496,20 @@ function limbs(s) {
     24,
     (i) => (i < 2 ? 0x537778 : leather),
   ).translate(s * 0.3, 0, 0);
-  calf.push(boot);
+  const shoe = [boot];
   for (let i = 0; i < 3; i++) {
     const z = -0.066 - i * 0.025,
       y = -0.636 - i * 0.01;
-    calf.push(stripe([s * 0.3 - 0.029, y, z], [s * 0.3 + 0.029, y - 0.003, z - 0.011], 0.0038, 0xa0bcb2));
+    shoe.push(stripe([s * 0.3 - 0.029, y, z], [s * 0.3 + 0.029, y - 0.003, z - 0.011], 0.0038, 0xa0bcb2));
   }
-  return { ["shoulder" + s]: shoulder, ["forearm" + s]: forearm, ["hip" + s]: hip, ["shin" + s]: calf };
+  return {
+    ["shoulder" + s]: shoulder,
+    ["forearm" + s]: forearm,
+    ["glove" + s]: glove,
+    ["hip" + s]: hip,
+    ["shin" + s]: calf,
+    ["boot" + s]: shoe,
+  };
 }
 
 export function createPenaltyAthlete() {
@@ -509,7 +518,8 @@ export function createPenaltyAthlete() {
   const material = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.83 });
   const bones = {};
   for (const [name, pieces] of Object.entries({
-    body: [...trunk(), ...head()],
+    body: trunk(),
+    head: head(),
     ...limbs(-1),
     ...limbs(1),
   })) {
@@ -525,8 +535,8 @@ export function createPenaltyAthlete() {
       root.position.set(pose.x, pose.y, pose.z);
       root.rotation.z = pose.roll;
       for (const [key, b] of Object.entries(keeperRig(pose))) {
-        bones[key].position.set(b.x, b.y, 0);
-        bones[key].rotation.z = b.angle;
+        bones[key].position.copy(b.position);
+        bones[key].quaternion.copy(b.rotation);
       }
     },
   };
