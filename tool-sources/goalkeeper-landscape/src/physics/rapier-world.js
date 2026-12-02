@@ -955,6 +955,7 @@ class RapierGoalkeeperWorld {
       outcome: this.outcome,
       position: vector(this.ballBody.translation()),
       velocity: vector(this.ballBody.linvel()),
+      rotation: this.ballBody.rotation(),
       angularVelocity: vector(this.ballBody.angvel()),
       radius: this.ballRadius,
       lastContact: this.lastContact,

@@ -1,3 +1,4 @@
+import { Quaternion, Vector3 } from "three";
 import { setDatasetValue } from "../ui/dataset.js";
 import { createAudioEngine } from "../audio/audio-engine.js";
 import { MAX_STRIKE_CHARGE, PENALTY_SPOT, penaltyAim, playerShot, readyKeeper, chooseDive, canShowKickScore } from "./player-penalty.js";
@@ -439,9 +440,12 @@ function initializeSaveReplay(ball) {
   };
 }
 
+const spinAxis = new Vector3(), spinStep = new Quaternion();
 function advanceLingeringBall(ball, dt) {
   ball = initializeSaveReplay(ball);
   var radius = ball.radius || 0.11;
+  const q = ball.rotation;
+  const rotation = q ? new Quaternion(q.x, q.y, q.z, q.w) : new Quaternion();
   var position = cloneVector(ball.position) || { x: 0, y: radius, z: 0 };
   var velocity = cloneVector(ball.velocity) || { x: 0, y: 0, z: 0 };
   var angularVelocity = cloneVector(ball.angularVelocity) || { x: 0, y: 0, z: 0 };
@@ -452,6 +456,9 @@ function advanceLingeringBall(ball, dt) {
 
   while (remaining > 0) {
     var h = Math.min(step, remaining);
+    spinAxis.copy(angularVelocity);
+    const spin = spinAxis.length();
+    if (spin) rotation.premultiply(spinStep.setFromAxisAngle(spinAxis.divideScalar(spin), spin * h));
     var previousPosition = cloneVector(position);
     var horizontalSpeed = Math.hypot(velocity.x || 0, velocity.z || 0);
     var rollingOnGround = position.y <= radius + 0.002 && Math.abs(velocity.y || 0) < 0.08;
@@ -475,8 +482,8 @@ function advanceLingeringBall(ball, dt) {
 
       if (!isCaughtReplay && horizontalSpeed >= 0.12) {
         var rollingBlend = 1 - Math.pow(0.82, h * 60);
-        var targetAngularX = -(velocity.z || 0) / radius;
-        var targetAngularZ = (velocity.x || 0) / radius;
+        var targetAngularX = (velocity.z || 0) / radius;
+        var targetAngularZ = -(velocity.x || 0) / radius;
         angularVelocity.x += (targetAngularX - angularVelocity.x) * rollingBlend;
         angularVelocity.z += (targetAngularZ - angularVelocity.z) * rollingBlend;
       }
@@ -484,9 +491,10 @@ function advanceLingeringBall(ball, dt) {
       if (horizontalSpeed < 0.12) {
         velocity.x = 0;
         velocity.z = 0;
-        angularVelocity.x *= 0.82;
-        angularVelocity.y *= 0.82;
-        angularVelocity.z *= 0.82;
+        const stopSpin = Math.pow(.82, h * 60);
+        angularVelocity.x *= stopSpin;
+        angularVelocity.y *= stopSpin;
+        angularVelocity.z *= stopSpin;
       }
 
       groundFeedback = createRollingGroundFeedback(position, velocity, groundFeedback);
@@ -569,6 +577,7 @@ function advanceLingeringBall(ball, dt) {
     age: (ball.age || 0) + dt,
     live: false,
     position,
+    rotation: {x:rotation.x, y:rotation.y, z:rotation.z, w:rotation.w},
     velocity,
     angularVelocity,
     groundFeedback,
@@ -862,6 +871,7 @@ export async function createThreeGameRuntime(options) {
       live: false,
       outcome: ball.outcome || outcome,
       position: cloneVector(ball.position),
+      rotation: ball.rotation,
       velocity: cloneVector(ball.velocity),
       angularVelocity: cloneVector(ball.angularVelocity),
       radius: ball.radius,
@@ -1249,14 +1259,14 @@ export async function createThreeGameRuntime(options) {
     hud.update(getHudStateForOutcomeHold(state, handledOutcome, outcomeTimer), audio.isEnabled(), getHudContext());
   }
 
-  function render() {
+  function render(dt = 0) {
     syncDebugDataset();
-    scene.updateVisuals(getSnapshot());
+    scene.updateVisuals(getSnapshot(), dt);
   }
 
-  function frame() {
+  function frame(dt) {
     updateHud(false);
-    render();
+    render((state.running && !state.paused && !state.ended) || finalDiveInMotion() ? dt : 0);
   }
 
   var lifecycle = createRuntimeLifecycle({

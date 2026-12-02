@@ -234,7 +234,7 @@ export const SCENE_TUNING = {
     technique: "three-official-postprocessing-addons",
     addonSources: POSTPROCESSING_ADDON_SOURCES,
     enabled: true,
-    baseStrength: 0.006,
+    baseStrength: 0,
     maxStrength: 0.06,
     threshold: 0.9,
     baseRadius: 0.08,
@@ -403,11 +403,11 @@ export function triggerGloveImpactState(state, contact, gloves, tuning = SCENE_T
   return state;
 }
 
-export function advanceGloveImpactState(state, tuning = SCENE_TUNING.gloves) {
+export function advanceGloveImpactState(state, tuning = SCENE_TUNING.gloves, frames = 1) {
   var decay = typeof tuning === "number" ? tuning : tuning.impactDecay;
   ["left", "right"].forEach((side) => {
     if (!state[side]) state[side] = createEmptyGloveImpact();
-    state[side].life = Math.max(0, state[side].life - decay);
+    state[side].life = Math.max(0, state[side].life - decay * frames);
     if (state[side].life === 0) {
       state[side].strength = 0;
       state[side].point = null;
@@ -975,9 +975,9 @@ export function triggerNetPocketState(state, contact, tuning = SCENE_TUNING.feed
   return state;
 }
 
-export function advanceNetPocketState(state, tuning = SCENE_TUNING.feedback) {
+export function advanceNetPocketState(state, tuning = SCENE_TUNING.feedback, frames = 1) {
   if (!state) return state;
-  state.life = Math.max(0, (state.life || 0) - tuning.netPocketDecay);
+  state.life = Math.max(0, (state.life || 0) - tuning.netPocketDecay * frames);
   if (state.life <= 0) {
     state.strength = 0;
     state.panel = null;
@@ -1371,9 +1371,9 @@ export function triggerCameraPresentationState(state, eventPlan, tuning = SCENE_
   return state;
 }
 
-export function advanceCameraPresentationState(state, tuning = SCENE_TUNING.presentation) {
+export function advanceCameraPresentationState(state, tuning = SCENE_TUNING.presentation, frames = 1) {
   if (!state) return state;
-  state.life = Math.max(0, (state.life || 0) - tuning.decay);
+  state.life = Math.max(0, (state.life || 0) - tuning.decay * frames);
   if (state.life <= 0) {
     state.tier = "ambient";
     state.cameraShakeMode = "none";
@@ -1431,11 +1431,11 @@ export function triggerCameraImpulseState(state, eventPlan = {}, tuning = SCENE_
   return state;
 }
 
-export function advanceCameraImpulseState(state, tuning = SCENE_TUNING.feedback) {
+export function advanceCameraImpulseState(state, tuning = SCENE_TUNING.feedback, frames = 1) {
   if (!state) return state;
   var maxShake = Math.max(0.001, tuning.maxCameraShake || 0.045);
   var decay = Math.max(0.045, (tuning.cameraShakeFalloff || 0.0048) / maxShake);
-  state.life = Math.max(0, (state.life || 0) - decay);
+  state.life = Math.max(0, (state.life || 0) - decay * frames);
   if (state.life <= 0) {
     state.amount = 0;
     state.mode = "none";
@@ -1567,9 +1567,9 @@ export function triggerPostprocessingBloomState(state, eventPlan, tuning = SCENE
   return state;
 }
 
-export function advancePostprocessingBloomState(state, tuning = SCENE_TUNING.postprocessing) {
+export function advancePostprocessingBloomState(state, tuning = SCENE_TUNING.postprocessing, frames = 1) {
   if (!state) return state;
-  state.life = Math.max(0, (state.life || 0) - tuning.eventDecay);
+  state.life = Math.max(0, (state.life || 0) - tuning.eventDecay * frames);
   if (state.life <= 0) {
     state.strength = tuning.baseStrength;
     state.radius = tuning.baseRadius;
@@ -1617,6 +1617,7 @@ function createPostprocessingPipeline(renderer, scene, camera, tuning = SCENE_TU
   var outputPass = new OutputPass();
 
   composer.addPass(renderPass);
+  bloomPass.enabled = false;
   composer.addPass(bloomPass);
   composer.addPass(smaaPass);
   composer.addPass(outputPass);
@@ -1634,6 +1635,7 @@ function createPostprocessingPipeline(renderer, scene, camera, tuning = SCENE_TU
       composer.setSize(width, height);
     },
     apply(plan) {
+      bloomPass.enabled = plan.active;
       bloomPass.strength = plan.strength;
       bloomPass.radius = plan.radius;
       bloomPass.threshold = plan.threshold;
@@ -1642,6 +1644,7 @@ function createPostprocessingPipeline(renderer, scene, camera, tuning = SCENE_TU
       composer.render();
     },
     dispose() {
+      for (const pass of composer.passes) pass.dispose();
       composer.dispose();
     },
   };
@@ -2532,6 +2535,7 @@ export function createGoalkeeperScene(canvas, onAssetsChanged) {
   var cameraImpulseState = createCameraImpulseState();
   var feedbackSignature = "";
   var feedbackFrame = 0;
+  var visualFrames = 0;
   var gloveImpactState = createGloveImpactState();
   var netPocketState = createNetPocketState();
   var netRecoilState = createNetRecoilState();
@@ -2600,10 +2604,8 @@ export function createGoalkeeperScene(canvas, onAssetsChanged) {
       visualScale = getReadableBallScale(visualScale, camera.position.z - position.z, worldHeightPerPixel, tuning.ball.radius);
     }
     view.mesh.scale.setScalar(speedScale * visualScale);
-    var angular = ballState?.angularVelocity || shot?.ballPlan?.angularVelocity || { x: -8, y: 12, z: 0 };
-    view.mesh.rotation.x += angular.x * 0.008;
-    view.mesh.rotation.y += angular.y * 0.008;
-    view.mesh.rotation.z += angular.z * 0.008;
+    if (ballState?.rotation) view.mesh.quaternion.copy(ballState.rotation);
+    else view.mesh.quaternion.identity();
 
     view.halo.position.set(position.x, position.y, position.z - 0.025);
     view.halo.lookAt(camera.position);
@@ -3110,7 +3112,7 @@ export function createGoalkeeperScene(canvas, onAssetsChanged) {
       segment.userData.life = segmentPlan.life;
     });
 
-    advanceNetPocketState(netPocketState, tuning.feedback);
+    advanceNetPocketState(netPocketState, tuning.feedback, visualFrames);
   }
 
   function updateFrameReboundHighlights() {
@@ -3120,7 +3122,7 @@ export function createGoalkeeperScene(canvas, onAssetsChanged) {
         highlight.material.opacity = 0;
         return;
       }
-      highlight.userData.life = Math.max(0, highlight.userData.life - tuning.feedback.frameReboundDecay - index * 0.002);
+      highlight.userData.life = Math.max(0, highlight.userData.life - (tuning.feedback.frameReboundDecay + index * 0.002) * visualFrames);
       var base = highlight.userData.basePosition || highlight.position;
       var tremor = Math.sin((1 - highlight.userData.life) * Math.PI * 8 + index) * 0.014 * highlight.userData.life;
       var isCrossbar = highlight.userData.part === "crossbar";
@@ -3130,7 +3132,7 @@ export function createGoalkeeperScene(canvas, onAssetsChanged) {
         base.z + Math.sin(highlight.userData.life * Math.PI) * 0.025,
       );
       highlight.material.opacity = highlight.userData.life * tuning.feedback.frameReboundMaxOpacity * (1 - index * 0.16);
-      highlight.scale.multiplyScalar(1.01 + index * 0.003);
+      highlight.scale.multiplyScalar(Math.pow(1.01 + index * 0.003, visualFrames));
       highlight.lookAt(camera.position);
     });
   }
@@ -3141,7 +3143,7 @@ export function createGoalkeeperScene(canvas, onAssetsChanged) {
     var recoilPulse = recoilPlan.detailPulse || 0;
     var recoilContactPoint = recoilPlan.point;
     if (netPulse > 0) {
-      netPulse = Math.max(0, netPulse - tuning.feedback.netPulseDecay);
+      netPulse = Math.max(0, netPulse - tuning.feedback.netPulseDecay * visualFrames);
     } else {
       netPulseContactPoint = null;
     }
@@ -3165,16 +3167,16 @@ export function createGoalkeeperScene(canvas, onAssetsChanged) {
       }
     });
     updateNetPocketVisuals(recoilPlan);
-    advanceNetRecoilState(netRecoilState, 1 / 60, tuning.feedback);
+    advanceNetRecoilState(netRecoilState, visualFrames / 60, tuning.feedback);
 
     impactRings.forEach((ring, index) => {
       if (ring.userData.life <= 0) {
         ring.material.opacity = 0;
         return;
       }
-      ring.userData.life = Math.max(0, ring.userData.life - 0.045 - index * 0.006);
+      ring.userData.life = Math.max(0, ring.userData.life - (0.045 + index * 0.006) * visualFrames);
       ring.material.opacity = Math.max(0, ring.userData.life * (0.54 - index * 0.08));
-      ring.scale.multiplyScalar(1.045 + index * 0.01);
+      ring.scale.multiplyScalar(Math.pow(1.045 + index * 0.01, visualFrames));
       ring.lookAt(camera.position);
     });
 
@@ -3183,13 +3185,13 @@ export function createGoalkeeperScene(canvas, onAssetsChanged) {
         spark.material.opacity = 0;
         return;
       }
-      spark.userData.life = Math.max(0, spark.userData.life - 0.055 - index * 0.002);
+      spark.userData.life = Math.max(0, spark.userData.life - (0.055 + index * 0.002) * visualFrames);
       var velocity = spark.userData.velocity || { x: 0, y: 0, z: 0 };
-      spark.position.x += velocity.x;
-      spark.position.y += velocity.y;
-      spark.position.z += velocity.z;
+      spark.position.x += velocity.x * visualFrames;
+      spark.position.y += velocity.y * visualFrames;
+      spark.position.z += velocity.z * visualFrames;
       spark.material.opacity = spark.userData.life * tuning.feedback.saveSparkMaxOpacity;
-      spark.scale.multiplyScalar(0.992);
+      spark.scale.multiplyScalar(Math.pow(0.992, visualFrames));
       spark.lookAt(camera.position);
     });
 
@@ -3199,9 +3201,9 @@ export function createGoalkeeperScene(canvas, onAssetsChanged) {
         afterimage.visible = false;
         return;
       }
-      afterimage.userData.life = Math.max(0, afterimage.userData.life - tuning.feedback.saveAfterimageDecay - index * 0.003);
+      afterimage.userData.life = Math.max(0, afterimage.userData.life - (tuning.feedback.saveAfterimageDecay + index * 0.003) * visualFrames);
       afterimage.material.opacity = Math.max(0, afterimage.userData.life * (afterimage.userData.baseOpacity || 0));
-      afterimage.scale.multiplyScalar(1.006 + index * 0.002);
+      afterimage.scale.multiplyScalar(Math.pow(1.006 + index * 0.002, visualFrames));
       afterimage.lookAt(camera.position);
     });
 
@@ -3211,9 +3213,9 @@ export function createGoalkeeperScene(canvas, onAssetsChanged) {
         arc.visible = false;
         return;
       }
-      arc.userData.life = Math.max(0, arc.userData.life - tuning.feedback.savePressureDecay - index * 0.004);
+      arc.userData.life = Math.max(0, arc.userData.life - (tuning.feedback.savePressureDecay + index * 0.004) * visualFrames);
       arc.material.opacity = Math.max(0, arc.userData.life * (arc.userData.baseOpacity || 0));
-      arc.scale.multiplyScalar(1.012 + index * 0.004);
+      arc.scale.multiplyScalar(Math.pow(1.012 + index * 0.004, visualFrames));
       arc.lookAt(camera.position);
       arc.rotateZ(arc.userData.rotation || 0);
     });
@@ -3224,9 +3226,9 @@ export function createGoalkeeperScene(canvas, onAssetsChanged) {
         shockwave.visible = false;
         return;
       }
-      shockwave.userData.life = Math.max(0, shockwave.userData.life - tuning.feedback.saveContactShockwaveDecay - index * 0.005);
+      shockwave.userData.life = Math.max(0, shockwave.userData.life - (tuning.feedback.saveContactShockwaveDecay + index * 0.005) * visualFrames);
       shockwave.material.opacity = Math.max(0, shockwave.userData.life * (shockwave.userData.baseOpacity || 0));
-      shockwave.scale.multiplyScalar(1.018 + index * 0.004);
+      shockwave.scale.multiplyScalar(Math.pow(1.018 + index * 0.004, visualFrames));
       shockwave.lookAt(camera.position);
       shockwave.rotateZ(shockwave.userData.rotation || 0);
     });
@@ -3241,9 +3243,9 @@ export function createGoalkeeperScene(canvas, onAssetsChanged) {
         object.visible = false;
         return;
       }
-      object.userData.life = Math.max(0, object.userData.life - tuning.gloves.contactDeformationDecay - decayOffset);
+      object.userData.life = Math.max(0, object.userData.life - (tuning.gloves.contactDeformationDecay + decayOffset) * visualFrames);
       object.material.opacity = Math.max(0, object.userData.life * (object.userData.baseOpacity || 0));
-      object.scale.multiplyScalar(growth);
+      object.scale.multiplyScalar(Math.pow(growth, visualFrames));
       object.lookAt(camera.position);
       object.rotateZ(object.userData.rotation || 0);
     });
@@ -3254,33 +3256,33 @@ export function createGoalkeeperScene(canvas, onAssetsChanged) {
         fleck.visible = false;
         return;
       }
-      fleck.userData.life = Math.max(0, fleck.userData.life - tuning.feedback.courtDustFleckDecay - index * 0.001);
+      fleck.userData.life = Math.max(0, fleck.userData.life - (tuning.feedback.courtDustFleckDecay + index * 0.001) * visualFrames);
       var velocity = fleck.userData.velocity || { x: 0, y: 0, z: 0 };
-      fleck.position.x += velocity.x;
-      fleck.position.y += velocity.y;
-      fleck.position.z += velocity.z;
+      fleck.position.x += velocity.x * visualFrames;
+      fleck.position.y += velocity.y * visualFrames;
+      fleck.position.z += velocity.z * visualFrames;
       fleck.userData.velocity = {
-        x: velocity.x * 0.96,
-        y: velocity.y * 0.78 - 0.001,
-        z: velocity.z * 0.96,
+        x: velocity.x * Math.pow(0.96, visualFrames),
+        y: (velocity.y + 0.001 / 0.22) * Math.pow(0.78, visualFrames) - 0.001 / 0.22,
+        z: velocity.z * Math.pow(0.96, visualFrames),
       };
       fleck.material.opacity = Math.max(0, fleck.userData.life * (fleck.userData.baseOpacity || tuning.feedback.courtDustFleckMaxOpacity));
-      fleck.scale.multiplyScalar(1.002);
+      fleck.scale.multiplyScalar(Math.pow(1.002, visualFrames));
       fleck.lookAt(camera.position);
     });
 
     if (goalFlash.material.opacity > 0) {
-      goalFlash.material.opacity = Math.max(0, goalFlash.material.opacity - 0.028);
-      goalFlash.scale.multiplyScalar(1.028);
+      goalFlash.material.opacity = Math.max(0, goalFlash.material.opacity - 0.028 * visualFrames);
+      goalFlash.scale.multiplyScalar(Math.pow(1.028, visualFrames));
       goalFlash.lookAt(camera.position);
     } else {
       goalFlash.visible = false;
     }
 
     if (streakFlash.userData.life > 0) {
-      streakFlash.userData.life = Math.max(0, streakFlash.userData.life - 0.038);
+      streakFlash.userData.life = Math.max(0, streakFlash.userData.life - 0.038 * visualFrames);
       streakFlash.material.opacity = Math.max(0, streakFlash.userData.life * 0.68);
-      streakFlash.scale.multiplyScalar(1.032);
+      streakFlash.scale.multiplyScalar(Math.pow(1.032, visualFrames));
       streakFlash.lookAt(camera.position);
     } else {
       streakFlash.material.opacity = 0;
@@ -3291,7 +3293,7 @@ export function createGoalkeeperScene(canvas, onAssetsChanged) {
         line.material.opacity = 0;
         return;
       }
-      line.userData.life = Math.max(0, line.userData.life - 0.035 - index * 0.002);
+      line.userData.life = Math.max(0, line.userData.life - (0.035 + index * 0.002) * visualFrames);
       var wave = Math.sin(line.userData.life * Math.PI * 4 + index * 0.65);
       var travelWave = Math.sin((1 - line.userData.life) * Math.PI * 2 + index) * tuning.feedback.netRippleTravel;
       line.position.x = (line.userData.originX || 0) + travelWave * (index % 2 ? -0.6 : 0.6);
@@ -3308,9 +3310,9 @@ export function createGoalkeeperScene(canvas, onAssetsChanged) {
         wave.material.opacity = 0;
         return;
       }
-      wave.userData.life = Math.max(0, wave.userData.life - 0.036 - index * 0.003);
+      wave.userData.life = Math.max(0, wave.userData.life - (0.036 + index * 0.003) * visualFrames);
       wave.material.opacity = wave.userData.life * tuning.feedback.goalWaveMaxOpacity;
-      wave.scale.multiplyScalar(1.035 + index * 0.006);
+      wave.scale.multiplyScalar(Math.pow(1.035 + index * 0.006, visualFrames));
       wave.lookAt(camera.position);
     });
 
@@ -3319,17 +3321,17 @@ export function createGoalkeeperScene(canvas, onAssetsChanged) {
         pulse.material.opacity = 0;
         return;
       }
-      pulse.userData.life = Math.max(0, pulse.userData.life - 0.04 - index * 0.004);
+      pulse.userData.life = Math.max(0, pulse.userData.life - (0.04 + index * 0.004) * visualFrames);
       pulse.material.opacity = pulse.userData.life * tuning.feedback.streakPulseMaxOpacity;
-      pulse.scale.multiplyScalar(1.025 + index * 0.006);
+      pulse.scale.multiplyScalar(Math.pow(1.025 + index * 0.006, visualFrames));
       pulse.lookAt(camera.position);
     });
 
-    advanceGloveImpactState(gloveImpactState, tuning.gloves);
+    advanceGloveImpactState(gloveImpactState, tuning.gloves, visualFrames);
   }
 
   function applyFeedbackCamera() {
-    feedbackFrame += 1;
+    feedbackFrame += visualFrames;
     var impulse = getCameraImpulseOffsetPlan(cameraImpulseState, feedbackFrame, tuning.feedback);
     if (!impulse.active) {
       camera.position.copy(cameraFraming.position);
@@ -3343,7 +3345,7 @@ export function createGoalkeeperScene(canvas, onAssetsChanged) {
     );
     camera.lookAt(cameraFraming.lookAt);
     camera.rotation.z += impulse.roll;
-    advanceCameraImpulseState(cameraImpulseState, tuning.feedback);
+    advanceCameraImpulseState(cameraImpulseState, tuning.feedback, visualFrames);
   }
 
   function updatePresentationLayer() {
@@ -3366,7 +3368,7 @@ export function createGoalkeeperScene(canvas, onAssetsChanged) {
       setDatasetValue(canvas.dataset, "presentationWash", String(Math.round(plan.screenWashOpacity * 1000) / 1000));
     }
 
-    advanceCameraPresentationState(cameraPresentationState, tuning.presentation);
+    advanceCameraPresentationState(cameraPresentationState, tuning.presentation, visualFrames);
   }
 
   function updatePostprocessingLayer() {
@@ -3379,12 +3381,13 @@ export function createGoalkeeperScene(canvas, onAssetsChanged) {
       setDatasetValue(canvas.dataset, "postprocessingBloom", String(Math.round(plan.strength * 1000) / 1000));
     }
 
-    advancePostprocessingBloomState(postprocessingBloomState, tuning.postprocessing);
+    advancePostprocessingBloomState(postprocessingBloomState, tuning.postprocessing, visualFrames);
   }
 
   if (onAssetsChanged) void environmentAssetPipeline.ready.then(onAssetsChanged);
 
-  function updateVisuals(snapshot) {
+  function updateVisuals(snapshot, dt = 1 / 60) {
+    visualFrames = 60 * Math.max(0, Math.min(0.1, dt));
     const kick = snapshot.playerKick;
     if(Boolean(kick)!==attacking) {
       attacking=Boolean(kick);

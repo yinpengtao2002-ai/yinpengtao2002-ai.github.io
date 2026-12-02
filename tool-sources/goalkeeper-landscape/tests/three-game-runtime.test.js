@@ -37,6 +37,17 @@ import { createShot3DDirector } from "../src/game/shot-3d-director.js";
 import { RAPIER_GOAL, createRapierGoalkeeperWorld } from "../src/physics/rapier-world.js";
 
 describe("three game runtime timing", () => {
+  it("lets the ball pattern roll forward without slipping backward or spinning while paused", () => {
+    const ball={position:{x:0,y:.11,z:0},velocity:{x:1.6,y:0,z:-2.2},
+      rotation:{x:.5,y:.5,z:.5,w:.5},angularVelocity:{x:0,y:0,z:0},radius:.11,age:0,duration:5};
+    let next=ball;
+    for(let i=0;i<50;i++)[next]=advanceLingeringBalls([next],1/120);
+    expect(next.angularVelocity.x).toBeLessThan(-10);
+    expect(next.angularVelocity.z).toBeLessThan(-7);
+    expect(next.rotation).not.toEqual(ball.rotation);
+    expect(Math.hypot(...Object.values(next.rotation))).toBeCloseTo(1,5);
+    expect(advanceLingeringBalls([next],0)[0].rotation).toEqual(next.rotation);
+  });
   it("starts once on the CSS landscape surface even if the device never settles its lock request", async () => {
     const resetRound = vi.fn(), resize = vi.fn();
     const controller = RuntimeModule.createRoundStartController({

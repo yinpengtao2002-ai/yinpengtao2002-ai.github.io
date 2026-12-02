@@ -6,6 +6,24 @@ import { SHOT_3D } from "../src/game/shot-3d-director.js";
 import { GOAL_NET_GEOMETRY } from "../src/physics/goal-net-geometry.js";
 
 describe("goalkeeper 3D scene tuning", () => {
+  it("ages the net, glove, bloom and camera by elapsed time, not by how many frames were drawn", async () => {
+    const m=await import("../src/three/goalkeeper-scene.js");
+    const snapshot=hz=>{
+      const net={life:1}, glove={left:{life:1},right:{life:1}}, camera={life:1}, screen={life:1}, bloom={life:1};
+      const step=frames=>{
+        m.advanceNetPocketState(net,undefined,frames);m.advanceGloveImpactState(glove,undefined,frames);
+        m.advanceCameraImpulseState(camera,undefined,frames);m.advanceCameraPresentationState(screen,undefined,frames);
+        m.advancePostprocessingBloomState(bloom,undefined,frames);
+      };
+      step(0);
+      expect(net.life).toBe(1);
+      for(let i=0;i<hz/10;i++)step(60/hz);
+      return [net.life,glove.left.life,camera.life,screen.life,bloom.life];
+    };
+    const reference=snapshot(60);
+    for(const hz of [30,120])snapshot(hz).forEach((n,i)=>expect(n).toBeCloseTo(reference[i],8));
+    expect(m.getPostprocessingBloomStatePlan(null).strength).toBe(0);
+  });
   it("round-trips a screen pointer through the camera onto the glove plane without visual offset", async () => {
     const sceneModule = await import("../src/three/goalkeeper-scene.js");
     const camera = new THREE.PerspectiveCamera(SCENE_TUNING.camera.fov, 844 / 390, 0.05, 90);

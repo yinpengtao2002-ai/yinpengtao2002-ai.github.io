@@ -568,6 +568,16 @@ describe("Rapier goalkeeper world", () => {
     } finally {w.dispose();}
   });
 
+  it("exposes the solved orientation to the ball mesh", async () => {
+    const w=await createRapierGoalkeeperWorld();
+    try {
+      w.launchShot({origin:{x:1,y:2,z:0},velocity:{x:0,y:0,z:1},angularVelocity:{x:2,y:-7,z:4}});
+      w.step(1/30);
+      const expected=w.ballBody.rotation();
+      expect(w.getBallState().rotation).toMatchObject({x:expected.x,y:expected.y,z:expected.z,w:expected.w});
+    } finally {w.dispose();}
+  });
+
   it("counts a stationary blocked ball as saved, but waits for a trickling deflection that might still score", async () => {
     for (const vz of [0,.14]) {
       const w = await createRapierGoalkeeperWorld();
