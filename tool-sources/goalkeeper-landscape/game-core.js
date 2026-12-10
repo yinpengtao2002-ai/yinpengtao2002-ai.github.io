@@ -310,7 +310,7 @@
     return ball.radius + gloves.radius + ball.radius * 0.45 + gloves.radius * 0.08;
   }
 
-  function applyCatch(state, ball) {
+  function applyCatch(state) {
     var nextCombo = state.combo + 1;
     var nextMultiplier = 1 + Math.floor(nextCombo / 4);
     return Object.assign({}, state, {
@@ -486,7 +486,7 @@
       if (stage && event.pointerId !== undefined && stage.releasePointerCapture) {
         try {
           stage.releasePointerCapture(event.pointerId);
-        } catch (error) {
+        } catch {
           return;
         }
       }
@@ -541,7 +541,7 @@
           var impact = resolveImpact(updated, gloves, bounds);
           playRuntimeSound(impact.sound);
           if (impact.outcome === "save") {
-            state = applyCatch(state, updated);
+            state = applyCatch(state);
           } else {
             state.message = "碰到但进了";
           }

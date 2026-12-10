@@ -39,10 +39,6 @@ const financeChartSystem = await readFile(
   new URL("../docs/finance-chart-system.md", import.meta.url),
   "utf8"
 );
-const financeTemplatesSource = await readFile(
-  new URL("../public/tools/shared/operating-detail-templates.js", import.meta.url),
-  "utf8"
-);
 const profitStructureEngine = await readFile(
   new URL("../src/app/finance/profit-structure/profit-structure-engine.js", import.meta.url),
   "utf8"

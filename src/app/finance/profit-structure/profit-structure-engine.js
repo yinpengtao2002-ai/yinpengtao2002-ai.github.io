@@ -61,21 +61,6 @@ const DIMENSION_SELECT_IDS = [
     "profit-structure-fifth-dimension"
 ];
 
-const COLOR_PALETTE = [
-    "#5c8fba",
-    "#d97757",
-    "#788c5d",
-    "#b98524",
-    "#7f75b6",
-    "#4f9f8f",
-    "#b65f55",
-    "#8e8374",
-    "#d1969b",
-    "#6f8fb7",
-    "#9a8c55",
-    "#5f7864"
-];
-
 const state = {
     initialized: false,
     rows: [],

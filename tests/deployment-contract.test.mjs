@@ -45,9 +45,9 @@ test("AI environment documentation matches the server configuration", async () =
 
 test("patched Next, Sharp and DOMPurify versions are pinned", async () => {
   const packageJson = JSON.parse(await readFile(path.join(root, "package.json"), "utf8"));
-  assert.equal(packageJson.dependencies.next, "16.4.6");
+  assert.equal(packageJson.dependencies.next, "16.5.1");
   assert.equal(packageJson.dependencies.sharp, "0.35.6");
-  assert.equal(packageJson.dependencies.dompurify, "3.4.13");
+  assert.equal(packageJson.dependencies.dompurify, "3.5.1");
   assert.equal(packageJson.devDependencies["eslint-config-next"], packageJson.dependencies.next);
   assert.equal(packageJson.overrides.sharp, packageJson.dependencies.sharp);
 });

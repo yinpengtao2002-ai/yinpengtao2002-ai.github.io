@@ -7,7 +7,6 @@ import { join } from "node:path";
 import { access, mkdir, mkdtemp, readdir, readFile, stat, writeFile } from "node:fs/promises";
 
 const eslintConfig = await readFile(new URL("../eslint.config.mjs", import.meta.url), "utf8");
-const nextConfig = await readFile(new URL("../next.config.ts", import.meta.url), "utf8");
 const packageJson = await readFile(new URL("../package.json", import.meta.url), "utf8");
 const packageLockJson = await readFile(new URL("../package-lock.json", import.meta.url), "utf8");
 const tsconfigJson = await readFile(new URL("../tsconfig.json", import.meta.url), "utf8");
@@ -336,7 +335,7 @@ test("Mermaid parser and sanitizer dependencies stay on patched versions", () =>
 
   assert.equal(installedMermaid?.version, "11.16.1");
   assertVersionAtLeast(installedParser?.version ?? "0.0.0", "1.2.0", "Mermaid parser");
-  assertVersionAtLeast(installedDomPurify?.version ?? "0.0.0", "3.4.13", "DOMPurify");
+  assertVersionAtLeast(installedDomPurify?.version ?? "0.0.0", "3.5.1", "DOMPurify");
   assertVersionAtLeast(installedNanoid?.version ?? "0.0.0", "3.3.18", "nanoid");
   assertVersionAtLeast(installedUuid?.version ?? "0.0.0", "11.1.1", "uuid");
   assertVersionAtLeast(installedLodashEs?.version ?? "0.0.0", "4.18.1", "lodash-es");
