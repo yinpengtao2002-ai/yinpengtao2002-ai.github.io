@@ -150,6 +150,28 @@ function getUpstreamErrorMessage(error: unknown, options: ProviderCallOptions) {
   return "AI provider request failed.";
 }
 
+/**
+ * The one place that shapes an OpenAI-compatible chat completions request.
+ * Both the JSON calls below and the streaming chat (streamProvider.ts) use it.
+ */
+export function providerRequestInit(
+  provider: ChatProvider,
+  body: Record<string, unknown>,
+  { accept, signal }: { accept: string; signal: AbortSignal },
+): RequestInit {
+  return {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${provider.apiKey}`,
+      "User-Agent": "Mozilla/5.0 (compatible; YinPengtaoWebsite/1.0)",
+      Accept: accept,
+    },
+    body: JSON.stringify({ model: provider.model, ...body }),
+    signal,
+  };
+}
+
 export async function callProvider(
   provider: ChatProvider,
   messages: ProviderChatMessage[],
@@ -160,23 +182,15 @@ export async function callProvider(
   const shouldUseProviderJsonMode = options.jsonMode && options.responseFormat !== false;
 
   try {
-    const response = await fetch(provider.apiUrl, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${provider.apiKey}`,
-        "User-Agent": "Mozilla/5.0 (compatible; YinPengtaoWebsite/1.0)",
-        Accept: "application/json",
-      },
-      body: JSON.stringify({
-        model: provider.model,
-        max_tokens: options.maxTokens ?? (options.jsonMode ? 1800 : 1200),
-        stream: false,
-        ...(shouldUseProviderJsonMode ? { response_format: { type: "json_object" } } : {}),
-        messages,
-      }),
+    const response = await fetch(provider.apiUrl, providerRequestInit(provider, {
+      max_tokens: options.maxTokens ?? (options.jsonMode ? 1800 : 1200),
+      stream: false,
+      ...(shouldUseProviderJsonMode ? { response_format: { type: "json_object" } } : {}),
+      messages,
+    }, {
+      accept: "application/json",
       signal: options.signal ? AbortSignal.any([options.signal, controller.signal]) : controller.signal,
-    });
+    }));
 
     if (!response.ok) {
       await response.body?.cancel().catch(() => undefined);

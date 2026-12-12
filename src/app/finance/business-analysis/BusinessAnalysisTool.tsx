@@ -12,7 +12,6 @@ export default function BusinessAnalysisTool() {
         let engine: FinanceBrowserEngine | undefined;
 
         void bootFinanceBrowserEngine({
-            engineName: "BusinessAnalysisModel",
             importEngine: () => import("./business-analysis-engine.js"),
             scripts: [
                 "/vendor/plotly/plotly.min.js",

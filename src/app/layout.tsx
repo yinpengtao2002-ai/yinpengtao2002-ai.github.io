@@ -3,11 +3,10 @@ import { MotionConfig } from "framer-motion";
 import "./globals.css";
 import ClientShell from "@/components/ClientShell";
 import PageTransition from "@/components/layout/PageTransition";
-
-const BASE_URL = "https://yinpengtao.cn";
+import { SITE_URL } from "@/lib/site/config";
 
 export const metadata: Metadata = {
-  metadataBase: new URL(BASE_URL),
+  metadataBase: new URL(SITE_URL),
   applicationName: "Lucas Yin",
   title: {
     default: "Lucas Yin (殷鹏焘) | Financial Modeling & AI",
@@ -33,7 +32,7 @@ export const metadata: Metadata = {
   openGraph: {
     title: "Lucas Yin (殷鹏焘) | Financial Modeling & AI",
     description: "殷鹏焘 (Lucas Yin) — Financial Modeling & AI. Driven by a passion for solving real-world problems with technology.",
-    url: BASE_URL,
+    url: SITE_URL,
     siteName: "Lucas Yin",
     locale: "zh_CN",
     type: "website",

@@ -2,8 +2,8 @@ import { getThinkingBySlug, thinkingContent } from "@/lib/data/generated/content
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import ArticleReader from "@/components/content/ArticleReader";
+import { siteUrl } from "@/lib/site/config";
 
-const BASE_URL = "https://yinpengtao.cn";
 export const dynamicParams = false;
 
 interface PageProps {
@@ -39,7 +39,7 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
     openGraph: {
       title: article.title,
       description: article.description,
-      url: `${BASE_URL}${article.href}`,
+      url: siteUrl(article.href),
       type: "article",
     },
     twitter: {

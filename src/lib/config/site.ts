@@ -1,4 +1,5 @@
-import { SiteConfig } from "../types";
+// Type-only import keeps this module loadable by `node --test` (the assistant prompt reads it).
+import type { SiteConfig } from "../types.ts";
 
 export const siteConfig: SiteConfig = {
     name: "Lucas Yin",

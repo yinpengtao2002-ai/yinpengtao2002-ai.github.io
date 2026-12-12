@@ -4,6 +4,8 @@
 
 Vercel 是唯一受支持的生产目标，负责页面、API、安全 Header、重定向和私有工具访问控制。GitHub Pages 是遗留发布面；本仓库不再生成或维护静态导出产物，现有外部 Pages 设置需由仓库管理员另行关闭。
 
+分层、各类数据的单一来源，以及新增模型、工具或接口时要改哪些地方，见 [docs/architecture.md](docs/architecture.md)。
+
 ## 日常使用
 
 安装依赖：

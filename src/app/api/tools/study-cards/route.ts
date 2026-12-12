@@ -2,9 +2,10 @@ import { NextRequest } from "next/server";
 import { getChatProviders, type ChatProvider } from "@/lib/ai/providers";
 import { callFirstConfiguredProvider, extractJsonObject, hasConfiguredProvider } from "@/lib/ai/callProvider";
 import { enforceRateLimit } from "@/lib/security/rate-limit";
+import { siteUrl } from "@/lib/site/config";
 
 const CHAT_PRIMARY_TIMEOUT_MS = 60000;
-const PUBLIC_STUDY_CARDS_API_URL = "https://yinpengtao.cn/api/tools/study-cards";
+const PUBLIC_STUDY_CARDS_API_URL = siteUrl("/api/tools/study-cards");
 const STUDY_CARDS_RATE_LIMIT = { keyPrefix: "api-study-cards", limit: 12, windowMs: 60_000 };
 
 type VocabularyCard = {

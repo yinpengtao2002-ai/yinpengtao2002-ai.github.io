@@ -3,6 +3,11 @@ export type SiteSseEvent =
   | { error: string; errorCode?: string; requestId?: string }
   | { done: true };
 
+/** Encodes one event of the site's own SSE protocol; `createSseDecoder` below reads it back. */
+export function encodeSiteSseEvent(event: SiteSseEvent) {
+  return "done" in event ? "data: [DONE]\n\n" : `data: ${JSON.stringify(event)}\n\n`;
+}
+
 export type SseDataDecoder = {
   push(chunk: Uint8Array): void;
   finish(): void;

@@ -40,7 +40,6 @@ export default function ProfitStructureTool() {
         let engine: FinanceBrowserEngine | undefined;
 
         void bootFinanceBrowserEngine({
-            engineName: "ProfitStructureModel",
             importEngine: () => import("./profit-structure-engine.js"),
             scripts: [
                 "/vendor/plotly/plotly.min.js",

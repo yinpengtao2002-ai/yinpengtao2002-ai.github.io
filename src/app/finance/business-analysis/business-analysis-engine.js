@@ -7,7 +7,7 @@ import {
     pruneCascadingSelections,
     resolveAppliedFilterValues,
     searchFilterOptions
-} from "@/lib/finance/filters";
+} from "../../../lib/finance/filters/index.ts";
 import financeTemplates from "../../../lib/finance/templates.js";
 import {
     createTemplateDataSheet,
@@ -42,7 +42,7 @@ const {
     getOperatingDetailInstructionRowsForModel
 } = financeTemplates;
 
-(function () {
+const businessAnalysisModelApi = (function () {
     const lifecycle = createFinanceEngineLifecycle();
     let closeFieldGovernance = () => undefined;
     const DEFAULT_DIMENSIONS = ["大区", "国家", "品牌", "品牌市场", "经营模式", "业务单元", "车型", "燃油品类"];
@@ -3320,23 +3320,15 @@ const {
         });
     }
 
-    if (typeof window !== "undefined") {
-        window.BusinessAnalysisModel = { initApp, dispose };
-    }
-
-    if (typeof module !== "undefined" && module.exports) {
-        module.exports = {
-            computePnl,
-            buildSampleData,
-            buildScenarioTemplateRows,
-            parseRows,
-            summarize,
-            initApp,
-            dispose
-        };
-    }
+    return {
+        computePnl,
+        buildScenarioTemplateRows,
+        parseRows,
+        summarize,
+        initApp,
+        dispose
+    };
 })();
 
-if (typeof module !== "undefined" && module.exports) {
-    module.exports = module.exports || {};
-}
+// Engine contract: the default export carries initApp() and dispose() (see browser-tool-loader.ts).
+export default businessAnalysisModelApi;

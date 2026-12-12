@@ -1261,10 +1261,6 @@ function dispose() {
     });
 }
 
-if (typeof window !== "undefined") {
-    window.ProfitStructureModel = { initApp, dispose };
-}
-
 const profitStructureModelApi = {
     TEMPLATE_HEADERS,
     TEMPLATE_HEADER_NOTE,
@@ -1285,4 +1281,5 @@ const profitStructureModelApi = {
     dispose
 };
 
+// Engine contract: the default export carries initApp() and dispose() (see browser-tool-loader.ts).
 export default profitStructureModelApi;

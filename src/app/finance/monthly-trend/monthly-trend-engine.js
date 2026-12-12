@@ -186,7 +186,7 @@ export function validateMonthlyUploadRows(rows, schema, source = {}) {
     return { rows: normalizedRows, issues };
 }
 
-(function () {
+const monthlyTrendModelApi = (function () {
     const lifecycle = createFinanceEngineLifecycle();
     let closeFieldGovernance = () => undefined;
     const COLORS = {
@@ -2313,11 +2313,8 @@ export function validateMonthlyUploadRows(rows, schema, source = {}) {
         });
     }
 
-    if (typeof window !== "undefined") {
-        window.MonthlyTrendModel = { initApp, dispose };
-    }
+    return { initApp, dispose };
 })();
 
-if (typeof module !== "undefined" && module.exports) {
-    module.exports = module.exports || {};
-}
+// Engine contract: the default export carries initApp() and dispose() (see browser-tool-loader.ts).
+export default monthlyTrendModelApi;

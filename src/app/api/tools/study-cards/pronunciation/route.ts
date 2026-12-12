@@ -1,9 +1,10 @@
 import { getSpeechProvider, type SpeechProvider } from "../../../../../lib/ai/providers.ts";
 import { enforceRateLimit } from "../../../../../lib/security/rate-limit.ts";
+import { siteUrl } from "../../../../../lib/site/config.ts";
 
 const SPEECH_TIMEOUT_MS = 20000;
 const PRONUNCIATION_RATE_LIMIT = { keyPrefix: "api-study-cards-pronunciation", limit: 30, windowMs: 60_000 };
-const PUBLIC_STUDY_CARDS_PRONUNCIATION_API_URL = "https://yinpengtao.cn/api/tools/study-cards/pronunciation/";
+const PUBLIC_STUDY_CARDS_PRONUNCIATION_API_URL = siteUrl("/api/tools/study-cards/pronunciation/");
 const DICTIONARY_API_URL = "https://api.dictionaryapi.dev/api/v2/entries/en";
 const WIKIMEDIA_COMMONS_API_URL = "https://commons.wikimedia.org/w/api.php";
 const TTS_FALLBACK_MODELS = ["tts-1", "gpt-4o-mini-tts"];

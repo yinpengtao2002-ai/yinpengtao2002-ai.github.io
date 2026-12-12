@@ -127,3 +127,14 @@ export function verifyPrivateToolAccessToken(
 export function readPrivateToolAccessToken(headers: Headers) {
   return headers.get(PRIVATE_TOOL_ACCESS_HEADER);
 }
+
+/**
+ * Authorization for private Route Handlers. Call it inside the handler, next to
+ * the data it guards: Proxy (formerly Middleware) must not be the only check.
+ */
+export function hasPrivateToolAccess(headers: Headers, scope: PrivateToolScope, now = Date.now()) {
+  return verifyPrivateToolAccessToken(readPrivateToolAccessToken(headers), now, {
+    audience: TOKEN_AUDIENCE,
+    scope,
+  });
+}

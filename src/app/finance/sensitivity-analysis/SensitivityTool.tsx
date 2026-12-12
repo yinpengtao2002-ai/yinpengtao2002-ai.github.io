@@ -12,7 +12,6 @@ export default function SensitivityTool() {
         let engine: FinanceBrowserEngine | undefined;
 
         void bootFinanceBrowserEngine({
-            engineName: "ProfitBridgeSensitivity",
             importEngine: () => import("./sensitivity-engine.js"),
             scripts: [
                 "/vendor/plotly/plotly.min.js",

@@ -1,17 +1,23 @@
+/**
+ * Boot boundary for the legacy finance workbench engines.
+ *
+ * Engine contract: an engine is an ES module whose default export carries
+ * `initApp()` and `dispose()`. The React wrapper renders the DOM skeleton the
+ * engine binds to, imports the module here, and disposes it on unmount.
+ * Plotly and SheetJS still arrive as global browser scripts from /vendor,
+ * because the static margin-analysis tool shares those files.
+ */
 export type FinanceBrowserEngine = {
     initApp: () => void | Promise<void>;
     dispose: () => void;
 };
 
-export type FinanceBrowserEngineName =
-    | "BusinessAnalysisModel"
-    | "MonthlyTrendModel"
-    | "ProfitBridgeSensitivity"
-    | "ProfitStructureModel";
+export type FinanceBrowserEngineModule = {
+    default: FinanceBrowserEngine;
+};
 
 type BootFinanceBrowserEngineOptions = {
-    engineName: FinanceBrowserEngineName;
-    importEngine: () => Promise<unknown>;
+    importEngine: () => Promise<FinanceBrowserEngineModule>;
     scripts?: string[];
     isCancelled?: () => boolean;
     errorMessage: string;
@@ -31,15 +37,15 @@ const BROWSER_SCRIPT_GLOBALS: Record<string, string> = {
 declare global {
     interface Window {
         __financeToolScripts?: Record<string, Promise<void> | undefined>;
-        BusinessAnalysisModel?: FinanceBrowserEngine;
-        MonthlyTrendModel?: FinanceBrowserEngine;
-        ProfitBridgeSensitivity?: FinanceBrowserEngine;
-        ProfitStructureModel?: FinanceBrowserEngine;
     }
 }
 
+function isFinanceBrowserEngine(value: unknown): value is FinanceBrowserEngine {
+    const candidate = value as Partial<FinanceBrowserEngine> | null | undefined;
+    return typeof candidate?.initApp === "function" && typeof candidate?.dispose === "function";
+}
+
 export async function bootFinanceBrowserEngine({
-    engineName,
     importEngine,
     scripts = [],
     isCancelled = () => false,
@@ -49,12 +55,12 @@ export async function bootFinanceBrowserEngine({
     let engine: FinanceBrowserEngine | undefined;
     try {
         await Promise.all(scripts.map((src) => loadBrowserScript(src)));
-        await importEngine();
+        const engineModule = await importEngine();
 
-        engine = window[engineName];
-        if (!engine) {
-            throw new Error(`Finance browser engine ${engineName} was not registered`);
+        if (!isFinanceBrowserEngine(engineModule?.default)) {
+            throw new Error("Finance browser engine module must default-export { initApp, dispose }");
         }
+        engine = engineModule.default;
 
         if (isCancelled()) {
             engine.dispose();

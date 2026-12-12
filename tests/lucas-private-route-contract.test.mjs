@@ -8,8 +8,8 @@ const lucasWorkbench = await readFile(new URL("../src/app/Lucas/LucasPrivateWork
 const sitemap = await readFile(new URL("../src/app/sitemap.ts", import.meta.url), "utf8");
 const siteNavigation = await readFile(new URL("../src/components/layout/SiteNavigation.tsx", import.meta.url), "utf8");
 const clientShell = await readFile(new URL("../src/components/ClientShell.tsx", import.meta.url), "utf8");
+const routeChrome = await readFile(new URL("../src/lib/site/route-chrome.ts", import.meta.url), "utf8");
 const modelRegistry = await readFile(new URL("../src/lib/finance/model-registry.json", import.meta.url), "utf8");
-const middleware = await readFile(new URL("../middleware.ts", import.meta.url), "utf8");
 const nextConfig = await readFile(new URL("../next.config.ts", import.meta.url), "utf8");
 
 test("Lucas private route is top-level, gated, and excluded from discovery surfaces", () => {
@@ -27,6 +27,7 @@ test("Lucas private route is top-level, gated, and excluded from discovery surfa
   assert.doesNotMatch(sitemap, /\/Lucas/);
   assert.doesNotMatch(siteNavigation, /\/Lucas/);
   assert.doesNotMatch(clientShell, /\/Lucas/);
+  assert.doesNotMatch(routeChrome, /\/Lucas/);
   assert.doesNotMatch(modelRegistry, /\/Lucas/);
 });
 
@@ -45,14 +46,12 @@ test("Lucas route loads the copied stock decision system after access instead of
   assert.doesNotMatch(lucasWorkbench, /rawKelly/);
   assert.doesNotMatch(lucasWorkbench, /suggestedShares/);
 
-  assert.match(middleware, /\/api\/lucas\/stock-decision\/:path\*/);
-  assert.match(middleware, /verifyPrivateToolAccessTokenForMiddleware/);
-  assert.doesNotMatch(apiRoute, /verifyPrivateToolAccessToken/);
-  assert.doesNotMatch(apiRoute, /readPrivateToolAccessToken/);
+  // The handler authorizes itself (behavior: tests/private-tool-access.test.mjs).
+  assert.match(apiRoute, /hasPrivateToolAccess\(request\.headers, "lucas:stock-decision"\)/);
+  assert.match(apiRoute, /status:\s*401/);
   assert.doesNotMatch(apiRoute, /verifyFinanceAIAccessToken/);
   assert.doesNotMatch(apiRoute, /FINANCE_AI_ACCESS_HEADER/);
   assert.match(apiRoute, /getStockDecisionHtml/);
-  assert.doesNotMatch(apiRoute, /status:\s*401/);
 
   assert.match(htmlLoader, /readFile/);
   assert.match(htmlLoader, /stockDecision\.html/);

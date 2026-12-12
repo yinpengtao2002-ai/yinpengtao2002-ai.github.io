@@ -10,10 +10,10 @@ const sharedLifecycleSource = await readFile(
 );
 
 const engineFixtures = [
-  ["BusinessAnalysisModel", "../src/app/finance/business-analysis/business-analysis-engine.js", ".business-tool .js-plotly-plot"],
-  ["MonthlyTrendModel", "../src/app/finance/monthly-trend/monthly-trend-engine.js", ".monthly-trend-tool .js-plotly-plot"],
-  ["ProfitBridgeSensitivity", "../src/app/finance/sensitivity-analysis/sensitivity-engine.js", ".sensitivity-tool .js-plotly-plot"],
-  ["ProfitStructureModel", "../src/app/finance/profit-structure/profit-structure-engine.js", ".profit-structure-tool .js-plotly-plot"],
+  ["business-analysis", "../src/app/finance/business-analysis/business-analysis-engine.js", ".business-tool .js-plotly-plot"],
+  ["monthly-trend", "../src/app/finance/monthly-trend/monthly-trend-engine.js", ".monthly-trend-tool .js-plotly-plot"],
+  ["sensitivity-analysis", "../src/app/finance/sensitivity-analysis/sensitivity-engine.js", ".sensitivity-tool .js-plotly-plot"],
+  ["profit-structure", "../src/app/finance/profit-structure/profit-structure-engine.js", ".profit-structure-tool .js-plotly-plot"],
 ];
 
 class FakeScript extends EventTarget {
@@ -61,34 +61,47 @@ function installFakeBrowser(onAppend) {
 }
 
 test("browser engine boot returns the initialized engine and disposes a cancelled boot", async () => {
-  const originalWindow = globalThis.window;
   let initCount = 0;
   let disposeCount = 0;
   const engine = {
     initApp() { initCount += 1; },
     dispose() { disposeCount += 1; },
   };
-  globalThis.window = { BusinessAnalysisModel: engine };
-  try {
-    const loaded = await loader.bootFinanceBrowserEngine({
-      engineName: "BusinessAnalysisModel",
-      importEngine: async () => undefined,
-      errorMessage: "boot failed",
-    });
-    assert.equal(loaded, engine);
-    assert.equal(initCount, 1);
 
-    const cancelled = await loader.bootFinanceBrowserEngine({
-      engineName: "BusinessAnalysisModel",
-      importEngine: async () => undefined,
-      isCancelled: () => true,
-      errorMessage: "boot failed",
-    });
-    assert.equal(cancelled, undefined);
-    assert.equal(disposeCount, 1);
+  const loaded = await loader.bootFinanceBrowserEngine({
+    importEngine: async () => ({ default: engine }),
+    errorMessage: "boot failed",
+  });
+  assert.equal(loaded, engine);
+  assert.equal(initCount, 1);
+
+  const cancelled = await loader.bootFinanceBrowserEngine({
+    importEngine: async () => ({ default: engine }),
+    isCancelled: () => true,
+    errorMessage: "boot failed",
+  });
+  assert.equal(cancelled, undefined);
+  assert.equal(disposeCount, 1);
+});
+
+test("browser engine boot rejects modules that do not export the engine contract", async () => {
+  const originalConsoleError = console.error;
+  const reported = [];
+  console.error = () => {};
+  try {
+    for (const engineModule of [{}, { default: {} }, { default: { initApp() {} } }]) {
+      const loaded = await loader.bootFinanceBrowserEngine({
+        importEngine: async () => engineModule,
+        errorMessage: "boot failed",
+        onError(error) { reported.push(error); },
+      });
+      assert.equal(loaded, undefined);
+    }
   } finally {
-    globalThis.window = originalWindow;
+    console.error = originalConsoleError;
   }
+  assert.equal(reported.length, 3);
+  for (const error of reported) assert.match(error.message, /default-export \{ initApp, dispose \}/);
 });
 
 test("browser engine boot surfaces asynchronous initialization failures", async () => {
@@ -97,17 +110,14 @@ test("browser engine boot surfaces asynchronous initialization failures", async 
   const failure = new Error("async initialization failed");
   let reported;
   let disposeCount = 0;
-  globalThis.window = {
-    ProfitStructureModel: {
-      async initApp() { throw failure; },
-      dispose() { disposeCount += 1; },
-    },
+  const engine = {
+    async initApp() { throw failure; },
+    dispose() { disposeCount += 1; },
   };
   console.error = () => {};
   try {
     const loaded = await loader.bootFinanceBrowserEngine({
-      engineName: "ProfitStructureModel",
-      importEngine: async () => undefined,
+      importEngine: async () => ({ default: engine }),
       errorMessage: "boot failed",
       onError(error) { reported = error; },
     });
@@ -165,12 +175,29 @@ test("browser script loading detects an existing global and enforces a timeout",
   }
 });
 
+test("finance browser engines default-export initApp and dispose without touching window on import", async () => {
+  const originalWindow = globalThis.window;
+  for (const [engineName, path] of engineFixtures) {
+    delete globalThis.window;
+    try {
+      const engineModule = await import(path);
+      assert.equal(typeof engineModule.default.initApp, "function", `${engineName} should export initApp()`);
+      assert.equal(typeof engineModule.default.dispose, "function", `${engineName} should export dispose()`);
+      assert.equal(typeof globalThis.window, "undefined", `${engineName} should not register browser globals on import`);
+    } finally {
+      if (originalWindow === undefined) delete globalThis.window;
+      else globalThis.window = originalWindow;
+    }
+  }
+});
+
 test("finance browser engines expose repeatable disposal boundaries", async () => {
   for (const [engineName, path, purgeSelector] of engineFixtures) {
     const source = await readFile(new URL(path, import.meta.url), "utf8");
     const lifecycleBoundary = `${source}\n${sharedLifecycleSource}`;
     assert.match(source, /function dispose\(\)/, `${engineName} should define dispose()`);
-    assert.match(source, new RegExp(`window\\.${engineName}\\s*=\\s*\\{\\s*initApp,\\s*dispose\\s*\\}`), `${engineName} should expose dispose()`);
+    assert.doesNotMatch(source, /window\.[A-Za-z]+(?:Model|Sensitivity)\s*=/, `${engineName} should not register a window global`);
+    assert.doesNotMatch(source, /module\.exports/, `${engineName} is an ES module`);
     assert.match(source, /createFinanceEngineLifecycle/, `${engineName} should use the shared lifecycle boundary`);
     assert.match(lifecycleBoundary, /AbortController|\.abort\(\)/, `${engineName} should abort listeners and async work`);
     assert.match(lifecycleBoundary, /\.disconnect\(\)/, `${engineName} should disconnect observers`);

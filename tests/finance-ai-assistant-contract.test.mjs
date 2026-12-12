@@ -1437,7 +1437,9 @@ test("finance AI assistant public demo is a read-only simulated chat", async () 
 test("finance AI assistant is styled and isolated from global assistant", async () => {
   const styles = await readProjectFile("src/app/globals.css");
   const shell = await readProjectFile("src/components/ClientShell.tsx");
-  const sitemap = await readProjectFile("src/app/sitemap.ts");
+  const { default: sitemap } = await import("../src/app/sitemap.ts");
+  const { getRouteChrome } = await import("../src/lib/site/route-chrome.ts");
+  const { siteUrl } = await import("../src/lib/site/config.ts");
   const content = await readProjectFile("src/lib/data/thinkingLabContent.ts");
 
   assert.match(styles, /\.finance-ai-page/);
@@ -1446,11 +1448,14 @@ test("finance AI assistant is styled and isolated from global assistant", async 
   assert.match(styles, /\.finance-ai-chart-card/);
   assert.match(styles, /\.finance-ai-chart-host/);
   assert.match(styles, /@media \(max-width: 760px\)/);
-  assert.match(shell, /\/finance\/finance-ai-assistant/);
-  assert.match(shell.match(/function shouldHideAssistant[\s\S]*?\n}/)?.[0] ?? "", /finance-ai-assistant/);
-  assert.match(sitemap, /\$\{BASE_URL\}\/finance\/finance-ai-assistant/);
-  assert.match(sitemap, /\$\{BASE_URL\}\/finance\/finance-ai-assistant\/demo/);
-  assert.doesNotMatch(sitemap, /\$\{BASE_URL\}\/tools\/finance-ai-assistant/);
+  assert.match(shell, /chrome\.assistant && <ChatWidget \/>/);
+  for (const pathname of ["/finance/finance-ai-assistant/", "/finance/finance-ai-assistant/demo/", "/tools/finance-ai-assistant/"]) {
+    assert.equal(getRouteChrome(pathname).assistant, false, `${pathname} should not stack the site assistant`);
+  }
+  const sitemapUrls = sitemap().map((entry) => entry.url);
+  assert.ok(sitemapUrls.includes(siteUrl("/finance/finance-ai-assistant")));
+  assert.ok(sitemapUrls.includes(siteUrl("/finance/finance-ai-assistant/demo")));
+  assert.equal(sitemapUrls.includes(siteUrl("/tools/finance-ai-assistant")), false);
   assert.doesNotMatch(content, /finance-ai-assistant/);
 });
 

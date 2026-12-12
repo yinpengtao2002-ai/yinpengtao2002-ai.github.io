@@ -54,15 +54,14 @@ test("chat route applies validation before provider calls and returns stable pub
 
 test("chat route safely normalizes an upstream Retry-After", async () => {
   const { parseRetryAfterSeconds } = await import("../src/lib/ai/public-api.ts");
-  const route = await readProjectFile("src/app/api/chat/route.ts");
+  const streamHelper = await readProjectFile("src/lib/ai/streamProvider.ts");
 
   assert.equal(parseRetryAfterSeconds("17"), 17);
   assert.equal(parseRetryAfterSeconds("0"), undefined);
   assert.equal(parseRetryAfterSeconds("999999"), 3_600);
   assert.equal(parseRetryAfterSeconds("not-safe"), undefined);
-  assert.match(route, /lastRetryAfter/);
-  assert.match(route, /parseRetryAfterSeconds\(response\.headers\.get\("Retry-After"\)\)/);
-  assert.doesNotMatch(route, /provider_rate_limited[^\n]+60/);
+  // End-to-end propagation is covered in tests/site-assistant-chat.test.mjs.
+  assert.match(streamHelper, /parseRetryAfterSeconds\(response\.headers\.get\("Retry-After"\)\)/);
 });
 
 test("incremental SSE decoder preserves split UTF-8 JSON and emits done once", async () => {
@@ -89,10 +88,14 @@ test("chat client and server share incremental SSE parsing and cancellation", as
   assert.match(client, /chatAbortControllerRef/);
   assert.match(client, /chatAbortControllerRef\.current\?\.abort\(\)/);
   assert.doesNotMatch(client, /decoder\.decode\(value\);/);
-  assert.match(route, /createProviderSseDecoder/);
+  const streamHelper = await readProjectFile("src/lib/ai/streamProvider.ts");
+  const sse = await readProjectFile("src/lib/ai/sse.ts");
+  assert.match(route, /createSiteSseStream/);
+  assert.match(streamHelper, /createProviderSseDecoder/);
+  assert.match(streamHelper, /encodeSiteSseEvent/);
   assert.match(route, /STREAM_IDLE_TIMEOUT_MS\s*=\s*30_000/);
   assert.match(route, /STREAM_TOTAL_TIMEOUT_MS\s*=\s*120_000/);
-  assert.equal((route.match(/data: \[DONE\]/g) ?? []).length, 1);
+  assert.equal((sse.match(/data: \[DONE\]/g) ?? []).length, 1, "the site SSE terminator is encoded in one place");
 });
 
 test("finance AI bounds request size and questions and exposes no diagnostic provider mode", async () => {
