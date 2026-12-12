@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
+import { readRouteStylesheets } from "./helpers/site-stylesheets.mjs";
 
 async function readProjectFile(path) {
   return readFile(new URL(`../${path}`, import.meta.url), "utf8");
@@ -42,7 +43,7 @@ test("AI vocabulary card tool is exposed as an independent tool route", async ()
 
 test("AI vocabulary card results use a one-card spaced-memory flow", async () => {
   const client = await readProjectFile("src/app/tools/study-cards/StudyCardsTool.tsx");
-  const styles = await readProjectFile("src/app/globals.css");
+  const styles = await readRouteStylesheets("studyCards");
 
   assert.match(client, /type VocabularyCard/);
   assert.match(client, /word: string/);

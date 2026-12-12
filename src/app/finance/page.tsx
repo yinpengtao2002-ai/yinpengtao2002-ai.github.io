@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
 import FinanceModelLibrary from "@/components/finance/FinanceModelLibrary";
+// Imported here, not in a finance layout: the full-screen finance tools must not load it.
+import "./finance-library.css";
 
 export const metadata: Metadata = {
   title: "财务模型",

@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { ArrowRight, Home } from "lucide-react";
+import "./not-found.css";
 
 const NOT_FOUND_LINKS = [
   { href: "/finance", label: "财务模型", description: "预算复盘、单车归因、趋势和利润推演" },

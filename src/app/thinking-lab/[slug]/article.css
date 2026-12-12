@@ -1,0 +1,287 @@
+/* Route stylesheet, loaded after globals.css. @reference emits nothing; it routes this
+   file through the same Tailwind / Lightning CSS pass as globals.css (color-mix fallbacks). */
+@reference "tailwindcss";
+
+/* Article reader */
+.article-reader {
+  min-height: 100vh;
+  min-height: 100dvh;
+  background: var(--background);
+  color: var(--foreground);
+}
+
+.article-reader-header {
+  position: sticky;
+  top: 0;
+  z-index: 50;
+  border-bottom: 1px solid color-mix(in srgb, var(--foreground) 7%, var(--border));
+  background: color-mix(in srgb, var(--background) 88%, transparent);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+  font-family: var(--font-poppins);
+}
+
+.article-reader-header-inner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 10px 24px;
+}
+
+.article-reader-nav-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  color: color-mix(in srgb, var(--foreground) 62%, var(--muted));
+  cursor: pointer;
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: 600;
+  margin-inline: -10px;
+  padding: 0 10px;
+  text-decoration: none;
+  transition:
+    background 0.18s ease,
+    color 0.18s ease;
+}
+
+.article-reader-nav-button svg {
+  width: 15px;
+  height: 15px;
+}
+
+.article-reader-nav-button:hover {
+  background: color-mix(in srgb, var(--foreground) 5%, transparent);
+  color: var(--foreground);
+}
+
+.article-reader-section-label {
+  color: color-mix(in srgb, var(--foreground) 42%, var(--muted));
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}
+
+.article-reader-body {
+  max-width: 720px;
+  margin: 0 auto;
+  padding: clamp(40px, 7vh, 64px) 24px 96px;
+}
+
+.article-reader-title {
+  margin-bottom: 18px;
+  color: var(--foreground);
+  font-family: var(--font-hero-display);
+  font-size: clamp(1.9rem, 4.2vw, 2.75rem);
+  font-weight: 600;
+  line-height: 1.22;
+  letter-spacing: 0;
+}
+
+.article-reader-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  margin-bottom: 40px;
+  border-bottom: 1px solid var(--border);
+  padding-bottom: 24px;
+  color: color-mix(in srgb, var(--foreground) 52%, var(--muted));
+  font-family: var(--font-poppins);
+  font-size: 13.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.article-reader-meta-dot {
+  color: color-mix(in srgb, var(--muted) 60%, var(--border));
+}
+
+.article-toc {
+  margin: 0 0 36px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--card);
+  padding: 16px 20px;
+  font-family: var(--font-poppins);
+}
+
+.article-toc-title {
+  margin-bottom: 10px;
+  color: color-mix(in srgb, var(--foreground) 46%, var(--muted));
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+}
+
+.article-toc-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+}
+
+.article-toc-link {
+  padding-left: var(--toc-indent, 0px);
+  transition: color 0.18s ease;
+}
+
+.article-toc-link:hover {
+  color: var(--foreground);
+}
+
+@media (min-width: 1240px) {
+  .article-toc {
+    position: fixed;
+    top: 128px;
+    left: max(24px, calc(50% - 360px - 220px));
+    width: 180px;
+    max-height: calc(100dvh - 180px);
+    overflow-y: auto;
+    margin: 0;
+    border: 0;
+    background: none;
+    padding: 0;
+  }
+
+  .article-toc-list {
+    display: grid;
+    gap: 0;
+    border-left: 1px solid var(--border);
+  }
+
+  .article-toc-link {
+    margin-left: -1px;
+    border-left: 2px solid transparent;
+    padding: 5px 0 5px calc(12px + var(--toc-indent, 0px));
+  }
+
+  .article-toc-link[aria-current="location"] {
+    border-left-color: var(--accent);
+  }
+}
+
+.article-reader-footer {
+  display: flex;
+  justify-content: center;
+  margin-top: 64px;
+  border-top: 1px solid var(--border);
+  padding-top: 28px;
+  font-family: var(--font-poppins);
+}
+
+.article-reader-back-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 38px;
+  border: 1px solid color-mix(in srgb, var(--foreground) 9%, var(--border));
+  border-radius: 999px;
+  background: var(--card);
+  color: color-mix(in srgb, var(--foreground) 76%, var(--muted));
+  cursor: pointer;
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: 600;
+  padding: 0 16px;
+  transition:
+    border-color 0.18s ease,
+    color 0.18s ease,
+    transform 0.18s ease;
+}
+
+.article-reader-back-pill svg {
+  width: 15px;
+  height: 15px;
+}
+
+.article-reader-back-pill:hover {
+  border-color: color-mix(in srgb, var(--accent) 36%, var(--border));
+  color: var(--foreground);
+  transform: translateY(-1px);
+}
+
+@media (max-width: 640px) {
+  .article-reader-header-inner {
+    padding: 8px 18px;
+  }
+
+  .article-reader-body {
+    padding: 32px 18px 88px;
+  }
+
+  .article-reader-meta {
+    margin-bottom: 28px;
+    padding-bottom: 18px;
+  }
+}
+
+.article-reading-progress {
+  width: 100%;
+  height: 2px;
+  overflow: hidden;
+  background: color-mix(in srgb, var(--border) 72%, transparent);
+}
+
+.article-reading-progress span {
+  display: block;
+  width: 100%;
+  height: 100%;
+  transform-origin: left center;
+  background: linear-gradient(
+    90deg,
+    var(--accent),
+    color-mix(in srgb, var(--accent-secondary) 72%, var(--accent))
+  );
+  transition: transform 120ms ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .article-reading-progress span {
+    transition: none;
+  }
+}
+
+.notion-article .katex {
+  font-size: 1em;
+}
+
+.notion-article .katex-display {
+  max-width: 100%;
+  margin: 0.8em 0;
+  padding: 0.25em 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+
+.notion-article .katex-display>.katex {
+  white-space: nowrap;
+}
+
+.mermaid-chart-card {
+  display: flex;
+  justify-content: center;
+  margin: 24px 0;
+  padding: 24px;
+  overflow-x: auto;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.mermaid-chart-svg {
+  min-width: max-content;
+}
+
+.mermaid-chart-status {
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1.6;
+  text-align: center;
+}

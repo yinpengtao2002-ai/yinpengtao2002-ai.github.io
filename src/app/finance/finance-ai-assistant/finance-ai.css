@@ -1,0 +1,1415 @@
+/* Route stylesheet, loaded after globals.css. @reference emits nothing; it routes this
+   file through the same Tailwind / Lightning CSS pass as globals.css (color-mix fallbacks). */
+@reference "tailwindcss";
+
+.finance-ai-page {
+  min-height: 100dvh;
+  overflow: visible;
+  background: var(--finance-ai-page-surface);
+  color: var(--foreground);
+  display: flex;
+  align-items: stretch;
+  justify-content: center;
+  padding: 0;
+  font-family: var(--font-poppins);
+}
+
+.finance-ai-assistant-panel {
+  width: 100%;
+  min-height: 0;
+  min-height: 100dvh;
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  display: flex;
+  flex-direction: column;
+  background: transparent;
+  box-shadow: none;
+  overflow: visible;
+}
+
+.finance-ai-conversation-demo {
+  min-height: 100dvh;
+}
+
+.finance-ai-chat-header {
+  width: min(1120px, calc(100% - 44px));
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  border-bottom: 0;
+  margin: 0 auto;
+  padding: 14px 0 10px;
+  background: transparent;
+  backdrop-filter: none;
+}
+
+.finance-ai-readonly-pill {
+  min-height: 34px;
+  border: 1px solid color-mix(in srgb, var(--accent) 34%, var(--border));
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  background: color-mix(in srgb, var(--accent) 9%, var(--card));
+  color: color-mix(in srgb, var(--accent) 78%, var(--foreground));
+  flex: 0 0 auto;
+  font-size: 0.78rem;
+  font-weight: 850;
+  line-height: 1;
+  padding: 0 12px;
+}
+
+.finance-ai-readonly-pill svg {
+  width: 15px;
+  height: 15px;
+}
+
+/* Keep the read-only pill clear of the fixed top-right back button. */
+@media (min-width: 761px) {
+  .finance-ai-conversation-demo .finance-ai-chat-header {
+    padding-right: max(0px, calc(232px - (100vw - min(1120px, 100vw - 44px)) / 2));
+  }
+}
+
+.finance-ai-assistant-panel.is-ready .finance-ai-chat-header {
+  min-height: 0;
+  justify-content: flex-end;
+  padding: 6px var(--finance-ai-ready-header-action-clearance) 4px 0;
+}
+
+.finance-ai-assistant-panel.is-ready .finance-ai-chat-header .finance-ai-avatar,
+.finance-ai-assistant-panel.is-ready .finance-ai-header-copy {
+  display: none;
+}
+
+.finance-ai-avatar {
+  width: 58px;
+  height: 58px;
+  flex: 0 0 auto;
+  border: 1px solid var(--finance-ai-avatar-border);
+  border-radius: 18px;
+  display: block;
+  overflow: hidden;
+  background: var(--finance-ai-avatar-bg);
+  box-shadow: var(--finance-ai-avatar-shadow);
+}
+
+.finance-ai-avatar img,
+.finance-ai-avatar-mini img {
+  width: 100%;
+  height: 100%;
+  display: block;
+  object-fit: cover;
+  object-position: center;
+}
+
+.finance-ai-avatar-mini {
+  width: 32px;
+  height: 32px;
+  border: 1px solid var(--finance-ai-avatar-mini-border);
+  border-radius: 11px;
+  display: inline-block;
+  flex: 0 0 auto;
+  overflow: hidden;
+  background: var(--finance-ai-avatar-mini-bg);
+  box-shadow: var(--finance-ai-avatar-mini-shadow);
+}
+
+.finance-ai-header-copy {
+  min-width: 0;
+  flex: 1;
+}
+
+.finance-ai-kicker {
+  margin: 0 0 5px;
+  color: var(--accent);
+  font-size: 0.76rem;
+  font-weight: 800;
+  letter-spacing: 0;
+  text-transform: uppercase;
+}
+
+.finance-ai-chat-header h1 {
+  margin: 0;
+  color: var(--foreground);
+  font-size: clamp(1.2rem, 1.7vw, 1.52rem);
+  letter-spacing: 0;
+  line-height: 1.15;
+}
+
+.finance-ai-header-copy > p:not(.finance-ai-kicker) {
+  max-width: 620px;
+  margin: 7px 0 0;
+  color: color-mix(in srgb, var(--foreground) 58%, var(--muted));
+  font-size: 0.88rem;
+  line-height: 1.55;
+}
+
+.finance-ai-header-actions {
+  display: inline-flex;
+  gap: 8px;
+}
+
+.finance-ai-icon-button,
+.finance-ai-composer button,
+.finance-ai-template-button {
+  width: 42px;
+  height: 42px;
+  border: 1px solid color-mix(in srgb, var(--border) 82%, var(--foreground));
+  border-radius: 14px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--card);
+  color: var(--foreground);
+  cursor: pointer;
+}
+
+.finance-ai-icon-button svg,
+.finance-ai-composer button svg,
+.finance-ai-template-button svg {
+  width: 18px;
+  height: 18px;
+}
+
+.finance-ai-empty-state {
+  width: 100%;
+  flex: 1 0 auto;
+  display: grid;
+  place-items: start center;
+  align-items: start;
+  justify-items: center;
+  padding: clamp(16px, 4vh, 34px) 22px 24px;
+}
+
+.finance-ai-empty-card {
+  width: min(740px, 100%);
+  border: 1px solid color-mix(in srgb, var(--border) 84%, transparent);
+  border-radius: 22px;
+  background: var(--finance-ai-empty-card-bg);
+  box-shadow: var(--finance-ai-empty-card-shadow);
+  padding: clamp(24px, 4vw, 36px);
+  text-align: center;
+}
+
+.finance-ai-empty-card .finance-ai-avatar {
+  width: 72px;
+  height: 72px;
+  border-radius: 22px;
+  margin: 0 auto 18px;
+}
+
+.finance-ai-empty-card h2 {
+  margin: 0;
+  color: var(--foreground);
+  font-size: clamp(1.55rem, 3vw, 2.05rem);
+  letter-spacing: 0;
+  line-height: 1.18;
+}
+
+.finance-ai-empty-card > p:not(.finance-ai-kicker) {
+  max-width: 460px;
+  margin: 12px auto 0;
+  color: color-mix(in srgb, var(--foreground) 60%, var(--muted));
+  font-size: 0.94rem;
+  line-height: 1.75;
+}
+
+.finance-ai-assistant-panel.is-ready .finance-ai-chat {
+  padding-top: 10px;
+}
+
+.finance-ai-upload-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  min-width: 0;
+  margin-top: 24px;
+}
+
+.finance-ai-upload-chip,
+.finance-ai-template-button {
+  min-height: 44px;
+  border: 1px solid color-mix(in srgb, var(--border) 86%, var(--muted));
+  border-radius: 999px;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+  padding: 0 14px;
+  color: color-mix(in srgb, var(--foreground) 68%, var(--muted));
+  font-size: 0.88rem;
+}
+
+.finance-ai-upload-chip {
+  flex: 0 0 auto;
+  border-color: var(--finance-ai-upload-chip-border);
+  background: var(--finance-ai-upload-chip-bg);
+  box-shadow: var(--finance-ai-upload-chip-shadow);
+  color: var(--finance-ai-upload-chip-text);
+  cursor: pointer;
+  font-weight: 800;
+  padding-inline: 22px;
+}
+
+.finance-ai-template-button {
+  width: auto;
+  flex: 0 0 auto;
+  background: var(--finance-ai-template-button-bg);
+  font: inherit;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.finance-ai-demo-effect-button {
+  color: color-mix(in srgb, var(--accent) 78%, var(--foreground));
+}
+
+.finance-ai-upload-chip svg,
+.finance-ai-template-button svg {
+  width: 18px;
+  height: 18px;
+  flex: 0 0 auto;
+}
+
+.finance-ai-upload-workbench {
+  width: min(1180px, 100%);
+  border: 1px solid color-mix(in srgb, var(--border) 82%, transparent);
+  border-radius: 24px;
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(320px, 0.8fr);
+  gap: clamp(20px, 3vw, 34px);
+  align-items: stretch;
+  background: var(--finance-ai-upload-workbench-bg);
+  box-shadow: var(--finance-ai-upload-workbench-shadow);
+  padding: clamp(18px, 3vw, 30px);
+}
+
+.finance-ai-upload-main {
+  min-width: 0;
+  display: flex;
+}
+
+.finance-ai-upload-dropzone {
+  width: 100%;
+  min-height: min(300px, 50vh);
+  border: 1.5px dashed color-mix(in srgb, var(--accent) 48%, var(--border));
+  border-radius: 22px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  background: var(--finance-ai-upload-dropzone-bg);
+  padding: clamp(22px, 3vw, 34px);
+  text-align: center;
+}
+
+.finance-ai-upload-dropzone.is-dragging {
+  border-color: color-mix(in srgb, var(--accent) 72%, var(--border));
+  background: var(--finance-ai-upload-dropzone-active-bg);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 16%, transparent);
+}
+
+.finance-ai-upload-dropzone .finance-ai-avatar {
+  width: 70px;
+  height: 70px;
+  border-radius: 22px;
+  margin-bottom: 14px;
+}
+
+.finance-ai-upload-dropzone h2 {
+  margin: 0;
+  color: var(--foreground);
+  font-size: clamp(1.35rem, 2.6vw, 1.85rem);
+  letter-spacing: 0;
+  line-height: 1.18;
+}
+
+.finance-ai-upload-demo-link {
+  min-height: 32px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 14px;
+  color: color-mix(in srgb, var(--accent) 82%, var(--foreground));
+  font-size: 0.88rem;
+  font-weight: 800;
+  text-decoration: none;
+}
+
+.finance-ai-upload-demo-link svg {
+  width: 16px;
+  height: 16px;
+}
+
+.finance-ai-upload-preview-list {
+  border-left: 1px solid color-mix(in srgb, var(--border) 88%, transparent);
+  display: grid;
+  align-content: center;
+  gap: 14px;
+  padding-left: clamp(20px, 3.2vw, 34px);
+}
+
+.finance-ai-empty-preview-card {
+  min-height: 126px;
+  border: 1px solid color-mix(in srgb, var(--border) 84%, transparent);
+  border-radius: 16px;
+  display: grid;
+  grid-template-columns: minmax(0, 0.86fr) minmax(178px, 1.14fr);
+  gap: 14px;
+  align-items: center;
+  background: var(--finance-ai-empty-preview-bg);
+  box-shadow: var(--finance-ai-chart-shadow);
+  overflow: hidden;
+  padding: 13px 13px 13px 16px;
+}
+
+.finance-ai-empty-preview-copy span {
+  display: inline-flex;
+  width: fit-content;
+  border-radius: 999px;
+  background: var(--finance-ai-empty-preview-label-bg);
+  color: color-mix(in srgb, var(--accent) 82%, var(--foreground));
+  font-size: 0.72rem;
+  font-weight: 850;
+  line-height: 1;
+  padding: 6px 9px;
+}
+
+.finance-ai-empty-preview-copy h3 {
+  margin: 10px 0 0;
+  color: var(--foreground);
+  font-size: 0.95rem;
+  line-height: 1.32;
+  letter-spacing: 0;
+}
+
+.finance-ai-empty-preview-chart {
+  width: 100%;
+  min-height: 104px;
+  height: 104px;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.finance-ai-empty-preview-chart .modebar,
+.finance-ai-empty-preview-chart .infolayer {
+  display: none;
+}
+
+.finance-ai-warning,
+.finance-ai-error,
+.finance-ai-session-note {
+  color: color-mix(in srgb, var(--foreground) 60%, var(--muted));
+  font-size: 0.9rem;
+  line-height: 1.6;
+  padding: 0;
+}
+
+.finance-ai-error {
+  color: var(--finance-ai-error-text);
+}
+
+.finance-ai-chat {
+  width: min(1120px, 100%);
+  margin: 0 auto;
+  flex: 1 0 auto;
+  min-height: 0;
+  overflow-y: visible;
+  overflow-x: clip;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  padding: 24px 22px 18px;
+  scroll-behavior: smooth;
+}
+
+.finance-ai-message {
+  display: flex;
+  align-items: flex-end;
+  gap: 9px;
+}
+
+.finance-ai-message.is-user {
+  justify-content: flex-end;
+}
+
+.finance-ai-message.is-assistant {
+  justify-content: flex-start;
+}
+
+.finance-ai-message-bubble {
+  width: min(780px, calc(100% - 40px));
+  border: 0;
+  border-radius: 16px;
+  background: transparent;
+  box-shadow: none;
+  padding: 4px 0;
+}
+
+.finance-ai-message.is-user .finance-ai-message-bubble {
+  width: fit-content;
+  max-width: min(620px, 82%);
+  margin-left: auto;
+  border: 1px solid color-mix(in srgb, var(--border) 84%, transparent);
+  border-radius: 18px;
+  background: var(--finance-ai-user-message-bg);
+  color: var(--foreground);
+  padding: 13px 16px;
+}
+
+.finance-ai-message.is-assistant .finance-ai-message-bubble {
+  width: 100%;
+  color: var(--foreground);
+}
+
+.finance-ai-message-bubble p {
+  margin: 0;
+  font-size: 0.95rem;
+  line-height: 1.68;
+}
+
+.finance-ai-markdown {
+  color: inherit;
+  font-size: 0.95rem;
+  line-height: 1.68;
+}
+
+.finance-ai-markdown > :first-child {
+  margin-top: 0;
+}
+
+.finance-ai-markdown > :last-child {
+  margin-bottom: 0;
+}
+
+.finance-ai-markdown p {
+  margin: 0.42em 0;
+}
+
+.finance-ai-markdown strong {
+  color: var(--foreground);
+  font-weight: 760;
+}
+
+.finance-ai-markdown ul,
+.finance-ai-markdown ol {
+  margin: 0.5em 0;
+  padding-left: 1.2em;
+}
+
+.finance-ai-markdown li {
+  margin: 0.2em 0;
+}
+
+.finance-ai-markdown a {
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.finance-ai-markdown code {
+  border: 1px solid color-mix(in srgb, var(--border) 82%, transparent);
+  border-radius: 4px;
+  background: var(--finance-ai-inline-code-bg);
+  font-size: 0.88em;
+  padding: 1px 5px;
+}
+
+.finance-ai-markdown pre {
+  overflow: auto;
+  margin: 0.6em 0;
+}
+
+.finance-ai-markdown pre code {
+  display: block;
+  padding: 10px 12px;
+}
+
+.finance-ai-markdown .katex-display {
+  margin: 0.65em 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+
+.finance-ai-message-bubble small {
+  display: block;
+  margin-top: 12px;
+  color: color-mix(in srgb, var(--foreground) 54%, var(--muted));
+  line-height: 1.6;
+}
+
+.finance-ai-header-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  border: 1px solid color-mix(in srgb, var(--border) 82%, var(--foreground));
+  border-radius: 999px;
+  background: var(--card);
+  color: var(--foreground);
+  cursor: pointer;
+  font: inherit;
+  font-size: 0.82rem;
+  font-weight: 650;
+  padding: 0 12px;
+  white-space: nowrap;
+  transition: border-color 0.18s ease, background 0.18s ease;
+}
+
+.finance-ai-header-action svg {
+  width: 15px;
+  height: 15px;
+}
+
+.finance-ai-header-action:hover {
+  border-color: color-mix(in srgb, var(--accent) 42%, var(--border));
+  background: color-mix(in srgb, var(--accent) 6%, var(--card));
+}
+
+@media (max-width: 760px) {
+  .finance-ai-header-action {
+    width: 38px;
+    height: 38px;
+    justify-content: center;
+    padding: 0;
+  }
+
+  .finance-ai-header-action span {
+    display: none;
+  }
+}
+
+.finance-ai-suggestions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.finance-ai-suggestion {
+  border: 1px solid color-mix(in srgb, var(--accent) 30%, var(--border));
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--accent) 6%, var(--card));
+  color: color-mix(in srgb, var(--foreground) 86%, var(--accent));
+  cursor: pointer;
+  font: inherit;
+  font-size: 0.84rem;
+  font-weight: 600;
+  line-height: 1.4;
+  padding: 7px 13px;
+  text-align: left;
+  transition: border-color 0.18s ease, background 0.18s ease, transform 0.18s ease;
+}
+
+.finance-ai-suggestion:hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--accent) 55%, var(--border));
+  background: color-mix(in srgb, var(--accent) 12%, var(--card));
+  transform: translateY(-1px);
+}
+
+.finance-ai-suggestion:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
+.finance-ai-message-section {
+  display: grid;
+  gap: 12px;
+}
+
+.finance-ai-chart-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin-top: 14px;
+}
+
+.finance-ai-chart-card {
+  border: 1px solid var(--finance-ai-chart-border);
+  border-radius: 8px;
+  background: var(--finance-ai-chart-surface);
+  padding: 10px;
+  box-shadow: var(--finance-ai-chart-shadow);
+}
+
+.finance-ai-chart-grid .finance-ai-chart-card:only-child:not(.is-large) {
+  grid-column: 1 / -1;
+  width: 100%;
+}
+
+.finance-ai-chart-card.is-large {
+  grid-column: 1 / -1;
+}
+
+.finance-ai-chart-card.is-detail_table {
+  padding: 12px;
+}
+
+.finance-ai-chart-card.is-large .finance-ai-chart-host {
+  min-height: 300px;
+}
+
+.finance-ai-chart-card.is-medium .finance-ai-chart-host {
+  min-height: 220px;
+}
+
+.finance-ai-chart-card-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 4px;
+}
+
+.finance-ai-chart-card h2 {
+  min-width: 0;
+  margin: 0;
+  color: var(--foreground);
+  font-size: 0.88rem;
+  letter-spacing: 0;
+  line-height: 1.35;
+}
+
+.finance-ai-chart-host {
+  width: 100%;
+  min-height: 210px;
+  background: transparent;
+}
+
+.finance-ai-upload-preview-list .finance-chart-accessibility {
+  display: none;
+}
+
+.finance-ai-detail-table-panel {
+  display: grid;
+  gap: 8px;
+}
+
+.finance-ai-detail-table-count {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  color: color-mix(in srgb, var(--foreground) 56%, var(--muted));
+  font-size: 0.76rem;
+  line-height: 1.4;
+}
+
+.finance-ai-detail-table-status {
+  display: inline-flex;
+  min-width: 0;
+  align-items: center;
+  gap: 8px;
+}
+
+.finance-ai-detail-table-kind {
+  border: 1px solid color-mix(in srgb, var(--finance-ai-chart-border) 76%, transparent);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--finance-ai-chart-surface) 62%, var(--finance-ai-page-surface));
+  color: color-mix(in srgb, var(--foreground) 66%, var(--muted));
+  flex: 0 0 auto;
+  font-size: 0.7rem;
+  font-weight: 900;
+  line-height: 1;
+  padding: 0.26rem 0.48rem;
+}
+
+.finance-ai-detail-table-count button {
+  border: 0;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+  color: color-mix(in srgb, var(--accent) 82%, var(--foreground));
+  cursor: pointer;
+  font: inherit;
+  font-weight: 800;
+  padding: 0.28rem 0.58rem;
+}
+
+.finance-ai-detail-table-wrap {
+  width: 100%;
+  max-height: 430px;
+  overflow: auto;
+  border: 1px solid color-mix(in srgb, var(--finance-ai-chart-border) 84%, transparent);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--finance-ai-page-surface) 90%, var(--card));
+}
+
+.finance-ai-detail-table {
+  width: 100%;
+  min-width: 760px;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: 0.78rem;
+  line-height: 1.42;
+}
+
+.finance-ai-detail-table th,
+.finance-ai-detail-table td {
+  border-bottom: 1px solid color-mix(in srgb, var(--finance-ai-chart-border) 74%, transparent);
+  padding: 0.58rem 0.62rem;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.finance-ai-detail-table th {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  background: var(--finance-ai-detail-table-header-bg);
+  color: color-mix(in srgb, var(--foreground) 76%, var(--muted));
+  font-weight: 800;
+}
+
+.finance-ai-detail-table .is-numeric {
+  text-align: right;
+}
+
+.finance-ai-detail-table .is-numeric .finance-ai-detail-th-inner {
+  justify-content: flex-end;
+}
+
+.finance-ai-detail-th-inner {
+  position: relative;
+  display: inline-flex;
+  min-width: 0;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+}
+
+.finance-ai-detail-th-inner > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.finance-ai-detail-filter-trigger {
+  width: 26px;
+  height: 24px;
+  border: 1px solid color-mix(in srgb, var(--border) 74%, transparent);
+  border-radius: 6px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0;
+  background: var(--finance-ai-detail-filter-trigger-bg);
+  color: color-mix(in srgb, var(--foreground) 58%, var(--muted));
+  cursor: pointer;
+  flex: 0 0 auto;
+  padding: 0;
+}
+
+.finance-ai-detail-filter-trigger svg {
+  width: 13px;
+  height: 13px;
+}
+
+.finance-ai-detail-filter-trigger .finance-ai-detail-filter-caret {
+  width: 10px;
+  height: 10px;
+  margin-left: -3px;
+}
+
+.finance-ai-detail-filter-trigger:hover,
+.finance-ai-detail-filter-trigger:focus,
+.finance-ai-detail-filter-trigger.is-active,
+.finance-ai-detail-filter-trigger[aria-expanded="true"] {
+  border-color: color-mix(in srgb, var(--accent) 62%, var(--border));
+  background: var(--finance-ai-detail-filter-trigger-active-bg);
+  color: color-mix(in srgb, var(--accent) 82%, var(--foreground));
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 14%, transparent);
+}
+
+.finance-ai-detail-filter-menu {
+  position: fixed;
+  z-index: 80;
+  border: 1px solid color-mix(in srgb, var(--finance-ai-chart-border) 88%, transparent);
+  border-radius: 8px;
+  background: var(--finance-ai-detail-filter-menu-bg);
+  box-shadow: var(--finance-ai-detail-filter-menu-shadow);
+  color: var(--foreground);
+  padding: 10px;
+  text-align: left;
+}
+
+.finance-ai-detail-filter-menu-title {
+  margin: 0 0 8px;
+  color: var(--foreground);
+  font-size: 0.78rem;
+  font-weight: 900;
+}
+
+.finance-ai-detail-number-filter {
+  display: grid;
+  gap: 7px;
+  margin-bottom: 8px;
+  border: 1px solid color-mix(in srgb, var(--border) 66%, transparent);
+  border-radius: 7px;
+  background: var(--finance-ai-detail-number-filter-bg);
+  padding: 8px;
+}
+
+.finance-ai-detail-number-filter label {
+  display: grid;
+  gap: 5px;
+  color: color-mix(in srgb, var(--foreground) 62%, var(--muted));
+  font-size: 0.72rem;
+  font-weight: 800;
+}
+
+.finance-ai-detail-number-filter select,
+.finance-ai-detail-number-inputs input {
+  width: 100%;
+  min-width: 0;
+  border: 1px solid color-mix(in srgb, var(--border) 74%, transparent);
+  border-radius: 6px;
+  background: var(--finance-ai-detail-filter-field-bg);
+  color: var(--foreground);
+  font: inherit;
+  font-size: 0.75rem;
+  outline: none;
+}
+
+.finance-ai-detail-number-filter select {
+  height: 32px;
+  padding: 0 8px;
+}
+
+.finance-ai-detail-number-inputs {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.finance-ai-detail-number-inputs input {
+  height: 32px;
+  padding: 0 8px;
+}
+
+.finance-ai-detail-number-inputs input:only-child {
+  grid-column: 1 / -1;
+}
+
+.finance-ai-detail-number-filter select:focus,
+.finance-ai-detail-number-inputs input:focus {
+  border-color: color-mix(in srgb, var(--accent) 62%, var(--border));
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 13%, transparent);
+}
+
+.finance-ai-detail-filter-search:focus {
+  border-color: color-mix(in srgb, var(--accent) 62%, var(--border));
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 14%, transparent);
+}
+
+.finance-ai-detail-filter-actions,
+.finance-ai-detail-filter-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.finance-ai-detail-filter-actions button,
+.finance-ai-detail-filter-footer button {
+  border: 1px solid color-mix(in srgb, var(--border) 74%, transparent);
+  border-radius: 6px;
+  background: var(--finance-ai-detail-filter-button-bg);
+  color: color-mix(in srgb, var(--foreground) 72%, var(--muted));
+  cursor: pointer;
+  font: inherit;
+  font-size: 0.74rem;
+  font-weight: 800;
+  padding: 0.38rem 0.52rem;
+}
+
+.finance-ai-detail-filter-actions button:hover,
+.finance-ai-detail-filter-actions button:focus,
+.finance-ai-detail-filter-footer button:hover,
+.finance-ai-detail-filter-footer button:focus {
+  border-color: color-mix(in srgb, var(--accent) 58%, var(--border));
+  color: color-mix(in srgb, var(--accent) 82%, var(--foreground));
+}
+
+.finance-ai-detail-filter-footer button.primary {
+  border-color: color-mix(in srgb, var(--accent) 68%, var(--border));
+  background: var(--finance-ai-detail-filter-primary-button-bg);
+  color: var(--finance-ai-detail-filter-primary-button-text);
+}
+
+.finance-ai-detail-filter-list {
+  max-height: 180px;
+  overflow: auto;
+  margin-top: 8px;
+  border: 1px solid color-mix(in srgb, var(--border) 62%, transparent);
+  border-radius: 7px;
+  background: var(--finance-ai-detail-filter-list-bg);
+}
+
+.finance-ai-detail-filter-option {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+  border-bottom: 1px solid color-mix(in srgb, var(--border) 54%, transparent);
+  color: color-mix(in srgb, var(--foreground) 82%, var(--muted));
+  cursor: pointer;
+  font-size: 0.76rem;
+  font-weight: 700;
+  padding: 0 8px;
+}
+
+.finance-ai-detail-filter-option:last-child {
+  border-bottom: 0;
+}
+
+.finance-ai-detail-filter-option:hover {
+  background: color-mix(in srgb, var(--accent) 7%, transparent);
+}
+
+.finance-ai-detail-filter-option input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.finance-ai-detail-filter-checkmark {
+  width: 16px;
+  height: 16px;
+  border: 1px solid color-mix(in srgb, var(--border) 82%, transparent);
+  border-radius: 4px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--finance-ai-detail-filter-checkmark-bg);
+  color: var(--accent);
+  flex: 0 0 auto;
+  font-size: 0.7rem;
+  font-weight: 900;
+}
+
+.finance-ai-detail-filter-footer {
+  color: color-mix(in srgb, var(--foreground) 54%, var(--muted));
+  font-size: 0.72rem;
+  font-weight: 800;
+}
+
+.finance-ai-detail-filter-footer > div {
+  display: flex;
+  gap: 6px;
+}
+
+.finance-ai-detail-filter-empty {
+  color: color-mix(in srgb, var(--foreground) 54%, var(--muted));
+  font-size: 0.76rem;
+  font-weight: 700;
+  padding: 12px;
+  text-align: center;
+}
+
+.finance-ai-detail-table tbody tr:nth-child(even) {
+  background: var(--finance-ai-detail-table-zebra-bg);
+}
+
+.finance-ai-detail-table tbody tr:hover {
+  background: color-mix(in srgb, var(--accent) 8%, var(--finance-ai-page-surface));
+}
+
+.finance-ai-detail-table td {
+  color: color-mix(in srgb, var(--foreground) 86%, var(--muted));
+}
+
+.finance-ai-detail-table-empty {
+  border: 1px dashed color-mix(in srgb, var(--finance-ai-chart-border) 86%, transparent);
+  border-radius: 8px;
+  color: color-mix(in srgb, var(--foreground) 56%, var(--muted));
+  font-size: 0.84rem;
+  padding: 18px;
+  text-align: center;
+}
+
+.finance-ai-demo-page {
+  min-height: 100vh;
+  background: var(--finance-ai-page-surface);
+  color: var(--foreground);
+  font-family: var(--font-poppins);
+}
+
+.finance-ai-demo-shell {
+  width: min(1180px, calc(100% - 36px));
+  margin: 0 auto;
+  padding: 96px 0 54px;
+}
+
+.finance-ai-demo-header {
+  max-width: 720px;
+  margin-bottom: 22px;
+}
+
+.finance-ai-demo-header h1 {
+  margin: 0;
+  color: var(--foreground);
+  font-size: clamp(1.7rem, 3vw, 2.7rem);
+  letter-spacing: 0;
+  line-height: 1.08;
+}
+
+.finance-ai-demo-header p:last-child {
+  margin-top: 12px;
+  color: color-mix(in srgb, var(--foreground) 58%, var(--muted));
+  font-size: 0.96rem;
+  line-height: 1.65;
+}
+
+.finance-ai-demo-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.finance-ai-demo-card {
+  border: 1px solid var(--finance-ai-chart-border);
+  border-radius: 10px;
+  background: var(--finance-ai-chart-surface);
+  box-shadow: var(--finance-ai-chart-shadow);
+  padding: 14px;
+}
+
+.finance-ai-demo-card.is-large {
+  grid-column: 1 / -1;
+}
+
+.finance-ai-demo-card.is-large .finance-ai-demo-chart-host {
+  min-height: 340px;
+}
+
+.finance-ai-demo-card.is-medium .finance-ai-demo-chart-host {
+  min-height: 280px;
+}
+
+.finance-ai-demo-card.is-small {
+  max-width: min(260px, 100%);
+}
+
+.finance-ai-demo-card.is-small .finance-ai-demo-chart-host {
+  min-height: 104px;
+}
+
+.finance-ai-demo-card-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 8px;
+}
+
+.finance-ai-demo-card-header span {
+  color: var(--accent);
+  font-size: 0.72rem;
+  font-weight: 800;
+}
+
+.finance-ai-demo-card h2 {
+  margin: 3px 0 0;
+  color: var(--foreground);
+  font-size: 0.98rem;
+  letter-spacing: 0;
+  line-height: 1.35;
+}
+
+.finance-ai-demo-chart-host {
+  width: 100%;
+  min-height: 280px;
+  background: transparent;
+}
+
+.finance-ai-demo-card p {
+  margin-top: 10px;
+  color: color-mix(in srgb, var(--foreground) 56%, var(--muted));
+  font-size: 0.86rem;
+  line-height: 1.58;
+}
+
+.finance-ai-composer-dock {
+  position: sticky;
+  bottom: 0;
+  z-index: 30;
+  flex: 0 0 auto;
+  border-top: 1px solid color-mix(in srgb, var(--border) 82%, transparent);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--finance-ai-page-surface) 70%, transparent), var(--finance-ai-page-surface) 44%);
+  padding: 12px 22px 14px;
+}
+
+.finance-ai-composer {
+  width: min(880px, 100%);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 10px;
+  margin: 0 auto;
+  border: 1px solid color-mix(in srgb, var(--border) 80%, var(--accent-secondary));
+  border-radius: 26px;
+  background: var(--finance-ai-composer-bg);
+  box-shadow: var(--finance-ai-composer-shadow);
+  padding: 8px;
+}
+
+.finance-ai-readonly-composer {
+  align-items: center;
+}
+
+.finance-ai-readonly-composer input {
+  min-width: 0;
+  height: 40px;
+  border: 0;
+  background: transparent;
+  color: var(--foreground);
+  cursor: not-allowed;
+  font: inherit;
+  line-height: 1.4;
+  outline: none;
+  padding: 0 10px;
+}
+
+.finance-ai-readonly-composer input:disabled {
+  -webkit-text-fill-color: color-mix(in srgb, var(--foreground) 72%, var(--muted));
+  color: color-mix(in srgb, var(--foreground) 72%, var(--muted));
+  opacity: 1;
+}
+
+.finance-ai-question-input::placeholder {
+  color: color-mix(in srgb, var(--muted) 86%, transparent);
+}
+
+.finance-ai-question-input:disabled {
+  color: var(--muted);
+  cursor: not-allowed;
+}
+
+.finance-ai-composer button {
+  width: 40px;
+  height: 40px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  align-self: end;
+  border-radius: 20px;
+  border-color: var(--finance-ai-composer-button-border);
+  background: var(--finance-ai-composer-button-bg);
+  color: var(--finance-ai-composer-button-text);
+}
+
+.finance-ai-thinking {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.finance-ai-thinking span {
+  min-height: 30px;
+  border: 1px solid color-mix(in srgb, var(--border) 78%, transparent);
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: var(--finance-ai-thinking-chip-bg);
+  color: color-mix(in srgb, var(--foreground) 62%, var(--muted));
+  font-size: 0.82rem;
+  padding: 0 11px;
+}
+
+.finance-ai-composer button:disabled {
+  cursor: not-allowed;
+  opacity: 0.45;
+}
+
+.finance-ai-composer-dock .finance-ai-session-note {
+  width: min(880px, 100%);
+  margin: 8px auto 0;
+  text-align: center;
+  font-size: 0.8rem;
+}
+
+.finance-ai-composer-dock .finance-ai-session-note a {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: color-mix(in srgb, var(--accent) 82%, var(--foreground));
+  font-weight: 850;
+  text-decoration: none;
+}
+
+.finance-ai-composer-dock .finance-ai-session-note a svg {
+  width: 13px;
+  height: 13px;
+}
+
+.finance-ai-spin {
+  animation: finance-ai-spin 0.9s linear infinite;
+}
+
+@media (max-width: 760px) {
+  .finance-ai-page {
+    --finance-ai-mobile-avatar-gutter: 41px;
+    --finance-ai-mobile-assistant-right-gutter: 24px;
+    --finance-ai-ready-header-action-clearance: 116px;
+    padding: 0;
+  }
+
+  .finance-ai-assistant-panel {
+    min-height: 0;
+    border-radius: 0;
+  }
+
+  .finance-ai-chat-header {
+    width: calc(100% - 24px);
+    align-items: flex-start;
+    padding: 12px 0 10px;
+  }
+
+  .finance-ai-assistant-panel:not(.is-ready) .finance-ai-chat-header {
+    padding-top: 70px;
+  }
+
+  .finance-ai-avatar {
+    width: 54px;
+    height: 54px;
+    border-radius: 18px;
+  }
+
+  .finance-ai-header-actions {
+    gap: 6px;
+  }
+
+  .finance-ai-icon-button {
+    width: 38px;
+    height: 38px;
+  }
+
+  .finance-ai-empty-state {
+    padding: 20px 12px 24px;
+  }
+
+  .finance-ai-upload-workbench {
+    border-radius: 18px;
+    grid-template-columns: 1fr;
+    gap: 18px;
+    padding: 14px;
+  }
+
+  .finance-ai-upload-main {
+    gap: 14px;
+  }
+
+  .finance-ai-upload-dropzone {
+    min-height: 260px;
+    border-radius: 16px;
+    padding: 22px 14px;
+  }
+
+  .finance-ai-upload-preview-list {
+    border-left: 0;
+    border-top: 1px solid color-mix(in srgb, var(--border) 88%, transparent);
+    display: none;
+    gap: 12px;
+    padding: 18px 0 0;
+  }
+
+  .finance-ai-empty-preview-card {
+    grid-template-columns: 1fr;
+    min-height: 0;
+    gap: 10px;
+    padding: 14px;
+  }
+
+  .finance-ai-empty-preview-chart {
+    min-height: 112px;
+    height: 112px;
+  }
+
+  .finance-ai-empty-card {
+    border-radius: 18px;
+    padding: 22px 16px;
+  }
+
+  .finance-ai-upload-row {
+    align-items: stretch;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .finance-ai-empty-card .finance-ai-upload-row {
+    align-items: stretch;
+  }
+
+  .finance-ai-empty-card .finance-ai-upload-chip,
+  .finance-ai-empty-card .finance-ai-template-button {
+    justify-content: center;
+    width: 100%;
+  }
+
+  .finance-ai-chat {
+    width: 100%;
+    gap: 16px;
+    padding: 14px 12px 12px;
+  }
+
+  .finance-ai-message {
+    align-items: flex-start;
+  }
+
+  .finance-ai-message.is-assistant {
+    padding-right: var(--finance-ai-mobile-assistant-right-gutter);
+  }
+
+  .finance-ai-message-bubble,
+  .finance-ai-message.is-assistant .finance-ai-message-bubble {
+    width: calc(100% - var(--finance-ai-mobile-avatar-gutter));
+  }
+
+  .finance-ai-message.is-user::after {
+    content: "";
+    width: 32px;
+    height: 32px;
+    flex: 0 0 32px;
+  }
+
+  .finance-ai-message.is-user .finance-ai-message-bubble {
+    max-width: min(calc(100% - var(--finance-ai-mobile-avatar-gutter) - 32px), 78%);
+    border-radius: 18px 18px 7px 18px;
+    padding: 11px 14px;
+  }
+
+  .finance-ai-chart-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .finance-ai-chart-host {
+    min-height: 240px;
+  }
+
+  .finance-ai-demo-shell {
+    width: calc(100% - 24px);
+    padding: 78px 0 34px;
+  }
+
+  .finance-ai-demo-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .finance-ai-demo-chart-host {
+    min-height: 260px;
+  }
+
+  .finance-ai-composer {
+    margin: 0 auto;
+  }
+
+  .finance-ai-composer-dock {
+    padding: 10px 12px 12px;
+  }
+}

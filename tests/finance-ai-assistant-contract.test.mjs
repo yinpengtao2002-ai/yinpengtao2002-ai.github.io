@@ -12,6 +12,7 @@ import { filterTableValueBySearchText } from "../src/components/finance/financeA
 import { POST } from "../src/app/api/tools/finance-ai-assistant/route.ts";
 import { POST as POSTAccess } from "../src/app/api/private-tool-access/route.ts";
 import { resetRateLimitForTests } from "../src/lib/security/rate-limit.ts";
+import { readRouteStylesheets } from "./helpers/site-stylesheets.mjs";
 
 process.env.PRIVATE_TOOL_ACCESS_KEY = "test-private-tool-access-key";
 process.env.PRIVATE_TOOL_TOKEN_SECRET = "test-private-tool-token-secret";
@@ -1105,7 +1106,7 @@ test("finance AI assistant bounds browser workbook uploads before local parsing"
 });
 
 test("finance AI assistant collapses non-chat chrome after data is loaded", async () => {
-  const styles = await readProjectFile("src/app/globals.css");
+  const styles = await readRouteStylesheets("financeAi");
 
   assert.match(styles, /--finance-ai-ready-header-action-clearance:\s*156px/);
   assert.match(styles, /\.finance-ai-assistant-panel\.is-ready\s+\.finance-ai-chat-header\s*\{[\s\S]*padding:\s*6px\s+var\(--finance-ai-ready-header-action-clearance\)\s+4px\s+0/s);
@@ -1116,7 +1117,7 @@ test("finance AI assistant collapses non-chat chrome after data is loaded", asyn
 });
 
 test("finance AI assistant chat styles size embedded chart cards", async () => {
-  const styles = await readProjectFile("src/app/globals.css");
+  const styles = await readRouteStylesheets("financeAi");
   const client = await readProjectFile("src/app/tools/finance-ai-assistant/FinanceAIAssistantTool.tsx");
 
   assert.match(styles, /\.finance-ai-page/);
@@ -1140,7 +1141,7 @@ test("finance AI assistant chat styles size embedded chart cards", async () => {
 });
 
 test("finance AI assistant chart surfaces blend with the warm page background", async () => {
-  const styles = await readProjectFile("src/app/globals.css");
+  const styles = await readRouteStylesheets("financeAi");
 
   assert.match(styles, /--finance-ai-page-surface:\s*color-mix\(in srgb,\s*var\(--background\)\s*86%,\s*var\(--border\)\)/);
   assert.match(styles, /--finance-ai-chart-surface:\s*color-mix\(in srgb,\s*var\(--finance-ai-page-surface\)\s*88%,\s*var\(--card\)\)/);
@@ -1180,7 +1181,7 @@ test("finance AI assistant detail tables use Excel-style header filter menus", a
   const client = await readProjectFile("src/app/tools/finance-ai-assistant/FinanceAIAssistantTool.tsx");
   const chartDemo = await readProjectFile("src/app/finance/finance-ai-assistant/chart-demo/FinanceAIChartDemo.tsx");
   const detailTable = await readProjectFile("src/components/finance/FinanceAIDetailTable.tsx");
-  const styles = await readProjectFile("src/app/globals.css");
+  const styles = await readRouteStylesheets("financeAi");
 
   assert.match(client, /FinanceAIDetailTable/);
   assert.match(chartDemo, /FinanceAIDetailTable/);
@@ -1343,7 +1344,7 @@ test("finance AI chart demo page renders all demo chart styles", async () => {
   const page = await readProjectFile("src/app/finance/finance-ai-assistant/chart-demo/page.tsx");
   const client = await readProjectFile("src/app/finance/finance-ai-assistant/chart-demo/FinanceAIChartDemo.tsx");
   const demoSpecs = await readProjectFile("src/lib/finance-ai/chart-demo.ts");
-  const styles = await readProjectFile("src/app/globals.css");
+  const styles = await readRouteStylesheets("financeAi");
 
   assert.match(page, /FinanceAIChartDemo/);
   assert.match(client, /buildFinanceAIChartDemoSpecs/);
@@ -1376,7 +1377,7 @@ test("finance AI assistant public demo is a read-only simulated chat", async () 
   const page = await readProjectFile("src/app/finance/finance-ai-assistant/demo/page.tsx");
   const client = await readProjectFile("src/app/finance/finance-ai-assistant/demo/FinanceAIConversationDemo.tsx");
   const story = await readProjectFile("src/lib/finance-ai/demo-story.js");
-  const styles = await readProjectFile("src/app/globals.css");
+  const styles = await readRouteStylesheets("financeAi");
 
   assert.match(page, /FinanceAIConversationDemo/);
   assert.match(page, /只读示例/);
@@ -1435,7 +1436,7 @@ test("finance AI assistant public demo is a read-only simulated chat", async () 
 });
 
 test("finance AI assistant is styled and isolated from global assistant", async () => {
-  const styles = await readProjectFile("src/app/globals.css");
+  const styles = await readRouteStylesheets("financeAi");
   const shell = await readProjectFile("src/components/ClientShell.tsx");
   const { default: sitemap } = await import("../src/app/sitemap.ts");
   const { getRouteChrome } = await import("../src/lib/site/route-chrome.ts");
@@ -1461,7 +1462,7 @@ test("finance AI assistant is styled and isolated from global assistant", async 
 
 test("finance AI assistant page follows the site chat assistant interaction style", async () => {
   const client = await readProjectFile("src/app/tools/finance-ai-assistant/FinanceAIAssistantTool.tsx");
-  const styles = await readProjectFile("src/app/globals.css");
+  const styles = await readRouteStylesheets("financeAi");
   const financeAIPageBlock = styles.match(/(?:^|\n)\.finance-ai-page\s*\{(?<block>[^}]*)\}/)?.groups?.block ?? "";
   const financeAIChatBlock = styles.match(/(?:^|\n)\.finance-ai-chat\s*\{(?<block>[^}]*)\}/)?.groups?.block ?? "";
   const financeAIComposerDockBlock = styles.match(/(?:^|\n)\.finance-ai-composer-dock\s*\{(?<block>[^}]*)\}/)?.groups?.block ?? "";
@@ -1580,7 +1581,7 @@ test("finance AI assistant page follows the site chat assistant interaction styl
 
 test("finance AI assistant composer accepts long multi-line questions gracefully", async () => {
   const client = await readProjectFile("src/app/tools/finance-ai-assistant/FinanceAIAssistantTool.tsx");
-  const styles = await readProjectFile("src/app/globals.css");
+  const styles = await readRouteStylesheets("financeAi");
 
   assert.match(client, /function resizeFinanceAIQuestionInput\(/);
   assert.match(client, /const questionInputRef = useRef<HTMLTextAreaElement \| null>\(null\)/);
@@ -1594,7 +1595,7 @@ test("finance AI assistant composer accepts long multi-line questions gracefully
 });
 
 test("finance AI assistant mobile chat balances assistant avatar and user bubble gutters", async () => {
-  const styles = await readProjectFile("src/app/globals.css");
+  const styles = await readRouteStylesheets("financeAi");
 
   assert.match(styles, /@media \(max-width:\s*760px\)[\s\S]*--finance-ai-mobile-avatar-gutter:\s*41px/s);
   assert.match(styles, /@media \(max-width:\s*760px\)[\s\S]*--finance-ai-mobile-assistant-right-gutter:\s*24px/s);

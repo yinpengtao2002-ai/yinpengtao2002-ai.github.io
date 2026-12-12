@@ -5,6 +5,10 @@ import { promisify } from "node:util";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { access, mkdir, mkdtemp, readdir, readFile, stat, writeFile } from "node:fs/promises";
+import { readAllSiteStylesheets } from "./helpers/site-stylesheets.mjs";
+
+// Negative checks cover every site stylesheet, not only globals.css.
+const siteStyles = await readAllSiteStylesheets();
 
 const eslintConfig = await readFile(new URL("../eslint.config.mjs", import.meta.url), "utf8");
 const packageJson = await readFile(new URL("../package.json", import.meta.url), "utf8");
@@ -178,8 +182,11 @@ test("legacy animation and hero dead code stays out of the app surface", async (
 });
 
 test("unused legacy UI primitives and feature shells stay removed", async () => {
-  const globals = await readRequiredProjectFile("../src/app/globals.css");
-
+  // The homepage finance carousel and the old product-stage hero were never rendered.
+  await assertProjectFileMissing("../src/components/home/HomeFinanceSection.tsx");
+  await assertProjectFileMissing("../src/components/home/ProductStageVisual.tsx");
+  await assertProjectFileMissing("../public/images/product-stage/home-hero-stage.png");
+  assert.doesNotMatch(siteStyles, /\.home-finance-|\.product-stage-|--home-finance-|--product-stage-|@keyframes\s+home-(?:finance|product-stage)-/);
   await assertProjectFileMissing("../src/components/feature/ArticleCard.tsx");
   await assertProjectFileMissing("../src/components/feature/BackButton.tsx");
   await assertProjectFileMissing("../src/components/feature/SectionCard.tsx");
@@ -199,8 +206,8 @@ test("unused legacy UI primitives and feature shells stay removed", async () => 
 
   const layoutBarrel = await readRequiredProjectFile("../src/components/layout/index.ts");
   assert.doesNotMatch(layoutBarrel, /PageLayout|Section/);
-  assert.doesNotMatch(globals, /\.artifact-(?:card|window|code|chart|image)/);
-  assert.doesNotMatch(globals, /\.card-hover/);
+  assert.doesNotMatch(siteStyles, /\.artifact-(?:card|window|code|chart|image)/);
+  assert.doesNotMatch(siteStyles, /\.card-hover/);
 });
 
 test("TypeScript extension imports are explicit without suppressing the type system", async () => {
@@ -257,7 +264,6 @@ test("interactive viewport media queries use named breakpoint constants", async 
   const breakpoints = await readRequiredProjectFile("../src/lib/responsive/breakpoints.ts");
   const viewportHook = await readRequiredProjectFile("../src/lib/useLowMotionMode.ts");
   const mouseTrail = await readRequiredProjectFile("../src/components/ui/MouseTrail.tsx");
-  const homeFinanceSection = await readRequiredProjectFile("../src/components/home/HomeFinanceSection.tsx");
   const studyCardsTool = await readRequiredProjectFile("../src/app/tools/study-cards/StudyCardsTool.tsx");
 
   assert.match(breakpoints, /SITE_MOBILE_BREAKPOINT_PX\s*=\s*768/);
@@ -273,10 +279,6 @@ test("interactive viewport media queries use named breakpoint constants", async 
 
   assert.match(mouseTrail, /TOUCH_POINTER_QUERY/);
   assert.doesNotMatch(mouseTrail, /matchMedia\("\(pointer: coarse\), \(hover: none\)"\)/);
-
-  assert.match(homeFinanceSection, /SITE_MOBILE_QUERY/);
-  assert.doesNotMatch(homeFinanceSection, /MOBILE_FINANCE_QUERY/);
-  assert.doesNotMatch(homeFinanceSection, /max-width:\s*768px/);
 
   assert.match(studyCardsTool, /STUDY_CARDS_MOBILE_PRACTICE_QUERY/);
   assert.match(studyCardsTool, /STUDY_CARDS_RESULT_PORTRAIT_QUERY/);

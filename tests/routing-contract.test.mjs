@@ -1,11 +1,16 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile, stat } from "node:fs/promises";
+import { readAllSiteStylesheets, readRouteStylesheets } from "./helpers/site-stylesheets.mjs";
 
 const nextConfig = await readFile(new URL("../next.config.ts", import.meta.url), "utf8");
 const packageJson = await readFile(new URL("../package.json", import.meta.url), "utf8");
 const sitemap = await readFile(new URL("../src/app/sitemap.ts", import.meta.url), "utf8");
 const globals = await readFile(new URL("../src/app/globals.css", import.meta.url), "utf8");
+// Removed styles must not come back in any stylesheet, global or route-level.
+const siteStyles = await readAllSiteStylesheets();
+// What /thinking-lab loads, in cascade order: globals.css, then thinking-lab.css.
+const thinkingStyles = await readRouteStylesheets("thinkingLab");
 const clientShell = await readFile(new URL("../src/components/ClientShell.tsx", import.meta.url), "utf8");
 const navigation = await readFile(new URL("../src/components/layout/SiteNavigation.tsx", import.meta.url), "utf8");
 const thinkingClient = await readFile(new URL("../src/components/thinking/ThinkingLabIndex.tsx", import.meta.url), "utf8");
@@ -16,6 +21,7 @@ const subtitleWorkbenchPage = await readFile(
 );
 const { default: buildSitemap } = await import("../src/app/sitemap.ts");
 const { getRouteChrome } = await import("../src/lib/site/route-chrome.ts");
+const { resolveThinkingLabView } = await import("../src/lib/data/thinkingLabView.ts");
 const { siteUrl } = await import("../src/lib/site/config.ts");
 const sitemapUrls = buildSitemap().map((entry) => entry.url);
 const marginAnalysisPage = await readFile(
@@ -44,7 +50,7 @@ test("route transition shell keeps fixed finance tool pages full height", () => 
 });
 
 test("route transition shell does not trap fixed finance tool controls", () => {
-  assert.doesNotMatch(globals, /\.page-transition-shell\s*\{[^}]*will-change:\s*transform/s);
+  assert.doesNotMatch(siteStyles, /\.page-transition-shell\s*\{[^}]*will-change:\s*transform/s);
 });
 
 test("subtitle workbench route opens the hosted app directly instead of embedding it", () => {
@@ -59,10 +65,10 @@ test("subtitle workbench route opens the hosted app directly instead of embeddin
   assert.doesNotMatch(subtitleWorkbenchPage, /直接打开工作台/);
   assert.doesNotMatch(subtitleWorkbenchPage, /subtitle-workbench-topbar/);
   assert.doesNotMatch(subtitleWorkbenchPage, /<h1>/);
-  assert.doesNotMatch(globals, /\.subtitle-workbench-page\s*\{/);
-  assert.doesNotMatch(globals, /\.subtitle-workbench-back-link\s*\{/);
-  assert.doesNotMatch(globals, /\.subtitle-workbench-open-link\s*\{/);
-  assert.doesNotMatch(globals, /\.subtitle-workbench-frame-shell\s*\{/);
+  assert.doesNotMatch(siteStyles, /\.subtitle-workbench-page\s*\{/);
+  assert.doesNotMatch(siteStyles, /\.subtitle-workbench-back-link\s*\{/);
+  assert.doesNotMatch(siteStyles, /\.subtitle-workbench-open-link\s*\{/);
+  assert.doesNotMatch(siteStyles, /\.subtitle-workbench-frame-shell\s*\{/);
   assert.ok(sitemapUrls.includes(siteUrl("/tools/subtitle-workbench")));
   assert.match(thinkingLabContent, /href:\s*"\/tools\/subtitle-workbench"/);
   assert.match(thinkingLabContent, /title:\s*"视频字幕与总结工作台"/);
@@ -82,23 +88,26 @@ test("thinking lab separates usable tools from reading content", () => {
   assert.match(thinkingClient, /thinking-main-grid/);
   assert.match(thinkingClient, /thinking-content-panel/);
   assert.match(thinkingClient, /thinking-tools-panel/);
-  assert.match(thinkingClient, /toolItems/);
-  assert.match(thinkingClient, /contentItems/);
+  const tool = { slug: "study-cards", title: "T", description: "", href: "/tools/study-cards/", source: "hosted-tool" };
+  const article = { slug: "a", title: "A", description: "", href: "/thinking-lab/a/", legacyCategory: "ai" };
+  const view = resolveThinkingLabView([tool, article]);
+  assert.deepEqual(view.toolItems, [tool]);
+  assert.deepEqual(view.visibleArticles, [article]);
   assert.match(thinkingClient, /打开工具/);
   assert.match(thinkingClient, /阅读/);
   assert.match(thinkingClient, /thinking-tool-card/);
   assert.match(thinkingClient, /thinking-article-card/);
   assert.doesNotMatch(thinkingClient, /style=\{\{/);
-  assert.match(globals, /\.thinking-main-grid\s*\{/);
-  assert.match(globals, /\.thinking-content-panel\s*\{/);
-  assert.match(globals, /\.thinking-tools-panel\s*\{/);
-  assert.match(globals, /\.thinking-tool-card\s*\{/);
-  assert.match(globals, /\.thinking-article-card\s*\{/);
+  assert.match(thinkingStyles, /\.thinking-main-grid\s*\{/);
+  assert.match(thinkingStyles, /\.thinking-content-panel\s*\{/);
+  assert.match(thinkingStyles, /\.thinking-tools-panel\s*\{/);
+  assert.match(thinkingStyles, /\.thinking-tool-card\s*\{/);
+  assert.match(thinkingStyles, /\.thinking-article-card\s*\{/);
   assert.doesNotMatch(thinkingClient, /thinking-filters/);
   assert.doesNotMatch(thinkingClient, /thinking-mobile-filters/);
   assert.doesNotMatch(thinkingClient, /thinking-article-head/);
-  assert.doesNotMatch(globals, /\.thinking-filters\s*\{/);
-  assert.doesNotMatch(globals, /\.thinking-article-head/);
+  assert.doesNotMatch(siteStyles, /\.thinking-filters\s*\{/);
+  assert.doesNotMatch(siteStyles, /\.thinking-article-head/);
 });
 
 test("thinking lab is a compact two-column index with article chips and quick tools", () => {
@@ -114,18 +123,18 @@ test("thinking lab is a compact two-column index with article chips and quick to
   assert.doesNotMatch(thinkingClient, />适合</);
   assert.doesNotMatch(thinkingClient, />解决</);
   assert.match(
-    globals,
+    thinkingStyles,
     /\.thinking-index-shell\s*\{[^}]*width:\s*min\(100%\s*-\s*48px,\s*1160px\)/s
   );
   assert.match(
-    globals,
+    thinkingStyles,
     /\.thinking-main-grid\s*\{[^}]*grid-template-columns:\s*minmax\(0,\s*7fr\)\s*minmax\(280px,\s*3fr\)/s
   );
   assert.match(
-    globals,
+    thinkingStyles,
     /\.thinking-index-hero\s*\{[^}]*min-height:\s*clamp\(120px,\s*18vh,\s*160px\)/s
   );
-  assert.doesNotMatch(globals, /\.thinking-tool-detail\s*\{/);
+  assert.doesNotMatch(siteStyles, /\.thinking-tool-detail\s*\{/);
 });
 
 test("goalkeeper landscape game is exposed as a thinking lab tool", async () => {
