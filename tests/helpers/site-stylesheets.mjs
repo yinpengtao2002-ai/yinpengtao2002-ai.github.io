@@ -11,6 +11,8 @@ export const SITE_STYLESHEETS = {
   studyCards: { path: "src/app/tools/study-cards/study-cards.css", importedBy: ["src/app/tools/study-cards/layout.tsx"], owns: [/^study-/] },
   article: { path: "src/app/thinking-lab/[slug]/article.css", importedBy: ["src/app/thinking-lab/[slug]/layout.tsx"], owns: [/^article-/, /^notion-/, /^mermaid-/] },
   financeAi: { path: "src/app/finance/finance-ai-assistant/finance-ai.css", importedBy: ["src/app/finance/finance-ai-assistant/layout.tsx"], owns: [/^finance-ai-/] },
+  thinkingLab: { path: "src/app/thinking-lab/thinking-lab.css", importedBy: ["src/app/thinking-lab/page.tsx"], owns: [/^thinking-/] },
+  financeLibrary: { path: "src/app/finance/finance-library.css", importedBy: ["src/app/finance/page.tsx"], owns: [/^finance-model-/, /^finance-index-/] },
 };
 
 export const ROUTE_STYLESHEET_NAMES = Object.keys(SITE_STYLESHEETS).filter((name) => name !== "globals");

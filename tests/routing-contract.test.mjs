@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile, stat } from "node:fs/promises";
-import { readAllSiteStylesheets } from "./helpers/site-stylesheets.mjs";
+import { readAllSiteStylesheets, readRouteStylesheets } from "./helpers/site-stylesheets.mjs";
 
 const nextConfig = await readFile(new URL("../next.config.ts", import.meta.url), "utf8");
 const packageJson = await readFile(new URL("../package.json", import.meta.url), "utf8");
@@ -9,6 +9,8 @@ const sitemap = await readFile(new URL("../src/app/sitemap.ts", import.meta.url)
 const globals = await readFile(new URL("../src/app/globals.css", import.meta.url), "utf8");
 // Removed styles must not come back in any stylesheet, global or route-level.
 const siteStyles = await readAllSiteStylesheets();
+// What /thinking-lab loads, in cascade order: globals.css, then thinking-lab.css.
+const thinkingStyles = await readRouteStylesheets("thinkingLab");
 const clientShell = await readFile(new URL("../src/components/ClientShell.tsx", import.meta.url), "utf8");
 const navigation = await readFile(new URL("../src/components/layout/SiteNavigation.tsx", import.meta.url), "utf8");
 const thinkingClient = await readFile(new URL("../src/components/thinking/ThinkingLabIndex.tsx", import.meta.url), "utf8");
@@ -96,11 +98,11 @@ test("thinking lab separates usable tools from reading content", () => {
   assert.match(thinkingClient, /thinking-tool-card/);
   assert.match(thinkingClient, /thinking-article-card/);
   assert.doesNotMatch(thinkingClient, /style=\{\{/);
-  assert.match(globals, /\.thinking-main-grid\s*\{/);
-  assert.match(globals, /\.thinking-content-panel\s*\{/);
-  assert.match(globals, /\.thinking-tools-panel\s*\{/);
-  assert.match(globals, /\.thinking-tool-card\s*\{/);
-  assert.match(globals, /\.thinking-article-card\s*\{/);
+  assert.match(thinkingStyles, /\.thinking-main-grid\s*\{/);
+  assert.match(thinkingStyles, /\.thinking-content-panel\s*\{/);
+  assert.match(thinkingStyles, /\.thinking-tools-panel\s*\{/);
+  assert.match(thinkingStyles, /\.thinking-tool-card\s*\{/);
+  assert.match(thinkingStyles, /\.thinking-article-card\s*\{/);
   assert.doesNotMatch(thinkingClient, /thinking-filters/);
   assert.doesNotMatch(thinkingClient, /thinking-mobile-filters/);
   assert.doesNotMatch(thinkingClient, /thinking-article-head/);
@@ -121,15 +123,15 @@ test("thinking lab is a compact two-column index with article chips and quick to
   assert.doesNotMatch(thinkingClient, />适合</);
   assert.doesNotMatch(thinkingClient, />解决</);
   assert.match(
-    globals,
+    thinkingStyles,
     /\.thinking-index-shell\s*\{[^}]*width:\s*min\(100%\s*-\s*48px,\s*1160px\)/s
   );
   assert.match(
-    globals,
+    thinkingStyles,
     /\.thinking-main-grid\s*\{[^}]*grid-template-columns:\s*minmax\(0,\s*7fr\)\s*minmax\(280px,\s*3fr\)/s
   );
   assert.match(
-    globals,
+    thinkingStyles,
     /\.thinking-index-hero\s*\{[^}]*min-height:\s*clamp\(120px,\s*18vh,\s*160px\)/s
   );
   assert.doesNotMatch(siteStyles, /\.thinking-tool-detail\s*\{/);

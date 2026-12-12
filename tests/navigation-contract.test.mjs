@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { readAllSiteStylesheets } from "./helpers/site-stylesheets.mjs";
 
-// Negative checks cover every site stylesheet, not only globals.css.
+// Card styles live in route stylesheets; negative checks cover every stylesheet too.
 const siteStyles = await readAllSiteStylesheets();
 
 const navigation = await readFile(
@@ -24,10 +24,6 @@ const clientShell = await readFile(
 );
 const mouseTrail = await readFile(
   new URL("../src/components/ui/MouseTrail.tsx", import.meta.url),
-  "utf8"
-);
-const globals = await readFile(
-  new URL("../src/app/globals.css", import.meta.url),
   "utf8"
 );
 
@@ -106,12 +102,12 @@ test("decorative mouse trail respects reduced motion and avoids expensive blend 
 });
 
 test("mobile entry cards avoid hover-only tap traps", () => {
-  assert.match(globals, /\.thinking-article-card\s*\{[^}]*touch-action:\s*manipulation/s);
-  assert.match(globals, /\.thinking-tool-card\s*\{[^}]*touch-action:\s*manipulation/s);
-  assert.match(globals, /\.finance-model-card-link\s*\{[^}]*touch-action:\s*manipulation/s);
-  assert.match(globals, /@media\s*\(hover:\s*hover\)\s*and\s*\(pointer:\s*fine\)\s*\{[\s\S]*\.thinking-article-card:hover/s);
-  assert.match(globals, /@media\s*\(hover:\s*hover\)\s*and\s*\(pointer:\s*fine\)\s*\{[\s\S]*\.thinking-tool-card:hover/s);
-  assert.match(globals, /@media\s*\(hover:\s*hover\)\s*and\s*\(pointer:\s*fine\)\s*\{[\s\S]*\.finance-model-card:hover/s);
+  assert.match(siteStyles, /\.thinking-article-card\s*\{[^}]*touch-action:\s*manipulation/s);
+  assert.match(siteStyles, /\.thinking-tool-card\s*\{[^}]*touch-action:\s*manipulation/s);
+  assert.match(siteStyles, /\.finance-model-card-link\s*\{[^}]*touch-action:\s*manipulation/s);
+  assert.match(siteStyles, /@media\s*\(hover:\s*hover\)\s*and\s*\(pointer:\s*fine\)\s*\{[\s\S]*\.thinking-article-card:hover/s);
+  assert.match(siteStyles, /@media\s*\(hover:\s*hover\)\s*and\s*\(pointer:\s*fine\)\s*\{[\s\S]*\.thinking-tool-card:hover/s);
+  assert.match(siteStyles, /@media\s*\(hover:\s*hover\)\s*and\s*\(pointer:\s*fine\)\s*\{[\s\S]*\.finance-model-card:hover/s);
   assert.doesNotMatch(siteStyles, /^\.thinking-article-card:hover/m);
   assert.doesNotMatch(siteStyles, /^\.thinking-tool-card:hover/m);
   assert.doesNotMatch(siteStyles, /^\.finance-model-card:hover/m);

@@ -65,13 +65,16 @@ function ownerOf(className) {
   });
 }
 
-// Route-owned rules that stay global on purpose: a later global `:focus-visible`
-// rule of equal specificity overrides their `outline`, which only holds while
-// they load before it.
+// Route-owned rules that stay global on purpose, because a later global rule of
+// equal specificity must keep overriding them, which only holds while they load
+// before it.
 const KEPT_GLOBAL = new Set([
+  // The global `:focus-visible` outline.
   ".finance-ai-detail-filter-search",
   ".finance-ai-question-input",
   ".study-cards-textarea",
+  // Same element as `.home-shell`, whose mobile `width` must win.
+  ".finance-index-shell",
 ]);
 
 test("each route stylesheet is imported by its own route", async () => {
@@ -85,12 +88,14 @@ test("each route stylesheet is imported by its own route", async () => {
   }
 });
 
-test("route stylesheets only style their own route", async () => {
+test("route stylesheet rules are scoped by their own route's classes", async () => {
   for (const name of ROUTE_STYLESHEET_NAMES) {
     for (const list of styleRuleSelectors(await readStylesheet(name))) {
       for (const selector of splitSelectorList(list)) {
+        // Scoped by one of this route's classes, so it can only match on this route
+        // (it may still reach into a shared component, e.g. a home-only preview override).
         const owners = new Set(classesOf(selector).map(ownerOf).filter(Boolean));
-        assert.deepEqual([...owners], [name], `${SITE_STYLESHEETS[name].path}: "${selector}" should target only ${name} classes`);
+        assert.ok(owners.has(name), `${SITE_STYLESHEETS[name].path}: "${selector}" should be scoped by a ${name} class`);
       }
     }
   }

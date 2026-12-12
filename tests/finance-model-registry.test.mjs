@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
-import { readAllSiteStylesheets } from "./helpers/site-stylesheets.mjs";
+import { readAllSiteStylesheets, readRouteStylesheets } from "./helpers/site-stylesheets.mjs";
 
 // Negative checks cover every site stylesheet, not only globals.css.
 const siteStyles = await readAllSiteStylesheets();
@@ -213,7 +213,8 @@ test("finance model library renders the preview component", async () => {
     new URL("../src/lib/finance/modelRegistry.ts", import.meta.url),
     "utf8"
   );
-  const globals = await readFile(new URL("../src/app/globals.css", import.meta.url), "utf8");
+  // What /finance loads, in cascade order: globals.css, then finance-library.css.
+  const financeStyles = await readRouteStylesheets("financeLibrary");
 
   assert.match(library, /FinanceModelPreview/);
   assert.match(library, /previewImage/);
@@ -225,17 +226,17 @@ test("finance model library renders the preview component", async () => {
   assert.match(library, /测试中/);
   assert.match(preview, /draggable=\{false\}/);
   assert.match(productStage, /draggable=\{false\}/);
-  assertCssRuleHas(globals, ".finance-model-preview-image", [
+  assertCssRuleHas(financeStyles, ".finance-model-preview-image", [
     "pointer-events: none",
     "user-select: none",
     "-webkit-user-drag: none",
   ]);
-  assertCssRuleHas(globals, ".product-stage-image", [
+  assertCssRuleHas(financeStyles, ".product-stage-image", [
     "pointer-events: none",
     "user-select: none",
     "-webkit-user-drag: none",
   ]);
-  assertCssRuleHas(globals, ".finance-model-status-ribbon", [
+  assertCssRuleHas(financeStyles, ".finance-model-status-ribbon", [
     "position: absolute",
     "transform: rotate(45deg)",
     "background: var(--finance-ribbon-bg)",
@@ -248,7 +249,8 @@ test("finance model library uses the previous preview card grid instead of the t
     new URL("../src/components/finance/FinanceModelLibrary.tsx", import.meta.url),
     "utf8"
   );
-  const globals = await readFile(new URL("../src/app/globals.css", import.meta.url), "utf8");
+  // What /finance loads, in cascade order: globals.css, then finance-library.css.
+  const financeStyles = await readRouteStylesheets("financeLibrary");
 
   assert.match(library, /finance-model-library-grid/);
   assert.match(library, /finance-model-card/);
@@ -267,8 +269,8 @@ test("finance model library uses the previous preview card grid instead of the t
   assert.doesNotMatch(library, /finance-model-problem/);
   assert.doesNotMatch(library, /适合场景/);
   assert.doesNotMatch(library, /解决问题/);
-  assert.match(globals, /\.finance-model-library-grid\s*\{/);
-  assert.match(globals, /\.finance-model-card\s*\{/);
+  assert.match(financeStyles, /\.finance-model-library-grid\s*\{/);
+  assert.match(financeStyles, /\.finance-model-card\s*\{/);
   assert.doesNotMatch(siteStyles, /\.finance-model-card-actions\s*\{/);
   assert.doesNotMatch(siteStyles, /\.finance-model-card-demo-link\s*\{/);
   assert.doesNotMatch(siteStyles, /\.finance-model-directory\s*\{/);
@@ -277,20 +279,21 @@ test("finance model library uses the previous preview card grid instead of the t
 });
 
 test("finance compact library uses one-row three-up product cards on desktop", async () => {
-  const globals = await readFile(new URL("../src/app/globals.css", import.meta.url), "utf8");
+  // What /finance loads, in cascade order: globals.css, then finance-library.css.
+  const financeStyles = await readRouteStylesheets("financeLibrary");
 
-  assertCssRuleHas(globals, ".finance-model-library-grid.compact", [
+  assertCssRuleHas(financeStyles, ".finance-model-library-grid.compact", [
     "grid-template-columns: repeat(3, minmax(0, 1fr))",
     "gap: 12px",
   ]);
-  assertCssRuleHas(globals, ".finance-model-preview.compact", [
+  assertCssRuleHas(financeStyles, ".finance-model-preview.compact", [
     "aspect-ratio: 1.85",
   ]);
-  assertCssRuleHas(globals, ".finance-model-library-grid.compact .finance-model-card-summary", [
+  assertCssRuleHas(financeStyles, ".finance-model-library-grid.compact .finance-model-card-summary", [
     "-webkit-line-clamp: 2",
   ]);
   assert.doesNotMatch(
-    globals,
+    financeStyles,
     /\.finance-model-library-grid\.compact\s*\{[^}]*auto-fit/s,
     "compact finance grid should not auto-fit into uneven desktop columns"
   );
@@ -301,7 +304,8 @@ test("finance testing ribbon stays pinned to the preview thumbnail corner on mob
     new URL("../src/components/finance/FinanceModelLibrary.tsx", import.meta.url),
     "utf8"
   );
-  const globals = await readFile(new URL("../src/app/globals.css", import.meta.url), "utf8");
+  // What /finance loads, in cascade order: globals.css, then finance-library.css.
+  const financeStyles = await readRouteStylesheets("financeLibrary");
 
   assert.match(library, /finance-model-preview-frame/);
   assert.match(
@@ -309,18 +313,18 @@ test("finance testing ribbon stays pinned to the preview thumbnail corner on mob
     /<div className="finance-model-preview-frame">[\s\S]*<FinanceModelPreview[\s\S]*finance-model-status-ribbon[\s\S]*<\/div>/,
     "testing ribbon should be rendered inside the preview frame, not as a card-level sibling"
   );
-  assertCssRuleHas(globals, ".finance-model-preview-frame", [
+  assertCssRuleHas(financeStyles, ".finance-model-preview-frame", [
     "position: relative",
     "overflow: hidden",
   ]);
-  assertCssRuleInBlockHas(globals, "@media (max-width: 768px)", ".finance-model-status-ribbon", [
+  assertCssRuleInBlockHas(financeStyles, "@media (max-width: 768px)", ".finance-model-status-ribbon", [
     "top: 8px",
     "right: -26px",
     "left: auto",
     "width: 92px",
   ]);
   assert.doesNotMatch(
-    readCssBlocks(globals, "@media (max-width: 768px)").join("\n"),
+    readCssBlocks(financeStyles, "@media (max-width: 768px)").join("\n"),
     /\.finance-model-status-ribbon\s*\{[^}]*left:\s*22px/s,
     "mobile testing ribbon should not be anchored from the left edge"
   );
@@ -350,7 +354,8 @@ test("finance index page keeps the model library high and readable", async () =>
     new URL("../src/app/finance/page.tsx", import.meta.url),
     "utf8"
   );
-  const globals = await readFile(new URL("../src/app/globals.css", import.meta.url), "utf8");
+  // What /finance loads, in cascade order: globals.css, then finance-library.css.
+  const financeStyles = await readRouteStylesheets("financeLibrary");
 
   assert.match(page, /finance-index-page/);
   assert.match(page, /finance-index-shell/);
@@ -369,15 +374,15 @@ test("finance index page keeps the model library high and readable", async () =>
   assert.doesNotMatch(page, /Finance Models/);
   assert.doesNotMatch(page, /按经营问题进入模型/);
   assert.doesNotMatch(page, /style=\{\{/);
-  assert.match(globals, /\.finance-index-page\s*\{/);
-  assert.match(globals, /\.finance-index-hero\s*\{/);
-  assert.match(globals, /\.finance-index-eyebrow\s*\{/);
-  assert.match(globals, /\.finance-index-title\s*\{/);
+  assert.match(financeStyles, /\.finance-index-page\s*\{/);
+  assert.match(financeStyles, /\.finance-index-hero\s*\{/);
+  assert.match(financeStyles, /\.finance-index-eyebrow\s*\{/);
+  assert.match(financeStyles, /\.finance-index-title\s*\{/);
   assert.doesNotMatch(siteStyles, /\.finance-index-hero-card::before/);
   assert.doesNotMatch(siteStyles, /\.finance-index-hero-card::after/);
   assert.doesNotMatch(siteStyles, /\.finance-index-title-meta\s*\{/);
   assert.doesNotMatch(siteStyles, /\.finance-index-title-copy\s*\{/);
-  assert.match(globals, /\.finance-index-intro\s*\{/);
+  assert.match(financeStyles, /\.finance-index-intro\s*\{/);
   assert.doesNotMatch(siteStyles, /\.finance-index-hero-card\s*\{/);
 });
 

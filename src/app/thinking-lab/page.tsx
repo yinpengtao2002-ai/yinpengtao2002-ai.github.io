@@ -5,6 +5,8 @@ import ThinkingLabIndex from "@/components/thinking/ThinkingLabIndex";
 import ThinkingLabIndexFromSearchParams from "@/components/thinking/ThinkingLabIndexFromSearchParams";
 import { thinkingLabContent } from "@/lib/data/thinkingLabContent";
 import { toThinkingLabEntry } from "@/lib/data/thinkingLabView";
+// Imported here, not in a thinking-lab layout: article pages must not load it.
+import "./thinking-lab.css";
 
 export const metadata: Metadata = {
   title: "工具与思考",
