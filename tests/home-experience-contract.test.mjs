@@ -6,9 +6,7 @@ import { getDisplayCategory, resolveThinkingLabView } from "../src/lib/data/thin
 
 const hero = await readFile(new URL("../src/components/home/CapabilityHero.tsx", import.meta.url), "utf8");
 const homePage = await readFile(new URL("../src/app/page.tsx", import.meta.url), "utf8");
-const productStage = await readFile(new URL("../src/components/home/ProductStageVisual.tsx", import.meta.url), "utf8");
 const heroModelStage = await readFile(new URL("../src/components/home/HeroModelStage.tsx", import.meta.url), "utf8").catch(() => "");
-const financeSection = await readFile(new URL("../src/components/home/HomeFinanceSection.tsx", import.meta.url), "utf8");
 const thinkingSection = await readFile(new URL("../src/components/home/HomeThinkingSection.tsx", import.meta.url), "utf8");
 const thinkingLab = await readFile(new URL("../src/components/thinking/ThinkingLabIndex.tsx", import.meta.url), "utf8");
 const thinkingLabContent = await readFile(new URL("../src/lib/data/thinkingLabContent.ts", import.meta.url), "utf8");
@@ -19,7 +17,7 @@ const homeStyles = await readStylesheet("home");
 const homeRouteStyles = `${globalStyles}\n${homeStyles}`;
 const viewportHook = await readFile(new URL("../src/lib/useLowMotionMode.ts", import.meta.url), "utf8");
 
-const publicHomeCopy = [hero, financeSection, thinkingSection, thinkingLab].join("\n");
+const publicHomeCopy = [hero, thinkingSection, thinkingLab].join("\n");
 
 function cssRule(selector, css = homeStyles, startAt = 0) {
   const selectorIndex = css.indexOf(selector, startAt);
@@ -32,12 +30,6 @@ function cssRule(selector, css = homeStyles, startAt = 0) {
 function mobileCssRule(selector) {
   const mediaIndex = homeStyles.indexOf("@media (max-width: 768px)");
   assert.notEqual(mediaIndex, -1, "Missing mobile media block");
-  return cssRule(selector, homeStyles, mediaIndex);
-}
-
-function shortDesktopCssRule(selector) {
-  const mediaIndex = homeStyles.indexOf("@media (max-height: 820px) and (min-width: 769px)");
-  assert.notEqual(mediaIndex, -1, "Missing short desktop media block");
   return cssRule(selector, homeStyles, mediaIndex);
 }
 
@@ -298,8 +290,6 @@ test("home hero uses an interactive model stage instead of a static question gri
   assert.match(homeStyles, /@keyframes\s+homeHeroStageIn/);
   assert.doesNotMatch(homeRouteStyles, /\.home-hero-stage-glass/);
   assert.doesNotMatch(homeRouteStyles, /@keyframes\s+homeHeroStageFloat/);
-  assert.match(productStage, /分析判断/);
-  assert.doesNotMatch(productStage, /AI 解读/);
   assert.doesNotMatch(hero, /ArtifactCard/);
   assert.doesNotMatch(hero, /CodeArtifact/);
   assert.doesNotMatch(hero, /ChartArtifact/);
@@ -336,7 +326,6 @@ test("home hero arranges floating mini widgets around the Lucas identity", () =>
   assert.doesNotMatch(homeRouteStyles, /\.home-mini-widget-window\s*\{[^}]*right:/s);
   assert.match(homeStyles, /@media\s*\(max-width:\s*1180px\)\s*and\s*\(min-width:\s*769px\)[\s\S]*\.home-hero-floating-widgets\s*\{[\s\S]*display:\s*none/s);
   assert.match(mobileCssRule(".home-hero-floating-widgets"), /display:\s*none/);
-  assert.match(homeRouteStyles, /\.product-stage-visual\s*\{[^}]*z-index:\s*2/s);
   assert.match(homeStyles, /@keyframes\s+home-widget-float/);
   assert.match(homeStyles, /animation:\s*home-widget-float/);
   assert.match(homeStyles, /@keyframes\s+home-bar-breathe/);
@@ -353,7 +342,7 @@ test("home mobile hero keeps the finance CTA card as a compact section", () => {
   assert.match(mobileCssRule(".home-model-library-entry"), /min-height:\s*42px/);
 });
 
-test("home hero stages business-question controls without changing the finance section list", () => {
+test("home hero stages business-question controls", () => {
   assert.match(heroModelStage, /HERO_MODEL_STAGES/);
   assert.match(heroModelStage, /单车为什么变了/);
   assert.match(heroModelStage, /预算偏在哪里/);
@@ -370,11 +359,6 @@ test("home hero stages business-question controls without changing the finance s
   assert.doesNotMatch(hero, /href="#finance"/);
   assert.match(hero, /handleBrowseMore/);
   assert.doesNotMatch(hero, /home-hero-question-card/);
-  assert.doesNotMatch(financeSection, /单车为什么变了/);
-  assert.doesNotMatch(financeSection, /预算偏在哪里/);
-  assert.doesNotMatch(financeSection, /趋势哪里异常/);
-  assert.doesNotMatch(financeSection, /哪个变量最影响利润/);
-  assert.doesNotMatch(financeSection, /让 AI 直接分析/);
 });
 
 test("visitor-facing copy avoids redesign-process language", () => {
@@ -419,163 +403,6 @@ test("mobile hero continue cue stays in normal flow below model cards", () => {
   assert.doesNotMatch(mobileContinueRow, /transform:/);
   assert.match(mobileStagePreview, /min-height:\s*clamp\(124px,\s*18svh,\s*154px\)/);
   assert.match(mobileStageTab, /min-height:\s*44px/);
-});
-
-test("homepage finance section previews models as a composed showcase", () => {
-  assert.match(financeSection, /home-finance-title-card/);
-  assert.match(financeSection, /<h2 className="home-finance-title">\s*问题驱动的模型库\s*<\/h2>/);
-  assert.doesNotMatch(financeSection, /MODEL LIBRARY/);
-  assert.doesNotMatch(financeSection, /Finance Models/);
-  assert.doesNotMatch(financeSection, /home-finance-title-meta/);
-  assert.doesNotMatch(financeSection, /home-finance-title-copy/);
-  assert.doesNotMatch(financeSection, /home-finance-title-prefix/);
-  assert.doesNotMatch(financeSection, /home-finance-title-main/);
-  assert.match(financeSection, /这里收录的是我自己搭建并持续打磨的财务模型和分析工具，适合从复盘、归因、趋势和情景推演开始使用。/);
-  assert.doesNotMatch(financeSection, /按经营问题进入模型/);
-  assert.doesNotMatch(financeSection, /四个模型对应四类常见经营问题/);
-  assert.doesNotMatch(financeSection, /financeModelCategories/);
-  assert.doesNotMatch(financeSection, /getCategoryLabel/);
-  assert.doesNotMatch(financeSection, /home-finance-category/);
-  assert.match(financeSection, /home-finance-showcase/);
-  assert.match(financeSection, /home-finance-stage/);
-  assert.match(financeSection, /home-finance-stage-motion/);
-  assert.match(financeSection, /home-finance-stage-guide/);
-  assert.match(financeSection, /怎么看/);
-  assert.match(financeSection, /先确认总差异，再拆结构效应和费率效应/);
-  assert.match(financeSection, /home-finance-reveal/);
-  assert.match(financeSection, /whileInView/);
-  assert.match(financeSection, /viewport=\{financeRevealViewport\}/);
-  assert.match(financeSection, /filter: "blur\(6px\)"/);
-  assert.match(financeSection, /clipPath: "inset\(10% 5% 8% 5% round 12px\)"/);
-  assert.match(financeSection, /staggerChildren: 0\.07/);
-  assert.match(financeSection, /home-finance-switch-card-motion/);
-  assert.match(financeSection, /key=\{`finance-stage-\$\{activeModel\.slug\}`\}/);
-  assert.match(financeSection, /home-finance-switcher/);
-  assert.match(financeSection, /home-finance-switch-open/);
-  assert.match(financeSection, /打开模型/);
-  assert.match(homeStyles, /\.home-finance-title-card\s*\{/);
-  assert.match(homeStyles, /\.home-finance-title-card::before/);
-  assert.match(homeStyles, /\.home-finance-title\s*\{[^}]*font-family:\s*var\(--font-hero-display\)/s);
-  assert.match(homeStyles, /\.home-finance-stage-frame::before/);
-  assert.match(homeStyles, /\.home-finance-stage-frame::after/);
-  assert.match(homeStyles, /\.home-finance-stage-motion\s*\{/);
-  assert.match(homeStyles, /@keyframes\s+home-finance-stage-enter/);
-  assert.match(homeStyles, /@keyframes\s+home-finance-preview-settle/);
-  assert.match(homeStyles, /@keyframes\s+home-finance-layer-drift/);
-  assert.match(homeStyles, /\.home-finance-section \.finance-model-preview-image\s*\{[^}]*object-fit:\s*contain/s);
-  assert.match(homeStyles, /\.home-finance-stage \.finance-model-preview\s*\{[^}]*aspect-ratio:\s*1\.5/s);
-  assert.match(cssRule(".home-finance-reveal"), /will-change:\s*transform,\s*opacity/);
-  assert.doesNotMatch(financeSection, /FinanceModelLibrary compact/);
-});
-
-test("homepage finance section uses an automatic mobile preview carousel with four model entries below", () => {
-  assert.match(financeSection, /useEffect/);
-  assert.match(financeSection, /useRef/);
-  assert.match(financeSection, /mobileCarouselIndex/);
-  assert.match(financeSection, /mobileCarouselVisualIndex/);
-  assert.match(financeSection, /mobileCarouselTransitionEnabled/);
-  assert.match(financeSection, /mobileCarouselInteractionKey/);
-  assert.match(financeSection, /setMobileCarouselInteractionKey/);
-  assert.match(financeSection, /SITE_MOBILE_QUERY/);
-  assert.match(financeSection, /matchMedia\(SITE_MOBILE_QUERY\)\.matches/);
-  assert.match(financeSection, /mobileCarouselSlides/);
-  assert.match(financeSection, /\[switcherModels\.at\(-1\)!,\s*...switcherModels,\s*switcherModels\[0\]!\]/s);
-  assert.match(financeSection, /setInterval/);
-  assert.match(financeSection, /SWIPE_THRESHOLD/);
-  assert.match(financeSection, /handleMobileCarouselTouchStart/);
-  assert.match(financeSection, /handleMobileCarouselTouchMove/);
-  assert.match(financeSection, /handleMobileCarouselTouchEnd/);
-  assert.match(financeSection, /handleMobileCarouselTransitionEnd/);
-  assert.match(financeSection, /mobileCarouselInteractionKey,\s*updateMobileCarousel/);
-  assert.match(financeSection, /suppressMobileSlideClickRef/);
-  assert.match(financeSection, /home-finance-mobile-carousel/);
-  assert.match(financeSection, /home-finance-mobile-rise/);
-  assert.match(financeSection, /home-finance-mobile-track/);
-  assert.match(financeSection, /home-finance-mobile-slide/);
-  assert.match(financeSection, /home-finance-mobile-guide/);
-  assert.match(financeSection, /怎么看/);
-  assert.match(financeSection, /home-finance-mobile-dots/);
-  assert.match(financeSection, /aria-label=\{`查看\$\{model\.title\}`\}/);
-  assert.match(financeSection, /translateX\(\-\$\{mobileCarouselVisualIndex \* 100\}%\)/);
-  assert.match(homeStyles, /@media\s*\(max-width:\s*768px\)[\s\S]*\.home-section\.home-finance-section\s*\{[\s\S]*height:\s*100svh[\s\S]*min-height:\s*100svh[\s\S]*overflow:\s*hidden/s);
-  assert.match(mobileCssRule(".home-finance-section"), /height:\s*100svh/);
-  assert.match(mobileCssRule(".home-finance-section"), /min-height:\s*100svh/);
-  assert.match(mobileCssRule(".home-finance-section"), /padding-bottom:\s*clamp\(4rem,\s*8\.4svh,\s*4\.6rem\)/);
-  assert.match(mobileCssRule(".home-section.home-finance-section"), /height:\s*100svh/);
-  assert.match(mobileCssRule(".home-finance-shell"), /display:\s*flex/);
-  assert.match(mobileCssRule(".home-finance-shell"), /height:\s*100%/);
-  assert.match(mobileCssRule(".home-finance-showcase"), /grid-template-columns:\s*minmax\(0,\s*1fr\)/);
-  assert.match(mobileCssRule(".home-finance-showcase"), /grid-template-rows:\s*clamp\(340px,\s*51svh,\s*430px\)\s*14px\s*minmax\(0,\s*1fr\)/);
-  assert.match(mobileCssRule(".home-finance-showcase"), /align-content:\s*start/);
-  assert.match(cssRule(".home-finance-mobile-carousel"), /display:\s*none/);
-  assert.match(cssRule(".home-finance-mobile-dots"), /display:\s*none/);
-  assert.match(mobileCssRule(".home-finance-title-card"), /padding:\s*10px\s*12px/);
-  assert.match(homeStyles, /@media\s*\(max-width:\s*768px\)[\s\S]*\.home-finance-title\s*\{[\s\S]*font-size:\s*clamp\(1\.28rem,\s*5\.8vw,\s*1\.62rem\)/s);
-  assert.doesNotMatch(homeRouteStyles, /@media\s*\(max-width:\s*768px\)[\s\S]*\.home-finance-title\s*\{[^}]*white-space:\s*nowrap/s);
-  assert.match(mobileCssRule(".home-finance-mobile-carousel"), /display:\s*block/);
-  assert.match(mobileCssRule(".home-finance-mobile-carousel"), /min-height:\s*0/);
-  assert.match(mobileCssRule(".home-finance-mobile-carousel"), /touch-action:\s*pan-y/);
-  assert.match(mobileCssRule(".home-finance-mobile-track"), /display:\s*flex[\s\S]*height:\s*100%[\s\S]*transition:\s*transform/);
-  assert.match(mobileCssRule(".home-finance-mobile-slide"), /flex:\s*0 0 100%/);
-  assert.match(mobileCssRule(".home-finance-mobile-slide .finance-model-preview"), /aspect-ratio:\s*auto/);
-  assert.match(mobileCssRule(".home-finance-mobile-guide"), /display:\s*grid/);
-  assert.match(mobileCssRule(".home-finance-mobile-guide p"), /-webkit-line-clamp:\s*2/);
-  assert.match(mobileCssRule(".home-finance-mobile-dots"), /display:\s*flex/);
-  assert.match(mobileCssRule(".home-finance-mobile-dots button"), /flex:\s*0 0 6px/);
-  assert.match(mobileCssRule(".home-finance-mobile-dots button"), /inline-size:\s*6px/);
-  assert.match(mobileCssRule(".home-finance-mobile-dots button"), /min-width:\s*6px/);
-  assert.match(mobileCssRule(".home-finance-mobile-dots button.is-current"), /flex-basis:\s*18px/);
-  assert.match(mobileCssRule(".home-finance-mobile-dots button.is-current"), /inline-size:\s*18px/);
-  assert.match(mobileCssRule(".home-finance-stage"), /display:\s*none/);
-  const mobileSwitcher = mobileCssRule(".home-finance-switcher");
-  assert.match(mobileSwitcher, /display:\s*grid/);
-  assert.match(mobileSwitcher, /grid-template-columns:\s*repeat\(2,\s*minmax\(0,\s*1fr\)\)/);
-  assert.match(mobileSwitcher, /grid-template-rows:\s*repeat\(2,\s*minmax\(0,\s*1fr\)\)/);
-  assert.match(mobileSwitcher, /height:\s*100%/);
-  assert.doesNotMatch(mobileSwitcher, /overflow-x:\s*auto/);
-  assert.match(mobileCssRule(".home-finance-switch-card .finance-model-preview"), /display:\s*none/);
-  assert.match(homeStyles, /@media\s*\(max-width:\s*768px\)\s*and\s*\(max-height:\s*740px\)[\s\S]*\.home-finance-section\s*\{[\s\S]*padding-bottom:\s*clamp\(4rem,\s*9\.6svh,\s*4\.3rem\)/s);
-  assert.match(homeStyles, /@media\s*\(max-width:\s*768px\)\s*and\s*\(max-height:\s*740px\)[\s\S]*\.home-finance-showcase\s*\{[\s\S]*grid-template-rows:\s*clamp\(260px,\s*43svh,\s*318px\)\s*14px\s*minmax\(0,\s*1fr\)/s);
-  assert.match(homeStyles, /@media\s*\(max-width:\s*768px\)\s*and\s*\(max-height:\s*740px\)[\s\S]*\.home-finance-switch-card-motion\s*\{[\s\S]*min-height:\s*64px/s);
-}
-);
-
-test("homepage finance section compresses in short desktop viewports", () => {
-  const shortFinanceSection = shortDesktopCssRule(".home-section.home-finance-section");
-  const shortFinanceGuide = shortDesktopCssRule(".home-finance-stage-guide");
-  const shortFinanceDetail = shortDesktopCssRule(".home-finance-detail");
-  const shortFinancePoints = shortDesktopCssRule(".home-finance-point-row");
-  assert.match(shortFinanceSection, /height:\s*100dvh/);
-  assert.match(shortFinanceSection, /overflow:\s*visible/);
-  assert.match(shortFinanceSection, /padding-bottom:\s*clamp\(1\.75rem,\s*4\.4vh,\s*2\.25rem\)/);
-  assert.doesNotMatch(shortFinanceSection, /height:\s*auto/);
-  assert.doesNotMatch(shortFinanceSection, /padding-bottom:\s*0\.8rem/);
-  assert.match(homeStyles, /@media\s*\(max-height:\s*820px\)\s*and\s*\(min-width:\s*769px\)[\s\S]*\.home-finance-showcase\s*\{[\s\S]*height:\s*clamp\(456px,\s*calc\(100dvh - 160px\),\s*540px\)/s);
-  assert.match(homeStyles, /@media\s*\(max-height:\s*820px\)\s*and\s*\(min-width:\s*769px\)[\s\S]*\.home-finance-stage-motion\s*\{[\s\S]*grid-template-rows:\s*auto minmax\(0,\s*1fr\)/s);
-  assert.match(shortFinanceGuide, /display:\s*grid/);
-  assert.doesNotMatch(shortFinanceGuide, /display:\s*none/);
-  assert.match(shortFinanceDetail, /display:\s*-webkit-box/);
-  assert.doesNotMatch(shortFinanceDetail, /display:\s*none/);
-  assert.match(homeStyles, /@media\s*\(max-height:\s*820px\)\s*and\s*\(min-width:\s*769px\)[\s\S]*\.home-finance-stage-motion \.finance-model-preview\s*\{[\s\S]*height:\s*100%/s);
-  assert.match(homeStyles, /@media\s*\(max-height:\s*820px\)\s*and\s*\(min-width:\s*769px\)[\s\S]*\.home-finance-stage \.finance-model-preview\s*\{[\s\S]*aspect-ratio:\s*1\.8/s);
-  assert.match(shortFinancePoints, /display:\s*flex/);
-  assert.doesNotMatch(shortFinancePoints, /display:\s*none/);
-  assert.match(homeStyles, /@media\s*\(max-height:\s*820px\)\s*and\s*\(min-width:\s*769px\)[\s\S]*\.home-finance-stage,\s*\.home-finance-stage-frame,\s*\.home-finance-switcher\s*\{[\s\S]*height:\s*100%/s);
-  assert.match(homeStyles, /@media\s*\(max-height:\s*820px\)\s*and\s*\(min-width:\s*769px\)[\s\S]*\.home-finance-switcher\s*\{[\s\S]*grid-template-rows:\s*repeat\(2,\s*minmax\(0,\s*1fr\)\)/s);
-  assert.match(homeStyles, /@media\s*\(max-height:\s*820px\)\s*and\s*\(min-width:\s*769px\)[\s\S]*\.home-finance-switch-card \.finance-model-preview\.compact\s*\{[\s\S]*aspect-ratio:\s*1\.9/s);
-  assert.doesNotMatch(homeRouteStyles, /\.home-finance-stage,\s*\.home-finance-switcher\s*\{[\s\S]*height:\s*min\(420px,\s*calc\(100dvh - 150px\)\)/s);
-  assert.doesNotMatch(homeRouteStyles, /\.home-finance-stage \.finance-model-preview\s*\{[^}]*aspect-ratio:\s*auto/s);
-  assert.doesNotMatch(homeRouteStyles, /\.home-finance-switch-card \.finance-model-preview\s*\{[\s\S]*aspect-ratio:\s*1\.95/s);
-});
-
-test("homepage finance section defaults to the unit attribution model and switches on hover", () => {
-  assert.match(financeSection, /DEFAULT_MODEL_SLUG = "margin-analysis"/);
-  assert.match(financeSection, /useState/);
-  assert.match(financeSection, /onMouseEnter/);
-  assert.match(financeSection, /onFocus/);
-  assert.match(financeSection, /onMouseLeave/);
-  assert.doesNotMatch(financeSection, /financeModels\[0\]/);
-  assert.doesNotMatch(financeSection, /slice\(1\)/);
 });
 
 test("home thinking section uses a visual card and a clear index link", () => {
@@ -734,9 +561,6 @@ test("thinking lab separates tools from source-backed reading categories", () =>
 
 test("home animation polish respects reduced-motion preferences", () => {
   assert.match(homeRouteStyles, /@media\s*\(prefers-reduced-motion:\s*reduce\)/);
-  assert.match(homeRouteStyles, /@media\s*\(prefers-reduced-motion:\s*reduce\)[\s\S]*\.product-stage-motion-layer/s);
-  assert.match(homeRouteStyles, /@media\s*\(prefers-reduced-motion:\s*reduce\)[\s\S]*\.home-finance-stage-motion/s);
-  assert.match(homeRouteStyles, /@media\s*\(prefers-reduced-motion:\s*reduce\)[\s\S]*\.home-finance-reveal/s);
   assert.match(homeRouteStyles, /@media\s*\(prefers-reduced-motion:\s*reduce\)[\s\S]*\.home-thinking-reveal/s);
   assert.match(homeRouteStyles, /@media\s*\(prefers-reduced-motion:\s*reduce\)[\s\S]*\.home-thinking-track-card/s);
 });

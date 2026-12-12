@@ -87,9 +87,9 @@
 第二阶段（已完成的部分）：
 - 拆分 `src/app/globals.css`：首页、404、单词卡、文章阅读、财务 AI 助手、工具与思考列表和财务模型库的样式移到各自路由（9140 行 → 约 1300 行，构建后每页都要下载的全局样式约 312 KB → 127 KB）。编译后的规则集合与拆分前逐条一致；1440 和 390 两种宽度下逐页对比了截图和所有元素的计算样式。
 - `/thinking-lab` 改为静态页面（构建输出 ○），分类筛选在客户端读取。
+- 删除从未渲染的 `HomeFinanceSection` 和 `ProductStageVisual`，连同它们独占的样式（`.home-finance-*`、`.product-stage-*`、对应的 `:root` token 和动画）以及 `public/images/product-stage/home-hero-stage.png`。
 
 第二阶段（待做）：
-- 已经没有页面引用的组件和样式：`HomeFinanceSection`（`home.css` 里的 `.home-finance-*`）和 `ProductStageVisual`（`globals.css` 里的 `.product-stage-*`）。删除前要同时改 `tests/home-experience-contract.test.mjs` 里读这两个文件的断言。
 - 内容生成改为输出 JSON，不再用手写的括号解析器回读上一次生成的 TS 文件；slug 覆盖表从脚本里移到数据文件。
 - 统一嵌入式工具的接入方式：静态 iframe、Vite 构建产物、外部同步产物和正则打包的 HTML 现在各有一套版本号和缓存处理。
 

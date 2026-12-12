@@ -205,10 +205,6 @@ test("finance model library renders the preview component", async () => {
     new URL("../src/components/finance/FinanceModelPreview.tsx", import.meta.url),
     "utf8"
   );
-  const productStage = await readFile(
-    new URL("../src/components/home/ProductStageVisual.tsx", import.meta.url),
-    "utf8"
-  );
   const modelRegistry = await readFile(
     new URL("../src/lib/finance/modelRegistry.ts", import.meta.url),
     "utf8"
@@ -225,13 +221,7 @@ test("finance model library renders the preview component", async () => {
   assert.match(library, /finance-model-status-ribbon/);
   assert.match(library, /测试中/);
   assert.match(preview, /draggable=\{false\}/);
-  assert.match(productStage, /draggable=\{false\}/);
   assertCssRuleHas(financeStyles, ".finance-model-preview-image", [
-    "pointer-events: none",
-    "user-select: none",
-    "-webkit-user-drag: none",
-  ]);
-  assertCssRuleHas(financeStyles, ".product-stage-image", [
     "pointer-events: none",
     "user-select: none",
     "-webkit-user-drag: none",
