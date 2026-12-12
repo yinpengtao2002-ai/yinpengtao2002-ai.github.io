@@ -5,6 +5,10 @@ import { promisify } from "node:util";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { access, mkdir, mkdtemp, readdir, readFile, stat, writeFile } from "node:fs/promises";
+import { readAllSiteStylesheets } from "./helpers/site-stylesheets.mjs";
+
+// Negative checks cover every site stylesheet, not only globals.css.
+const siteStyles = await readAllSiteStylesheets();
 
 const eslintConfig = await readFile(new URL("../eslint.config.mjs", import.meta.url), "utf8");
 const packageJson = await readFile(new URL("../package.json", import.meta.url), "utf8");
@@ -178,8 +182,6 @@ test("legacy animation and hero dead code stays out of the app surface", async (
 });
 
 test("unused legacy UI primitives and feature shells stay removed", async () => {
-  const globals = await readRequiredProjectFile("../src/app/globals.css");
-
   await assertProjectFileMissing("../src/components/feature/ArticleCard.tsx");
   await assertProjectFileMissing("../src/components/feature/BackButton.tsx");
   await assertProjectFileMissing("../src/components/feature/SectionCard.tsx");
@@ -199,8 +201,8 @@ test("unused legacy UI primitives and feature shells stay removed", async () => 
 
   const layoutBarrel = await readRequiredProjectFile("../src/components/layout/index.ts");
   assert.doesNotMatch(layoutBarrel, /PageLayout|Section/);
-  assert.doesNotMatch(globals, /\.artifact-(?:card|window|code|chart|image)/);
-  assert.doesNotMatch(globals, /\.card-hover/);
+  assert.doesNotMatch(siteStyles, /\.artifact-(?:card|window|code|chart|image)/);
+  assert.doesNotMatch(siteStyles, /\.card-hover/);
 });
 
 test("TypeScript extension imports are explicit without suppressing the type system", async () => {

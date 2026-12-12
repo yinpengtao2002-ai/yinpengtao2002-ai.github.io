@@ -1,6 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
+import { readAllSiteStylesheets } from "./helpers/site-stylesheets.mjs";
+
+// Negative checks cover every site stylesheet, not only globals.css.
+const siteStyles = await readAllSiteStylesheets();
 
 const navigation = await readFile(
   new URL("../src/components/layout/SiteNavigation.tsx", import.meta.url),
@@ -82,8 +86,8 @@ test("site navigation uses page links instead of scroll-tracked homepage section
 test("site keeps a single light theme without a dark-mode toggle", () => {
   assert.doesNotMatch(clientShell, /ThemeToggle/);
   assert.doesNotMatch(clientShell, /theme/i);
-  assert.doesNotMatch(globals, /\[data-theme="dark"\]/);
-  assert.doesNotMatch(globals, /Dark Theme/);
+  assert.doesNotMatch(siteStyles, /\[data-theme="dark"\]/);
+  assert.doesNotMatch(siteStyles, /Dark Theme/);
 });
 
 test("decorative mouse trail respects reduced motion and avoids expensive blend mode", () => {
@@ -108,7 +112,7 @@ test("mobile entry cards avoid hover-only tap traps", () => {
   assert.match(globals, /@media\s*\(hover:\s*hover\)\s*and\s*\(pointer:\s*fine\)\s*\{[\s\S]*\.thinking-article-card:hover/s);
   assert.match(globals, /@media\s*\(hover:\s*hover\)\s*and\s*\(pointer:\s*fine\)\s*\{[\s\S]*\.thinking-tool-card:hover/s);
   assert.match(globals, /@media\s*\(hover:\s*hover\)\s*and\s*\(pointer:\s*fine\)\s*\{[\s\S]*\.finance-model-card:hover/s);
-  assert.doesNotMatch(globals, /^\.thinking-article-card:hover/m);
-  assert.doesNotMatch(globals, /^\.thinking-tool-card:hover/m);
-  assert.doesNotMatch(globals, /^\.finance-model-card:hover/m);
+  assert.doesNotMatch(siteStyles, /^\.thinking-article-card:hover/m);
+  assert.doesNotMatch(siteStyles, /^\.thinking-tool-card:hover/m);
+  assert.doesNotMatch(siteStyles, /^\.finance-model-card:hover/m);
 });

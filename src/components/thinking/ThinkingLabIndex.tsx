@@ -1,8 +1,11 @@
 import Link from "next/link";
 import { ArrowRight, BookOpenCheck, Captions, Gamepad2, Wrench } from "lucide-react";
-import type { ContentItem } from "@/lib/data/generated/content";
-
-const THINKING_CATEGORY_ORDER = ["全部", "AI创作", "思考记录"];
+import {
+  getDisplayCategory,
+  resolveThinkingLabView,
+  THINKING_ALL_CATEGORY,
+  type ThinkingLabEntry,
+} from "@/lib/data/thinkingLabView";
 
 const TOOL_SHORT_COPY = {
   "study-cards": "英文文章 → 单词卡",
@@ -16,34 +19,17 @@ const TOOL_ICONS = {
   "goalkeeper-landscape": Gamepad2,
 };
 
-function getDisplayCategory(item: ContentItem) {
-  if (item.source === "hosted-tool") {
-    return "工具";
-  }
-
-  if (item.legacyCategory === "ai") {
-    return "AI创作";
-  }
-
-  if (item.legacyCategory === "finance" || item.legacyCategory === "essays") {
-    return "思考记录";
-  }
-
-  return "思考记录";
-}
-
-export default function ThinkingLabIndex({ articles, requestedCategory = "全部" }: {
-  articles: ContentItem[];
-  requestedCategory?: string;
+/**
+ * Renders on the server as the static page (every category) and again in the
+ * client once `?category=` is known. The `data-thinking-category` attributes let
+ * ThinkingLabCategoryPrepaint apply the same filter to the static HTML before
+ * first paint.
+ */
+export default function ThinkingLabIndex({ entries, requestedCategory }: {
+  entries: ThinkingLabEntry[];
+  requestedCategory?: string | null;
 }) {
-  const toolItems = articles.filter((item) => item.source === "hosted-tool");
-  const contentItems = articles.filter((item) => item.source !== "hosted-tool");
-  const categories = THINKING_CATEGORY_ORDER.filter((category) => category === "全部" || categoryCount(category, contentItems) > 0);
-  const activeCategory = categories.includes(requestedCategory) ? requestedCategory : "全部";
-  const toolsFirst = requestedCategory === "工具";
-  const visibleArticles = activeCategory === "全部"
-    ? contentItems
-    : contentItems.filter((item) => getDisplayCategory(item) === activeCategory);
+  const { toolItems, categories, activeCategory, toolsFirst, visibleArticles } = resolveThinkingLabView(entries, requestedCategory);
 
   return (
     <div className="thinking-index-page">
@@ -66,16 +52,17 @@ export default function ThinkingLabIndex({ articles, requestedCategory = "全部
             <div className="thinking-panel-head">
               <h2 id="thinking-content-title">思考内容</h2>
               <div className="thinking-filter-chips" aria-label="内容分类">
-                {categories.map((category) => (
+                {categories.map(({ name, count }) => (
                   <Link
-                    key={category}
-                    href={category === "全部" ? "/thinking-lab/" : `/thinking-lab/?category=${encodeURIComponent(category)}`}
+                    key={name}
+                    href={name === THINKING_ALL_CATEGORY ? "/thinking-lab/" : `/thinking-lab/?category=${encodeURIComponent(name)}`}
                     scroll={false}
-                    aria-current={activeCategory === category ? "page" : undefined}
-                    className={`thinking-filter-chip${activeCategory === category ? " active" : ""}`}
+                    aria-current={activeCategory === name ? "page" : undefined}
+                    className={`thinking-filter-chip${activeCategory === name ? " active" : ""}`}
+                    data-thinking-category={name}
                   >
-                    <span>{category}</span>
-                    <span>{categoryCount(category, contentItems)}</span>
+                    <span>{name}</span>
+                    <span>{count}</span>
                   </Link>
                 ))}
               </div>
@@ -84,7 +71,7 @@ export default function ThinkingLabIndex({ articles, requestedCategory = "全部
             <div className="thinking-article-list">
               {visibleArticles.length === 0 && <p>暂无已发布文章。</p>}
               {visibleArticles.map((article) => (
-                <article key={article.slug}>
+                <article key={article.slug} data-thinking-category={getDisplayCategory(article)}>
                   <Link href={article.href} className="thinking-article-card">
                     <span className="thinking-article-main">
                       <strong className="thinking-article-title">{article.title}</strong>
@@ -107,7 +94,7 @@ export default function ThinkingLabIndex({ articles, requestedCategory = "全部
   );
 }
 
-function QuickTools({ items }: { items: ContentItem[] }) {
+function QuickTools({ items }: { items: ThinkingLabEntry[] }) {
   return (
     <aside className="thinking-tools-panel" aria-labelledby="thinking-tools-title">
       <div className="thinking-panel-head compact">
@@ -137,9 +124,4 @@ function QuickTools({ items }: { items: ContentItem[] }) {
       </div>
     </aside>
   );
-}
-
-function categoryCount(category: string, items: ContentItem[]) {
-  if (category === "全部") return items.length;
-  return items.filter((item) => getDisplayCategory(item) === category).length;
 }

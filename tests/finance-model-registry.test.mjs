@@ -1,6 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
+import { readAllSiteStylesheets } from "./helpers/site-stylesheets.mjs";
+
+// Negative checks cover every site stylesheet, not only globals.css.
+const siteStyles = await readAllSiteStylesheets();
 
 const registry = JSON.parse(
   await readFile(new URL("../src/lib/finance/model-registry.json", import.meta.url), "utf8")
@@ -265,11 +269,11 @@ test("finance model library uses the previous preview card grid instead of the t
   assert.doesNotMatch(library, /解决问题/);
   assert.match(globals, /\.finance-model-library-grid\s*\{/);
   assert.match(globals, /\.finance-model-card\s*\{/);
-  assert.doesNotMatch(globals, /\.finance-model-card-actions\s*\{/);
-  assert.doesNotMatch(globals, /\.finance-model-card-demo-link\s*\{/);
-  assert.doesNotMatch(globals, /\.finance-model-directory\s*\{/);
-  assert.doesNotMatch(globals, /\.finance-model-directory-head\s*\{/);
-  assert.doesNotMatch(globals, /\.finance-model-row\s*\{/);
+  assert.doesNotMatch(siteStyles, /\.finance-model-card-actions\s*\{/);
+  assert.doesNotMatch(siteStyles, /\.finance-model-card-demo-link\s*\{/);
+  assert.doesNotMatch(siteStyles, /\.finance-model-directory\s*\{/);
+  assert.doesNotMatch(siteStyles, /\.finance-model-directory-head\s*\{/);
+  assert.doesNotMatch(siteStyles, /\.finance-model-row\s*\{/);
 });
 
 test("finance compact library uses one-row three-up product cards on desktop", async () => {
@@ -327,7 +331,6 @@ test("finance model library presents models as one focused library without categ
     new URL("../src/components/finance/FinanceModelLibrary.tsx", import.meta.url),
     "utf8"
   );
-  const globals = await readFile(new URL("../src/app/globals.css", import.meta.url), "utf8");
 
   assert.match(library, /finance-model-library-grid/);
   assert.doesNotMatch(library, /useState/);
@@ -335,11 +338,11 @@ test("finance model library presents models as one focused library without categ
   assert.doesNotMatch(library, /financeModelCategories/);
   assert.doesNotMatch(library, /pillStyle/);
   assert.doesNotMatch(library, /finance-model-card-category/);
-  assert.doesNotMatch(globals, /\.finance-model-library-grid\.filtered/);
-  assert.doesNotMatch(globals, /\.finance-model-library-grid\.compact\.filtered/);
-  assert.doesNotMatch(globals, /\.finance-model-card-category/);
-  assert.doesNotMatch(globals, /min\(360px,\s*100%\)/);
-  assert.doesNotMatch(globals, /minmax\(240px,\s*320px\)/);
+  assert.doesNotMatch(siteStyles, /\.finance-model-library-grid\.filtered/);
+  assert.doesNotMatch(siteStyles, /\.finance-model-library-grid\.compact\.filtered/);
+  assert.doesNotMatch(siteStyles, /\.finance-model-card-category/);
+  assert.doesNotMatch(siteStyles, /min\(360px,\s*100%\)/);
+  assert.doesNotMatch(siteStyles, /minmax\(240px,\s*320px\)/);
 });
 
 test("finance index page keeps the model library high and readable", async () => {
@@ -370,12 +373,12 @@ test("finance index page keeps the model library high and readable", async () =>
   assert.match(globals, /\.finance-index-hero\s*\{/);
   assert.match(globals, /\.finance-index-eyebrow\s*\{/);
   assert.match(globals, /\.finance-index-title\s*\{/);
-  assert.doesNotMatch(globals, /\.finance-index-hero-card::before/);
-  assert.doesNotMatch(globals, /\.finance-index-hero-card::after/);
-  assert.doesNotMatch(globals, /\.finance-index-title-meta\s*\{/);
-  assert.doesNotMatch(globals, /\.finance-index-title-copy\s*\{/);
+  assert.doesNotMatch(siteStyles, /\.finance-index-hero-card::before/);
+  assert.doesNotMatch(siteStyles, /\.finance-index-hero-card::after/);
+  assert.doesNotMatch(siteStyles, /\.finance-index-title-meta\s*\{/);
+  assert.doesNotMatch(siteStyles, /\.finance-index-title-copy\s*\{/);
   assert.match(globals, /\.finance-index-intro\s*\{/);
-  assert.doesNotMatch(globals, /\.finance-index-hero-card\s*\{/);
+  assert.doesNotMatch(siteStyles, /\.finance-index-hero-card\s*\{/);
 });
 
 test("site shell does not force pages wider than the visible viewport", async () => {

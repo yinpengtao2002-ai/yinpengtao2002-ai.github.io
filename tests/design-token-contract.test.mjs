@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
+import { readAllSiteStylesheets } from "./helpers/site-stylesheets.mjs";
 
 async function readProjectFile(path) {
   return readFile(new URL(`../${path}`, import.meta.url), "utf8");
@@ -49,7 +50,7 @@ test("private Lucas and chart candidate modules stay within the site accent pale
 
 test("shared finance tool back button uses site tokens instead of hardcoded colors", async () => {
   const button = await readProjectFile("src/components/finance/ToolBackButton.tsx");
-  const globals = await readProjectFile("src/app/globals.css");
+  const siteStyles = await readAllSiteStylesheets();
 
   assert.match(button, /finance-tool-back-button/);
   assert.match(button, /finance-tool-back-icon/);
@@ -57,8 +58,8 @@ test("shared finance tool back button uses site tokens instead of hardcoded colo
   assert.doesNotMatch(button, /(?:border|bg|text|ring|shadow)-\[#/);
   assert.doesNotMatch(button, /rgba\(/);
 
-  const styleBlock = globals.match(/\.finance-tool-back-button\s*\{[\s\S]*?\n\}/)?.[0] ?? "";
-  const iconBlock = globals.match(/\.finance-tool-back-icon\s*\{[\s\S]*?\n\}/)?.[0] ?? "";
+  const styleBlock = siteStyles.match(/\.finance-tool-back-button\s*\{[\s\S]*?\n\}/)?.[0] ?? "";
+  const iconBlock = siteStyles.match(/\.finance-tool-back-icon\s*\{[\s\S]*?\n\}/)?.[0] ?? "";
 
   assert.match(styleBlock, /var\(--border\)/);
   assert.match(styleBlock, /var\(--card\)/);
@@ -85,9 +86,9 @@ test("finance tool page wrappers use shared tokenized shell classes", async () =
     assert.doesNotMatch(source, /text-\[#141413\]/, `${path} should not hardcode the foreground color`);
   }
 
-  const globals = await readProjectFile("src/app/globals.css");
-  const shellBlock = globals.match(/\.finance-tool-page-shell\s*\{[\s\S]*?\n\}/)?.[0] ?? "";
-  const fallbackBlock = globals.match(/\.finance-tool-page-fallback\s*\{[\s\S]*?\n\}/)?.[0] ?? "";
+  const siteStyles = await readAllSiteStylesheets();
+  const shellBlock = siteStyles.match(/\.finance-tool-page-shell\s*\{[\s\S]*?\n\}/)?.[0] ?? "";
+  const fallbackBlock = siteStyles.match(/\.finance-tool-page-fallback\s*\{[\s\S]*?\n\}/)?.[0] ?? "";
 
   assert.match(shellBlock, /background:\s*var\(--background\)/);
   assert.match(shellBlock, /color:\s*var\(--foreground\)/);
@@ -97,13 +98,13 @@ test("finance tool page wrappers use shared tokenized shell classes", async () =
 
 test("global text selection colors use site tokens", async () => {
   const layout = await readProjectFile("src/app/layout.tsx");
-  const globals = await readProjectFile("src/app/globals.css");
+  const siteStyles = await readAllSiteStylesheets();
 
   assert.doesNotMatch(layout, /selection:[a-z-]+-\[#/);
   assert.doesNotMatch(layout, /selection:text-white/);
 
-  const selectionBlocks = globals.match(/::selection\s*\{[\s\S]*?\n\}/g) ?? [];
-  assert.ok(selectionBlocks.length > 0, "globals.css should define text selection styles");
+  const selectionBlocks = siteStyles.match(/::selection\s*\{[\s\S]*?\n\}/g) ?? [];
+  assert.ok(selectionBlocks.length > 0, "site stylesheets should define text selection styles");
 
   for (const selectionBlock of selectionBlocks) {
     assert.doesNotMatch(selectionBlock, /rgba\(/);
@@ -114,14 +115,14 @@ test("global text selection colors use site tokens", async () => {
 
 test("site navigation shadows use shared design tokens", async () => {
   const navigation = await readProjectFile("src/components/layout/SiteNavigation.tsx");
-  const globals = await readProjectFile("src/app/globals.css");
+  const siteStyles = await readAllSiteStylesheets();
 
   assert.doesNotMatch(navigation, /boxShadow:\s*"[^"]*rgba\(/);
   assert.match(navigation, /boxShadow:\s*"var\(--site-nav-button-shadow\)"/);
   assert.match(navigation, /boxShadow:\s*"var\(--site-nav-menu-shadow\)"/);
   assert.match(navigation, /boxShadow:\s*"var\(--site-nav-shell-shadow\)"/);
 
-  const rootBlocks = globals.match(/:root\s*\{[\s\S]*?\n\}/g) ?? [];
+  const rootBlocks = siteStyles.match(/:root\s*\{[\s\S]*?\n\}/g) ?? [];
   const rootSource = rootBlocks.join("\n");
   assert.match(rootSource, /--site-nav-button-shadow:\s*0 8px 24px color-mix\(in srgb,\s*var\(--foreground\) 8%,\s*transparent\)/);
   assert.match(rootSource, /--site-nav-menu-shadow:\s*0 18px 44px color-mix\(in srgb,\s*var\(--foreground\) 12%,\s*transparent\)/);
@@ -139,11 +140,11 @@ test("home hero model stage accents use site color tokens", async () => {
 });
 
 test("home hero intro card shadows derive from shared design tokens", async () => {
-  const globals = await readProjectFile("src/app/globals.css");
-  const rootBlocks = globals.match(/:root\s*\{[\s\S]*?\n\}/g) ?? [];
+  const siteStyles = await readAllSiteStylesheets();
+  const rootBlocks = siteStyles.match(/:root\s*\{[\s\S]*?\n\}/g) ?? [];
   const rootSource = rootBlocks.join("\n");
-  const copyCardBlock = readCssRule(globals, ".home-hero-copy-card");
-  const modelEntryBlock = readCssRule(globals, ".home-model-library-entry");
+  const copyCardBlock = readCssRule(siteStyles, ".home-hero-copy-card");
+  const modelEntryBlock = readCssRule(siteStyles, ".home-model-library-entry");
   const scopedSource = [copyCardBlock, modelEntryBlock].join("\n");
 
   for (const literal of [
@@ -160,12 +161,12 @@ test("home hero intro card shadows derive from shared design tokens", async () =
 });
 
 test("home model library entry active details derive from shared design tokens", async () => {
-  const globals = await readProjectFile("src/app/globals.css");
-  const rootBlocks = globals.match(/:root\s*\{[\s\S]*?\n\}/g) ?? [];
+  const siteStyles = await readAllSiteStylesheets();
+  const rootBlocks = siteStyles.match(/:root\s*\{[\s\S]*?\n\}/g) ?? [];
   const rootSource = rootBlocks.join("\n");
-  const dotBlock = readCssRule(globals, ".home-model-library-entry::after");
+  const dotBlock = readCssRule(siteStyles, ".home-model-library-entry::after");
   const activeBlock =
-    globals.match(/\.home-model-library-entry:hover,\n\.home-model-library-entry:focus-visible\s*\{[\s\S]*?\n\}/)?.[0] ?? "";
+    siteStyles.match(/\.home-model-library-entry:hover,\n\.home-model-library-entry:focus-visible\s*\{[\s\S]*?\n\}/)?.[0] ?? "";
 
   assert.ok(activeBlock, "home model library hover/focus rule should exist");
 
@@ -202,13 +203,13 @@ test("home model library entry active details derive from shared design tokens",
 });
 
 test("home hero continue cue glass colors derive from shared design tokens", async () => {
-  const globals = await readProjectFile("src/app/globals.css");
-  const rootBlocks = globals.match(/:root\s*\{[\s\S]*?\n\}/g) ?? [];
+  const siteStyles = await readAllSiteStylesheets();
+  const rootBlocks = siteStyles.match(/:root\s*\{[\s\S]*?\n\}/g) ?? [];
   const rootSource = rootBlocks.join("\n");
-  const continueBlock = readCssRule(globals, ".home-hero-continue");
-  const sheenBlock = readCssRule(globals, ".home-hero-continue::before");
-  const glassBlock = readCssRule(globals, ".home-hero-continue::after");
-  const hoverBlock = readCssRule(globals, ".home-hero-continue:hover");
+  const continueBlock = readCssRule(siteStyles, ".home-hero-continue");
+  const sheenBlock = readCssRule(siteStyles, ".home-hero-continue::before");
+  const glassBlock = readCssRule(siteStyles, ".home-hero-continue::after");
+  const hoverBlock = readCssRule(siteStyles, ".home-hero-continue:hover");
   const scopedSource = [continueBlock, sheenBlock, glassBlock, hoverBlock].join("\n");
 
   assert.doesNotMatch(scopedSource, /rgba\(/);
@@ -242,12 +243,12 @@ test("home hero continue cue glass colors derive from shared design tokens", asy
 });
 
 test("home product stage motion shadows derive from shared design tokens", async () => {
-  const globals = await readProjectFile("src/app/globals.css");
-  const rootBlocks = globals.match(/:root\s*\{[\s\S]*?\n\}/g) ?? [];
+  const siteStyles = await readAllSiteStylesheets();
+  const rootBlocks = siteStyles.match(/:root\s*\{[\s\S]*?\n\}/g) ?? [];
   const rootSource = rootBlocks.join("\n");
-  const productStageBlock = readCssRule(globals, ".product-stage-visual");
-  const chartBlock = readCssRule(globals, ".product-stage-motion-chart");
-  const aiBlock = readCssRule(globals, ".product-stage-motion-ai");
+  const productStageBlock = readCssRule(siteStyles, ".product-stage-visual");
+  const chartBlock = readCssRule(siteStyles, ".product-stage-motion-chart");
+  const aiBlock = readCssRule(siteStyles, ".product-stage-motion-ai");
   const scopedSource = [productStageBlock, chartBlock, aiBlock].join("\n");
 
   assert.doesNotMatch(scopedSource, /rgba\(/);
@@ -261,15 +262,15 @@ test("home product stage motion shadows derive from shared design tokens", async
 });
 
 test("retained home finance stage styles derive from shared design tokens", async () => {
-  const globals = await readProjectFile("src/app/globals.css");
-  const rootBlocks = globals.match(/:root\s*\{[\s\S]*?\n\}/g) ?? [];
+  const siteStyles = await readAllSiteStylesheets();
+  const rootBlocks = siteStyles.match(/:root\s*\{[\s\S]*?\n\}/g) ?? [];
   const rootSource = rootBlocks.join("\n");
-  const titleCardBlock = readCssRule(globals, ".home-finance-title-card");
+  const titleCardBlock = readCssRule(siteStyles, ".home-finance-title-card");
   const stageLayerBlock =
-    globals.match(/\.home-finance-stage-frame::before,\n\.home-finance-stage-frame::after\s*\{[\s\S]*?\n\}/)?.[0] ?? "";
+    siteStyles.match(/\.home-finance-stage-frame::before,\n\.home-finance-stage-frame::after\s*\{[\s\S]*?\n\}/)?.[0] ?? "";
 
   assert.ok(stageLayerBlock, "home finance retained stage layer rule should exist");
-  assert.doesNotMatch(globals, /rgba\(/, "globals.css should not contain raw rgba() values");
+  assert.doesNotMatch(siteStyles, /rgba\(/, "globals.css should not contain raw rgba() values");
 
   assert.match(
     rootSource,
@@ -291,12 +292,12 @@ test("retained home finance stage styles derive from shared design tokens", asyn
 });
 
 test("home hero model stage shadows derive from shared design tokens", async () => {
-  const globals = await readProjectFile("src/app/globals.css");
-  const rootBlocks = globals.match(/:root\s*\{[\s\S]*?\n\}/g) ?? [];
+  const siteStyles = await readAllSiteStylesheets();
+  const rootBlocks = siteStyles.match(/:root\s*\{[\s\S]*?\n\}/g) ?? [];
   const rootSource = rootBlocks.join("\n");
-  const stagePanelBlock = readCssRule(globals, ".home-hero-stage-panel");
-  const stagePreviewBlock = readCssRule(globals, ".home-hero-stage-preview");
-  const skeletonWindowBlock = readCssRule(globals, ".home-hero-stage-skeleton-window");
+  const stagePanelBlock = readCssRule(siteStyles, ".home-hero-stage-panel");
+  const stagePreviewBlock = readCssRule(siteStyles, ".home-hero-stage-preview");
+  const skeletonWindowBlock = readCssRule(siteStyles, ".home-hero-stage-skeleton-window");
   const scopedSource = [stagePanelBlock, stagePreviewBlock, skeletonWindowBlock].join("\n");
 
   for (const literal of [
@@ -316,12 +317,12 @@ test("home hero model stage shadows derive from shared design tokens", async () 
 });
 
 test("home hero model stage controls derive shadows from shared design tokens", async () => {
-  const globals = await readProjectFile("src/app/globals.css");
-  const rootBlocks = globals.match(/:root\s*\{[\s\S]*?\n\}/g) ?? [];
+  const siteStyles = await readAllSiteStylesheets();
+  const rootBlocks = siteStyles.match(/:root\s*\{[\s\S]*?\n\}/g) ?? [];
   const rootSource = rootBlocks.join("\n");
-  const stageFloatBlock = readCssRule(globals, ".home-hero-stage-float");
-  const stageTabBlock = readCssRule(globals, ".home-hero-stage-tab");
-  const stageTabActiveBlock = globals.match(/\.home-hero-stage-tab:hover,\n\.home-hero-stage-tab:focus-visible,\n\.home-hero-stage-tab\.is-active\s*\{[\s\S]*?\n\}/)?.[0] ?? "";
+  const stageFloatBlock = readCssRule(siteStyles, ".home-hero-stage-float");
+  const stageTabBlock = readCssRule(siteStyles, ".home-hero-stage-tab");
+  const stageTabActiveBlock = siteStyles.match(/\.home-hero-stage-tab:hover,\n\.home-hero-stage-tab:focus-visible,\n\.home-hero-stage-tab\.is-active\s*\{[\s\S]*?\n\}/)?.[0] ?? "";
   assert.ok(stageTabActiveBlock, "home hero stage active tab rule should exist");
   const scopedSource = [stageFloatBlock, stageTabBlock, stageTabActiveBlock].join("\n");
 
@@ -342,10 +343,10 @@ test("home hero model stage controls derive shadows from shared design tokens", 
 });
 
 test("home hero floating mini widgets derive shadows from shared design tokens", async () => {
-  const globals = await readProjectFile("src/app/globals.css");
-  const rootBlocks = globals.match(/:root\s*\{[\s\S]*?\n\}/g) ?? [];
+  const siteStyles = await readAllSiteStylesheets();
+  const rootBlocks = siteStyles.match(/:root\s*\{[\s\S]*?\n\}/g) ?? [];
   const rootSource = rootBlocks.join("\n");
-  const miniWidgetBlock = readCssRule(globals, ".home-mini-widget");
+  const miniWidgetBlock = readCssRule(siteStyles, ".home-mini-widget");
 
   assert.doesNotMatch(miniWidgetBlock, /0 16px 34px rgba\(20,\s*20,\s*19,\s*0\.07\)/);
   assert.match(rootSource, /--home-mini-widget-shadow:\s*0 16px 34px color-mix\(in srgb,\s*var\(--foreground\) 7%,\s*transparent\)/);
@@ -353,18 +354,18 @@ test("home hero floating mini widgets derive shadows from shared design tokens",
 });
 
 test("home hero floating mini widget accents derive from shared site tokens", async () => {
-  const globals = await readProjectFile("src/app/globals.css");
-  const rootBlocks = globals.match(/:root\s*\{[\s\S]*?\n\}/g) ?? [];
+  const siteStyles = await readAllSiteStylesheets();
+  const rootBlocks = siteStyles.match(/:root\s*\{[\s\S]*?\n\}/g) ?? [];
   const rootSource = rootBlocks.join("\n");
-  const chromeDotBlock = readCssRule(globals, ".home-mini-widget-chrome span");
-  const chromeDotSecondBlock = readCssRule(globals, ".home-mini-widget-chrome span:nth-child(2)");
-  const chromeDotThirdBlock = readCssRule(globals, ".home-mini-widget-chrome span:nth-child(3)");
-  const barBlock = readCssRule(globals, ".home-mini-widget-bars span");
-  const barSecondBlock = readCssRule(globals, ".home-mini-widget-bars span:nth-child(2)");
-  const barThirdBlock = readCssRule(globals, ".home-mini-widget-bars span:nth-child(3)");
-  const barFourthBlock = readCssRule(globals, ".home-mini-widget-bars span:nth-child(4)");
-  const lineBlock = readCssRule(globals, ".home-mini-widget-lines span");
-  const lineLastBlock = readCssRule(globals, ".home-mini-widget-lines span:last-child");
+  const chromeDotBlock = readCssRule(siteStyles, ".home-mini-widget-chrome span");
+  const chromeDotSecondBlock = readCssRule(siteStyles, ".home-mini-widget-chrome span:nth-child(2)");
+  const chromeDotThirdBlock = readCssRule(siteStyles, ".home-mini-widget-chrome span:nth-child(3)");
+  const barBlock = readCssRule(siteStyles, ".home-mini-widget-bars span");
+  const barSecondBlock = readCssRule(siteStyles, ".home-mini-widget-bars span:nth-child(2)");
+  const barThirdBlock = readCssRule(siteStyles, ".home-mini-widget-bars span:nth-child(3)");
+  const barFourthBlock = readCssRule(siteStyles, ".home-mini-widget-bars span:nth-child(4)");
+  const lineBlock = readCssRule(siteStyles, ".home-mini-widget-lines span");
+  const lineLastBlock = readCssRule(siteStyles, ".home-mini-widget-lines span:last-child");
   const scopedSource = [
     chromeDotBlock,
     chromeDotSecondBlock,
@@ -410,17 +411,17 @@ test("home hero floating mini widget accents derive from shared site tokens", as
 });
 
 test("home hero does not keep unused mini widget dot or status color styles", async () => {
-  const globals = await readProjectFile("src/app/globals.css");
+  const siteStyles = await readAllSiteStylesheets();
   const hero = await readProjectFile("src/components/home/CapabilityHero.tsx");
 
   assert.doesNotMatch(hero, /home-mini-widget-dots/);
   assert.doesNotMatch(hero, /home-mini-widget-status/);
-  assert.doesNotMatch(globals, /\.home-mini-widget-dots\b/);
-  assert.doesNotMatch(globals, /\.home-mini-widget-status\b/);
+  assert.doesNotMatch(siteStyles, /\.home-mini-widget-dots\b/);
+  assert.doesNotMatch(siteStyles, /\.home-mini-widget-status\b/);
 });
 
 test("home hero does not keep unused question card styles", async () => {
-  const globals = await readProjectFile("src/app/globals.css");
+  const siteStyles = await readAllSiteStylesheets();
   const hero = await readProjectFile("src/components/home/CapabilityHero.tsx");
 
   for (const className of [
@@ -430,20 +431,20 @@ test("home hero does not keep unused question card styles", async () => {
     "home-hero-question-model",
   ]) {
     assert.doesNotMatch(hero, new RegExp(className), `CapabilityHero should not render ${className}`);
-    assert.doesNotMatch(globals, new RegExp(`\\.${className}\\b`), `globals.css should not retain ${className} dead styles`);
+    assert.doesNotMatch(siteStyles, new RegExp(`\\.${className}\\b`), `globals.css should not retain ${className} dead styles`);
   }
 });
 
-test("globals does not keep unused legacy glow or card base utilities", async () => {
-  const globals = await readProjectFile("src/app/globals.css");
+test("siteStyles does not keep unused legacy glow or card base utilities", async () => {
+  const siteStyles = await readAllSiteStylesheets();
 
-  assert.doesNotMatch(globals, /\.glow\s*\{/);
-  assert.doesNotMatch(globals, /\.card-base\b/);
+  assert.doesNotMatch(siteStyles, /\.glow\s*\{/);
+  assert.doesNotMatch(siteStyles, /\.card-base\b/);
 });
 
 test("base shadow tokens derive from shared color tokens", async () => {
-  const globals = await readProjectFile("src/app/globals.css");
-  const rootBlocks = globals.match(/:root\s*\{[\s\S]*?\n\}/g) ?? [];
+  const siteStyles = await readAllSiteStylesheets();
+  const rootBlocks = siteStyles.match(/:root\s*\{[\s\S]*?\n\}/g) ?? [];
   const rootSource = rootBlocks.join("\n");
 
   for (const tokenName of ["--shadow-sm", "--shadow-md", "--shadow-lg", "--shadow-glow"]) {
@@ -459,10 +460,10 @@ test("base shadow tokens derive from shared color tokens", async () => {
 });
 
 test("home finance mobile carousel surface derives from shared design tokens", async () => {
-  const globals = await readProjectFile("src/app/globals.css");
-  const rootBlocks = globals.match(/:root\s*\{[\s\S]*?\n\}/g) ?? [];
+  const siteStyles = await readAllSiteStylesheets();
+  const rootBlocks = siteStyles.match(/:root\s*\{[\s\S]*?\n\}/g) ?? [];
   const rootSource = rootBlocks.join("\n");
-  const carouselBlock = readLastCssRule(globals, ".home-finance-mobile-carousel");
+  const carouselBlock = readLastCssRule(siteStyles, ".home-finance-mobile-carousel");
 
   for (const literal of [
     "border: 1px solid color-mix(in srgb, var(--border) 84%, transparent)",
@@ -490,12 +491,12 @@ test("home finance mobile carousel surface derives from shared design tokens", a
 });
 
 test("home finance mobile guide colors derive from shared design tokens", async () => {
-  const globals = await readProjectFile("src/app/globals.css");
-  const rootBlocks = globals.match(/:root\s*\{[\s\S]*?\n\}/g) ?? [];
+  const siteStyles = await readAllSiteStylesheets();
+  const rootBlocks = siteStyles.match(/:root\s*\{[\s\S]*?\n\}/g) ?? [];
   const rootSource = rootBlocks.join("\n");
-  const guideBlock = readLastCssRule(globals, ".home-finance-mobile-guide");
-  const guideLabelBlock = readLastCssRule(globals, ".home-finance-mobile-guide span");
-  const guideBodyBlock = readLastCssRule(globals, ".home-finance-mobile-guide p");
+  const guideBlock = readLastCssRule(siteStyles, ".home-finance-mobile-guide");
+  const guideLabelBlock = readLastCssRule(siteStyles, ".home-finance-mobile-guide span");
+  const guideBodyBlock = readLastCssRule(siteStyles, ".home-finance-mobile-guide p");
   const scopedSource = [guideBlock, guideLabelBlock, guideBodyBlock].join("\n");
 
   for (const literal of [
@@ -530,11 +531,11 @@ test("home finance mobile guide colors derive from shared design tokens", async 
 });
 
 test("home finance mobile carousel dots derive from shared design tokens", async () => {
-  const globals = await readProjectFile("src/app/globals.css");
-  const rootBlocks = globals.match(/:root\s*\{[\s\S]*?\n\}/g) ?? [];
+  const siteStyles = await readAllSiteStylesheets();
+  const rootBlocks = siteStyles.match(/:root\s*\{[\s\S]*?\n\}/g) ?? [];
   const rootSource = rootBlocks.join("\n");
-  const dotBlock = readLastCssRule(globals, ".home-finance-mobile-dots button");
-  const currentDotBlock = readLastCssRule(globals, ".home-finance-mobile-dots button.is-current");
+  const dotBlock = readLastCssRule(siteStyles, ".home-finance-mobile-dots button");
+  const currentDotBlock = readLastCssRule(siteStyles, ".home-finance-mobile-dots button.is-current");
   const scopedSource = [dotBlock, currentDotBlock].join("\n");
 
   for (const literal of [
@@ -554,10 +555,10 @@ test("home finance mobile carousel dots derive from shared design tokens", async
 });
 
 test("home finance mobile current switch card derives from shared design tokens", async () => {
-  const globals = await readProjectFile("src/app/globals.css");
-  const rootBlocks = globals.match(/:root\s*\{[\s\S]*?\n\}/g) ?? [];
+  const siteStyles = await readAllSiteStylesheets();
+  const rootBlocks = siteStyles.match(/:root\s*\{[\s\S]*?\n\}/g) ?? [];
   const rootSource = rootBlocks.join("\n");
-  const currentCardBlock = readLastCssRule(globals, ".home-finance-switch-card.is-mobile-current");
+  const currentCardBlock = readLastCssRule(siteStyles, ".home-finance-switch-card.is-mobile-current");
 
   for (const literal of [
     "border-color: color-mix(in srgb, var(--accent) 42%, var(--border))",
@@ -579,11 +580,11 @@ test("home finance mobile current switch card derives from shared design tokens"
 });
 
 test("home finance stage and switch card active state derives from shared design tokens", async () => {
-  const globals = await readProjectFile("src/app/globals.css");
-  const rootBlocks = globals.match(/:root\s*\{[\s\S]*?\n\}/g) ?? [];
+  const siteStyles = await readAllSiteStylesheets();
+  const rootBlocks = siteStyles.match(/:root\s*\{[\s\S]*?\n\}/g) ?? [];
   const rootSource = rootBlocks.join("\n");
   const activeBlock =
-    globals.match(
+    siteStyles.match(
       /\.home-finance-stage:hover,\s*\.home-finance-switch-card:hover,\s*\.home-finance-switch-card\[aria-current="true"\]\s*\{[\s\S]*?\n\}/
     )?.[0] ?? "";
 
@@ -609,10 +610,10 @@ test("home finance stage and switch card active state derives from shared design
 });
 
 test("finance model library hover card state derives from shared design tokens", async () => {
-  const globals = await readProjectFile("src/app/globals.css");
-  const rootBlocks = globals.match(/:root\s*\{[\s\S]*?\n\}/g) ?? [];
+  const siteStyles = await readAllSiteStylesheets();
+  const rootBlocks = siteStyles.match(/:root\s*\{[\s\S]*?\n\}/g) ?? [];
   const rootSource = rootBlocks.join("\n");
-  const hoverBlock = readLastCssRule(globals, ".finance-model-card:hover");
+  const hoverBlock = readLastCssRule(siteStyles, ".finance-model-card:hover");
 
   for (const literal of [
     "border-color: color-mix(in srgb, var(--accent) 36%, var(--border))",
@@ -647,10 +648,10 @@ test("home thinking track accents use site color tokens", async () => {
 });
 
 test("home thinking visual card shadow derives from a shared design token", async () => {
-  const globals = await readProjectFile("src/app/globals.css");
-  const rootBlocks = globals.match(/:root\s*\{[\s\S]*?\n\}/g) ?? [];
+  const siteStyles = await readAllSiteStylesheets();
+  const rootBlocks = siteStyles.match(/:root\s*\{[\s\S]*?\n\}/g) ?? [];
   const rootSource = rootBlocks.join("\n");
-  const visualCardBlock = readCssRule(globals, ".home-thinking-visual-card");
+  const visualCardBlock = readCssRule(siteStyles, ".home-thinking-visual-card");
 
   assert.doesNotMatch(visualCardBlock, /0 22px 58px rgba\(20,\s*20,\s*19,\s*0\.08\)/);
   assert.match(rootSource, /--home-thinking-visual-card-shadow:\s*0 22px 58px color-mix\(in srgb,\s*var\(--foreground\) 8%,\s*transparent\)/);
@@ -658,10 +659,10 @@ test("home thinking visual card shadow derives from a shared design token", asyn
 });
 
 test("home thinking visual shade gradients derive from shared design tokens", async () => {
-  const globals = await readProjectFile("src/app/globals.css");
-  const rootBlocks = globals.match(/:root\s*\{[\s\S]*?\n\}/g) ?? [];
+  const siteStyles = await readAllSiteStylesheets();
+  const rootBlocks = siteStyles.match(/:root\s*\{[\s\S]*?\n\}/g) ?? [];
   const rootSource = rootBlocks.join("\n");
-  const visualShadeBlock = readCssRule(globals, ".home-thinking-visual-shade");
+  const visualShadeBlock = readCssRule(siteStyles, ".home-thinking-visual-shade");
   const scopedSource = visualShadeBlock.toLowerCase();
 
   for (const literal of ["rgba(20, 20, 19", "rgba(250, 249, 245"]) {
@@ -677,15 +678,15 @@ test("home thinking visual shade gradients derive from shared design tokens", as
 });
 
 test("home thinking visual copy colors derive from shared design tokens", async () => {
-  const globals = await readProjectFile("src/app/globals.css");
-  const rootBlocks = globals.match(/:root\s*\{[\s\S]*?\n\}/g) ?? [];
+  const siteStyles = await readAllSiteStylesheets();
+  const rootBlocks = siteStyles.match(/:root\s*\{[\s\S]*?\n\}/g) ?? [];
   const rootSource = rootBlocks.join("\n");
-  const kickerBlock = readCssRule(globals, ".home-thinking-visual-copy .home-thinking-kicker");
-  const titleBlock = readCssRule(globals, ".home-thinking-visual-copy h2");
-  const introBlock = readCssRule(globals, ".home-thinking-featured-intro");
-  const previewLabelBlock = readCssRule(globals, ".home-thinking-preview-label");
-  const previewSummaryBlock = readCssRule(globals, ".home-thinking-preview-summary");
-  const previewActionBlock = readCssRule(globals, ".home-thinking-preview-action");
+  const kickerBlock = readCssRule(siteStyles, ".home-thinking-visual-copy .home-thinking-kicker");
+  const titleBlock = readCssRule(siteStyles, ".home-thinking-visual-copy h2");
+  const introBlock = readCssRule(siteStyles, ".home-thinking-featured-intro");
+  const previewLabelBlock = readCssRule(siteStyles, ".home-thinking-preview-label");
+  const previewSummaryBlock = readCssRule(siteStyles, ".home-thinking-preview-summary");
+  const previewActionBlock = readCssRule(siteStyles, ".home-thinking-preview-action");
   const scopedSource = [
     kickerBlock,
     titleBlock,
@@ -713,15 +714,15 @@ test("home thinking visual copy colors derive from shared design tokens", async 
 });
 
 test("home thinking preview controls derive surface colors from shared design tokens", async () => {
-  const globals = await readProjectFile("src/app/globals.css");
-  const rootBlocks = globals.match(/:root\s*\{[\s\S]*?\n\}/g) ?? [];
+  const siteStyles = await readAllSiteStylesheets();
+  const rootBlocks = siteStyles.match(/:root\s*\{[\s\S]*?\n\}/g) ?? [];
   const rootSource = rootBlocks.join("\n");
-  const metaBlock = readCssRule(globals, ".home-thinking-featured-meta span");
-  const metaActiveBlock = readCssRule(globals, ".home-thinking-featured-meta span.is-active");
-  const panelBlock = readCssRule(globals, ".home-thinking-preview-panel");
-  const allLinkBlock = readCssRule(globals, ".home-thinking-all-link");
-  const allLinkHoverBlock = readCssRule(globals, ".home-thinking-all-link:hover");
-  const previewPillBlock = readCssRule(globals, ".home-thinking-preview-panel .home-thinking-count-pill");
+  const metaBlock = readCssRule(siteStyles, ".home-thinking-featured-meta span");
+  const metaActiveBlock = readCssRule(siteStyles, ".home-thinking-featured-meta span.is-active");
+  const panelBlock = readCssRule(siteStyles, ".home-thinking-preview-panel");
+  const allLinkBlock = readCssRule(siteStyles, ".home-thinking-all-link");
+  const allLinkHoverBlock = readCssRule(siteStyles, ".home-thinking-all-link:hover");
+  const previewPillBlock = readCssRule(siteStyles, ".home-thinking-preview-panel .home-thinking-count-pill");
   const scopedSource = [
     metaBlock,
     metaActiveBlock,
@@ -773,19 +774,19 @@ test("home thinking preview controls derive surface colors from shared design to
 });
 
 test("home thinking track cards derive decorative colors from shared design tokens", async () => {
-  const globals = await readProjectFile("src/app/globals.css");
-  const rootBlocks = globals.match(/:root\s*\{[\s\S]*?\n\}/g) ?? [];
+  const siteStyles = await readAllSiteStylesheets();
+  const rootBlocks = siteStyles.match(/:root\s*\{[\s\S]*?\n\}/g) ?? [];
   const rootSource = rootBlocks.join("\n");
-  const basePillBlock = readCssRule(globals, ".home-thinking-count-pill");
-  const trackPillBlock = readCssRule(globals, ".home-thinking-track-head .home-thinking-count-pill");
-  const baseCardBlock = readCssRule(globals, ".home-thinking-track-card");
-  const trackCardMatches = [...globals.matchAll(/(^|\n)\s*\.home-thinking-track-card\s*\{[\s\S]*?\n\s*\}/g)];
+  const basePillBlock = readCssRule(siteStyles, ".home-thinking-count-pill");
+  const trackPillBlock = readCssRule(siteStyles, ".home-thinking-track-head .home-thinking-count-pill");
+  const baseCardBlock = readCssRule(siteStyles, ".home-thinking-track-card");
+  const trackCardMatches = [...siteStyles.matchAll(/(^|\n)\s*\.home-thinking-track-card\s*\{[\s\S]*?\n\s*\}/g)];
   const trackCardBlock = trackCardMatches.map((match) => match[0]).find((block) => block.includes("radial-gradient")) ?? "";
   assert.ok(trackCardBlock, "home thinking track card decorative background rule should exist");
-  const stripeBlock = readCssRule(globals, ".home-thinking-track-card::before");
-  const orbitBlock = readCssRule(globals, ".home-thinking-track-orbit");
-  const orbitDotBlock = readCssRule(globals, ".home-thinking-track-orbit::after");
-  const activeBlock = globals.match(/\.home-thinking-track-card:hover,\n\.home-thinking-track-card:focus-visible,\n\.home-thinking-track-card\.is-active\s*\{[\s\S]*?\n\}/)?.[0] ?? "";
+  const stripeBlock = readCssRule(siteStyles, ".home-thinking-track-card::before");
+  const orbitBlock = readCssRule(siteStyles, ".home-thinking-track-orbit");
+  const orbitDotBlock = readCssRule(siteStyles, ".home-thinking-track-orbit::after");
+  const activeBlock = siteStyles.match(/\.home-thinking-track-card:hover,\n\.home-thinking-track-card:focus-visible,\n\.home-thinking-track-card\.is-active\s*\{[\s\S]*?\n\}/)?.[0] ?? "";
   assert.ok(activeBlock, "home thinking track active rule should exist");
   const scopedSource = [
     basePillBlock,
@@ -840,11 +841,11 @@ test("home thinking track cards derive decorative colors from shared design toke
 });
 
 test("home thinking count pill shadows derive from shared design tokens", async () => {
-  const globals = await readProjectFile("src/app/globals.css");
-  const rootBlocks = globals.match(/:root\s*\{[\s\S]*?\n\}/g) ?? [];
+  const siteStyles = await readAllSiteStylesheets();
+  const rootBlocks = siteStyles.match(/:root\s*\{[\s\S]*?\n\}/g) ?? [];
   const rootSource = rootBlocks.join("\n");
-  const previewPillBlock = readCssRule(globals, ".home-thinking-preview-panel .home-thinking-count-pill");
-  const trackPillBlock = readCssRule(globals, ".home-thinking-track-head .home-thinking-count-pill");
+  const previewPillBlock = readCssRule(siteStyles, ".home-thinking-preview-panel .home-thinking-count-pill");
+  const trackPillBlock = readCssRule(siteStyles, ".home-thinking-track-head .home-thinking-count-pill");
   const scopedSource = [previewPillBlock, trackPillBlock].join("\n");
 
   assert.doesNotMatch(scopedSource, /0 8px 18px rgba\(20,\s*20,\s*19,\s*0\.2\)/);
@@ -856,12 +857,12 @@ test("home thinking count pill shadows derive from shared design tokens", async 
 });
 
 test("home thinking preview list item colors derive from shared design tokens", async () => {
-  const globals = await readProjectFile("src/app/globals.css");
-  const rootBlocks = globals.match(/:root\s*\{[\s\S]*?\n\}/g) ?? [];
+  const siteStyles = await readAllSiteStylesheets();
+  const rootBlocks = siteStyles.match(/:root\s*\{[\s\S]*?\n\}/g) ?? [];
   const rootSource = rootBlocks.join("\n");
-  const previewItemBlock = readCssRule(globals, ".home-thinking-preview-item");
-  const previewItemHoverBlock = readCssRule(globals, ".home-thinking-preview-item:hover");
-  const previewItemIndexBlock = readCssRule(globals, ".home-thinking-preview-item span");
+  const previewItemBlock = readCssRule(siteStyles, ".home-thinking-preview-item");
+  const previewItemHoverBlock = readCssRule(siteStyles, ".home-thinking-preview-item:hover");
+  const previewItemIndexBlock = readCssRule(siteStyles, ".home-thinking-preview-item span");
   const scopedSource = [previewItemBlock, previewItemHoverBlock, previewItemIndexBlock].join("\n").toLowerCase();
 
   for (const literal of ["#fffaf0", "rgba(255, 250, 240"]) {
@@ -881,10 +882,10 @@ test("home thinking preview list item colors derive from shared design tokens", 
 });
 
 test("home thinking track card active shadow derives from a shared design token", async () => {
-  const globals = await readProjectFile("src/app/globals.css");
-  const rootBlocks = globals.match(/:root\s*\{[\s\S]*?\n\}/g) ?? [];
+  const siteStyles = await readAllSiteStylesheets();
+  const rootBlocks = siteStyles.match(/:root\s*\{[\s\S]*?\n\}/g) ?? [];
   const rootSource = rootBlocks.join("\n");
-  const activeCardBlock = globals.match(/\.home-thinking-track-card:hover,\n\.home-thinking-track-card:focus-visible,\n\.home-thinking-track-card\.is-active\s*\{[\s\S]*?\n\}/)?.[0] ?? "";
+  const activeCardBlock = siteStyles.match(/\.home-thinking-track-card:hover,\n\.home-thinking-track-card:focus-visible,\n\.home-thinking-track-card\.is-active\s*\{[\s\S]*?\n\}/)?.[0] ?? "";
   assert.ok(activeCardBlock, "home thinking active track card rule should exist");
 
   assert.doesNotMatch(activeCardBlock, /0 16px 42px rgba\(20,\s*20,\s*19,\s*0\.07\)/);
@@ -893,13 +894,13 @@ test("home thinking track card active shadow derives from a shared design token"
 });
 
 test("thinking lab card and panel shadows derive from shared design tokens", async () => {
-  const globals = await readProjectFile("src/app/globals.css");
-  const rootBlocks = globals.match(/:root\s*\{[\s\S]*?\n\}/g) ?? [];
+  const siteStyles = await readAllSiteStylesheets();
+  const rootBlocks = siteStyles.match(/:root\s*\{[\s\S]*?\n\}/g) ?? [];
   const rootSource = rootBlocks.join("\n");
-  const panelBlock = globals.match(/\.thinking-content-panel,\n\.thinking-tools-panel\s*\{[\s\S]*?\n\}/)?.[0] ?? "";
-  const articleCardBlock = readCssRule(globals, ".thinking-article-card");
-  const articleHoverBlock = readCssRule(globals, ".thinking-article-card:hover");
-  const toolHoverBlock = readCssRule(globals, ".thinking-tool-card:hover");
+  const panelBlock = siteStyles.match(/\.thinking-content-panel,\n\.thinking-tools-panel\s*\{[\s\S]*?\n\}/)?.[0] ?? "";
+  const articleCardBlock = readCssRule(siteStyles, ".thinking-article-card");
+  const articleHoverBlock = readCssRule(siteStyles, ".thinking-article-card:hover");
+  const toolHoverBlock = readCssRule(siteStyles, ".thinking-tool-card:hover");
   const scopedSource = [panelBlock, articleCardBlock, articleHoverBlock, toolHoverBlock].join("\n");
 
   assert.ok(panelBlock, "thinking lab panel rule should exist");
@@ -923,14 +924,14 @@ test("thinking lab card and panel shadows derive from shared design tokens", asy
 });
 
 test("thinking lab panel and card backgrounds derive from shared design tokens", async () => {
-  const globals = await readProjectFile("src/app/globals.css");
-  const rootBlocks = globals.match(/:root\s*\{[\s\S]*?\n\}/g) ?? [];
+  const siteStyles = await readAllSiteStylesheets();
+  const rootBlocks = siteStyles.match(/:root\s*\{[\s\S]*?\n\}/g) ?? [];
   const rootSource = rootBlocks.join("\n");
-  const panelBlock = globals.match(/\.thinking-content-panel,\n\.thinking-tools-panel\s*\{[\s\S]*?\n\}/)?.[0] ?? "";
-  const articleCardBlock = readCssRule(globals, ".thinking-article-card");
-  const toolCardBlock = readCssRule(globals, ".thinking-tool-card");
-  const articleHoverBlock = readCssRule(globals, ".thinking-article-card:hover");
-  const toolHoverBlock = readCssRule(globals, ".thinking-tool-card:hover");
+  const panelBlock = siteStyles.match(/\.thinking-content-panel,\n\.thinking-tools-panel\s*\{[\s\S]*?\n\}/)?.[0] ?? "";
+  const articleCardBlock = readCssRule(siteStyles, ".thinking-article-card");
+  const toolCardBlock = readCssRule(siteStyles, ".thinking-tool-card");
+  const articleHoverBlock = readCssRule(siteStyles, ".thinking-article-card:hover");
+  const toolHoverBlock = readCssRule(siteStyles, ".thinking-tool-card:hover");
 
   assert.ok(panelBlock, "thinking lab panel rule should exist");
   assert.match(rootSource, /--thinking-panel-bg:\s*color-mix\(in srgb,\s*var\(--card\) 90%,\s*transparent\)/);
@@ -945,12 +946,12 @@ test("thinking lab panel and card backgrounds derive from shared design tokens",
 });
 
 test("thinking lab filter chip backgrounds derive from shared design tokens", async () => {
-  const globals = await readProjectFile("src/app/globals.css");
-  const rootBlocks = globals.match(/:root\s*\{[\s\S]*?\n\}/g) ?? [];
+  const siteStyles = await readAllSiteStylesheets();
+  const rootBlocks = siteStyles.match(/:root\s*\{[\s\S]*?\n\}/g) ?? [];
   const rootSource = rootBlocks.join("\n");
-  const filterChipBlock = readCssRule(globals, ".thinking-filter-chip");
-  const activeFilterChipBlock = readCssRule(globals, ".thinking-filter-chip.active");
-  const filterChipCountBlock = readCssRule(globals, ".thinking-filter-chip span:last-child");
+  const filterChipBlock = readCssRule(siteStyles, ".thinking-filter-chip");
+  const activeFilterChipBlock = readCssRule(siteStyles, ".thinking-filter-chip.active");
+  const filterChipCountBlock = readCssRule(siteStyles, ".thinking-filter-chip span:last-child");
 
   assert.match(rootSource, /--thinking-filter-chip-bg:\s*color-mix\(in srgb,\s*var\(--card\) 88%,\s*var\(--background\)\)/);
   assert.match(rootSource, /--thinking-filter-chip-active-bg:\s*color-mix\(in srgb,\s*var\(--accent\) 9%,\s*var\(--card\)\)/);
@@ -961,16 +962,16 @@ test("thinking lab filter chip backgrounds derive from shared design tokens", as
 });
 
 test("thinking lab panels chips and cards derive border colors from shared design tokens", async () => {
-  const globals = await readProjectFile("src/app/globals.css");
-  const rootBlocks = globals.match(/:root\s*\{[\s\S]*?\n\}/g) ?? [];
+  const siteStyles = await readAllSiteStylesheets();
+  const rootBlocks = siteStyles.match(/:root\s*\{[\s\S]*?\n\}/g) ?? [];
   const rootSource = rootBlocks.join("\n");
-  const panelBlock = globals.match(/\.thinking-content-panel,\n\.thinking-tools-panel\s*\{[\s\S]*?\n\}/)?.[0] ?? "";
-  const filterChipBlock = readCssRule(globals, ".thinking-filter-chip");
-  const activeFilterChipBlock = readCssRule(globals, ".thinking-filter-chip.active");
-  const articleCardBlock = readCssRule(globals, ".thinking-article-card");
-  const toolCardBlock = readCssRule(globals, ".thinking-tool-card");
-  const articleHoverBlock = readCssRule(globals, ".thinking-article-card:hover");
-  const toolHoverBlock = readCssRule(globals, ".thinking-tool-card:hover");
+  const panelBlock = siteStyles.match(/\.thinking-content-panel,\n\.thinking-tools-panel\s*\{[\s\S]*?\n\}/)?.[0] ?? "";
+  const filterChipBlock = readCssRule(siteStyles, ".thinking-filter-chip");
+  const activeFilterChipBlock = readCssRule(siteStyles, ".thinking-filter-chip.active");
+  const articleCardBlock = readCssRule(siteStyles, ".thinking-article-card");
+  const toolCardBlock = readCssRule(siteStyles, ".thinking-tool-card");
+  const articleHoverBlock = readCssRule(siteStyles, ".thinking-article-card:hover");
+  const toolHoverBlock = readCssRule(siteStyles, ".thinking-tool-card:hover");
 
   assert.ok(panelBlock, "thinking lab panel rule should exist");
   assert.match(rootSource, /--thinking-panel-border:\s*color-mix\(in srgb,\s*var\(--foreground\) 9%,\s*var\(--border\)\)/);
@@ -990,19 +991,19 @@ test("thinking lab panels chips and cards derive border colors from shared desig
 });
 
 test("thinking lab index copy derives text colors from shared design tokens", async () => {
-  const globals = await readProjectFile("src/app/globals.css");
-  const rootBlocks = globals.match(/:root\s*\{[\s\S]*?\n\}/g) ?? [];
+  const siteStyles = await readAllSiteStylesheets();
+  const rootBlocks = siteStyles.match(/:root\s*\{[\s\S]*?\n\}/g) ?? [];
   const rootSource = rootBlocks.join("\n");
-  const eyebrowBlock = readCssRule(globals, ".thinking-index-eyebrow");
-  const titleBlock = readCssRule(globals, ".thinking-index-title");
-  const introBlock = readCssRule(globals, ".thinking-index-intro");
-  const panelHeadingBlock = readCssRule(globals, ".thinking-panel-head h2");
-  const filterChipBlock = readCssRule(globals, ".thinking-filter-chip");
-  const activeFilterChipBlock = readCssRule(globals, ".thinking-filter-chip.active");
-  const articleTitleBlock = readCssRule(globals, ".thinking-article-title");
-  const articleDescBlock = readCssRule(globals, ".thinking-article-desc");
-  const toolNameBlock = readCssRule(globals, ".thinking-tool-name");
-  const toolDescBlock = readCssRule(globals, ".thinking-tool-desc");
+  const eyebrowBlock = readCssRule(siteStyles, ".thinking-index-eyebrow");
+  const titleBlock = readCssRule(siteStyles, ".thinking-index-title");
+  const introBlock = readCssRule(siteStyles, ".thinking-index-intro");
+  const panelHeadingBlock = readCssRule(siteStyles, ".thinking-panel-head h2");
+  const filterChipBlock = readCssRule(siteStyles, ".thinking-filter-chip");
+  const activeFilterChipBlock = readCssRule(siteStyles, ".thinking-filter-chip.active");
+  const articleTitleBlock = readCssRule(siteStyles, ".thinking-article-title");
+  const articleDescBlock = readCssRule(siteStyles, ".thinking-article-desc");
+  const toolNameBlock = readCssRule(siteStyles, ".thinking-tool-name");
+  const toolDescBlock = readCssRule(siteStyles, ".thinking-tool-desc");
 
   assert.match(rootSource, /--thinking-eyebrow-text:\s*var\(--accent\)/);
   assert.match(rootSource, /--thinking-title-text:\s*var\(--foreground\)/);
@@ -1027,10 +1028,10 @@ test("thinking lab index copy derives text colors from shared design tokens", as
 });
 
 test("thinking lab page background texture derives from shared design tokens", async () => {
-  const globals = await readProjectFile("src/app/globals.css");
-  const rootBlocks = globals.match(/:root\s*\{[\s\S]*?\n\}/g) ?? [];
+  const siteStyles = await readAllSiteStylesheets();
+  const rootBlocks = siteStyles.match(/:root\s*\{[\s\S]*?\n\}/g) ?? [];
   const rootSource = rootBlocks.join("\n");
-  const pageBlock = readCssRule(globals, ".thinking-index-page");
+  const pageBlock = readCssRule(siteStyles, ".thinking-index-page");
 
   for (const literal of [
     "repeating-linear-gradient(90deg, color-mix(in srgb, var(--foreground) 2%, transparent)",
@@ -1050,11 +1051,11 @@ test("thinking lab page background texture derives from shared design tokens", a
 });
 
 test("thinking lab tool icons derive colors from shared design tokens", async () => {
-  const globals = await readProjectFile("src/app/globals.css");
-  const rootBlocks = globals.match(/:root\s*\{[\s\S]*?\n\}/g) ?? [];
+  const siteStyles = await readAllSiteStylesheets();
+  const rootBlocks = siteStyles.match(/:root\s*\{[\s\S]*?\n\}/g) ?? [];
   const rootSource = rootBlocks.join("\n");
-  const toolIconBlock = readCssRule(globals, ".thinking-tool-icon");
-  const alternateToolIconBlock = readCssRule(globals, ".thinking-tool-list article:nth-child(2) .thinking-tool-icon");
+  const toolIconBlock = readCssRule(siteStyles, ".thinking-tool-icon");
+  const alternateToolIconBlock = readCssRule(siteStyles, ".thinking-tool-list article:nth-child(2) .thinking-tool-icon");
 
   assert.match(rootSource, /--thinking-tool-icon-bg:\s*var\(--accent-secondary\)/);
   assert.match(rootSource, /--thinking-tool-icon-alt-bg:\s*var\(--accent-tertiary\)/);
@@ -1065,11 +1066,11 @@ test("thinking lab tool icons derive colors from shared design tokens", async ()
 });
 
 test("thinking lab article labels and action links derive colors from shared design tokens", async () => {
-  const globals = await readProjectFile("src/app/globals.css");
-  const rootBlocks = globals.match(/:root\s*\{[\s\S]*?\n\}/g) ?? [];
+  const siteStyles = await readAllSiteStylesheets();
+  const rootBlocks = siteStyles.match(/:root\s*\{[\s\S]*?\n\}/g) ?? [];
   const rootSource = rootBlocks.join("\n");
-  const articleTypeBlock = readCssRule(globals, ".thinking-article-type");
-  const actionBlock = globals.match(/\.thinking-tool-action,\n\.thinking-article-action\s*\{[\s\S]*?\n\}/)?.[0] ?? "";
+  const articleTypeBlock = readCssRule(siteStyles, ".thinking-article-type");
+  const actionBlock = siteStyles.match(/\.thinking-tool-action,\n\.thinking-article-action\s*\{[\s\S]*?\n\}/)?.[0] ?? "";
 
   assert.ok(actionBlock, "thinking lab shared action rule should exist");
   assert.match(rootSource, /--thinking-article-type-border:\s*color-mix\(in srgb,\s*var\(--foreground\) 8%,\s*var\(--border\)\)/);
@@ -1083,11 +1084,11 @@ test("thinking lab article labels and action links derive colors from shared des
 });
 
 test("study cards page shell shadows derive from shared design tokens", async () => {
-  const globals = await readProjectFile("src/app/globals.css");
-  const rootBlocks = globals.match(/:root\s*\{[\s\S]*?\n\}/g) ?? [];
+  const siteStyles = await readAllSiteStylesheets();
+  const rootBlocks = siteStyles.match(/:root\s*\{[\s\S]*?\n\}/g) ?? [];
   const rootSource = rootBlocks.join("\n");
-  const backLinkBlock = readCssRule(globals, ".study-cards-back-link");
-  const panelBlock = globals.match(/\.study-cards-input-panel,\n\.study-cards-output-panel\s*\{[\s\S]*?\n\}/)?.[0] ?? "";
+  const backLinkBlock = readCssRule(siteStyles, ".study-cards-back-link");
+  const panelBlock = siteStyles.match(/\.study-cards-input-panel,\n\.study-cards-output-panel\s*\{[\s\S]*?\n\}/)?.[0] ?? "";
   const scopedSource = [backLinkBlock, panelBlock].join("\n");
 
   assert.ok(panelBlock, "study cards input/output panel rule should exist");
@@ -1100,11 +1101,11 @@ test("study cards page shell shadows derive from shared design tokens", async ()
 });
 
 test("study cards empty preview shadows derive from shared design tokens", async () => {
-  const globals = await readProjectFile("src/app/globals.css");
-  const rootBlocks = globals.match(/:root\s*\{[\s\S]*?\n\}/g) ?? [];
+  const siteStyles = await readAllSiteStylesheets();
+  const rootBlocks = siteStyles.match(/:root\s*\{[\s\S]*?\n\}/g) ?? [];
   const rootSource = rootBlocks.join("\n");
-  const previewLayerBlock = globals.match(/\.study-cards-empty-preview::before,\n\.study-cards-empty-preview::after\s*\{[\s\S]*?\n\}/)?.[0] ?? "";
-  const emptyCardBlock = readCssRule(globals, ".study-cards-empty-card");
+  const previewLayerBlock = siteStyles.match(/\.study-cards-empty-preview::before,\n\.study-cards-empty-preview::after\s*\{[\s\S]*?\n\}/)?.[0] ?? "";
+  const emptyCardBlock = readCssRule(siteStyles, ".study-cards-empty-card");
   const scopedSource = [previewLayerBlock, emptyCardBlock].join("\n");
 
   assert.ok(previewLayerBlock, "study cards empty preview layer rule should exist");
@@ -1118,13 +1119,13 @@ test("study cards empty preview shadows derive from shared design tokens", async
 });
 
 test("study cards practice deck shadows derive from shared design tokens", async () => {
-  const globals = await readProjectFile("src/app/globals.css");
-  const rootBlocks = globals.match(/:root\s*\{[\s\S]*?\n\}/g) ?? [];
+  const siteStyles = await readAllSiteStylesheets();
+  const rootBlocks = siteStyles.match(/:root\s*\{[\s\S]*?\n\}/g) ?? [];
   const rootSource = rootBlocks.join("\n");
-  const deckLayerBlock = globals.match(/\.study-cards-deck::before,\n\.study-cards-deck::after\s*\{[\s\S]*?\n\}/)?.[0] ?? "";
-  const dragNextBlock = readCssRule(globals, ".study-cards-card-stage.is-drag-next");
-  const dragPrevBlock = readCssRule(globals, ".study-cards-card-stage.is-drag-prev");
-  const practiceCardBlock = readCssRule(globals, ".study-cards-practice-card");
+  const deckLayerBlock = siteStyles.match(/\.study-cards-deck::before,\n\.study-cards-deck::after\s*\{[\s\S]*?\n\}/)?.[0] ?? "";
+  const dragNextBlock = readCssRule(siteStyles, ".study-cards-card-stage.is-drag-next");
+  const dragPrevBlock = readCssRule(siteStyles, ".study-cards-card-stage.is-drag-prev");
+  const practiceCardBlock = readCssRule(siteStyles, ".study-cards-practice-card");
   const scopedSource = [deckLayerBlock, dragNextBlock, dragPrevBlock, practiceCardBlock].join("\n");
 
   assert.ok(deckLayerBlock, "study cards deck layer rule should exist");
@@ -1149,12 +1150,12 @@ test("study cards practice deck shadows derive from shared design tokens", async
 });
 
 test("study cards answer and nav shadows derive from shared design tokens", async () => {
-  const globals = await readProjectFile("src/app/globals.css");
-  const rootBlocks = globals.match(/:root\s*\{[\s\S]*?\n\}/g) ?? [];
+  const siteStyles = await readAllSiteStylesheets();
+  const rootBlocks = siteStyles.match(/:root\s*\{[\s\S]*?\n\}/g) ?? [];
   const rootSource = rootBlocks.join("\n");
-  const answerHoverBlock = readCssRule(globals, ".study-cards-answer-panel:hover");
-  const answerRevealedBlock = readCssRule(globals, ".study-cards-answer-panel.is-revealed");
-  const navArrowBlock = readCssRule(globals, ".study-cards-nav-arrow");
+  const answerHoverBlock = readCssRule(siteStyles, ".study-cards-answer-panel:hover");
+  const answerRevealedBlock = readCssRule(siteStyles, ".study-cards-answer-panel.is-revealed");
+  const navArrowBlock = readCssRule(siteStyles, ".study-cards-nav-arrow");
   const scopedSource = [answerHoverBlock, answerRevealedBlock, navArrowBlock].join("\n");
 
   assert.doesNotMatch(scopedSource, /0 16px 36px rgba\(69,\s*113,\s*157,\s*0\.12\)/);
@@ -1171,11 +1172,11 @@ test("study cards answer and nav shadows derive from shared design tokens", asyn
 });
 
 test("study cards nav arrow colors derive from shared design tokens", async () => {
-  const globals = await readProjectFile("src/app/globals.css");
-  const rootBlocks = globals.match(/:root\s*\{[\s\S]*?\n\}/g) ?? [];
+  const siteStyles = await readAllSiteStylesheets();
+  const rootBlocks = siteStyles.match(/:root\s*\{[\s\S]*?\n\}/g) ?? [];
   const rootSource = rootBlocks.join("\n");
-  const navArrowBlock = readCssRule(globals, ".study-cards-nav-arrow");
-  const navArrowHoverBlock = readCssRule(globals, ".study-cards-nav-arrow:hover");
+  const navArrowBlock = readCssRule(siteStyles, ".study-cards-nav-arrow");
+  const navArrowHoverBlock = readCssRule(siteStyles, ".study-cards-nav-arrow:hover");
 
   assert.match(rootSource, /--study-cards-nav-arrow-border:\s*color-mix\(in srgb,\s*var\(--border\) 84%,\s*transparent\)/);
   assert.match(rootSource, /--study-cards-nav-arrow-bg:\s*color-mix\(in srgb,\s*var\(--card\) 90%,\s*transparent\)/);
@@ -1192,11 +1193,11 @@ test("study cards nav arrow colors derive from shared design tokens", async () =
 });
 
 test("study cards completion shadows derive from shared design tokens", async () => {
-  const globals = await readProjectFile("src/app/globals.css");
-  const rootBlocks = globals.match(/:root\s*\{[\s\S]*?\n\}/g) ?? [];
+  const siteStyles = await readAllSiteStylesheets();
+  const rootBlocks = siteStyles.match(/:root\s*\{[\s\S]*?\n\}/g) ?? [];
   const rootSource = rootBlocks.join("\n");
-  const bingoBlock = readCssRule(globals, ".study-cards-bingo");
-  const bingoIconBlock = readCssRule(globals, ".study-cards-bingo-icon");
+  const bingoBlock = readCssRule(siteStyles, ".study-cards-bingo");
+  const bingoIconBlock = readCssRule(siteStyles, ".study-cards-bingo-icon");
   const scopedSource = [bingoBlock, bingoIconBlock].join("\n");
 
   assert.doesNotMatch(scopedSource, /0 30px 70px rgba\(20,\s*20,\s*19,\s*0\.12\)/);
@@ -1209,13 +1210,13 @@ test("study cards completion shadows derive from shared design tokens", async ()
 });
 
 test("study cards completion surface colors derive from shared design tokens", async () => {
-  const globals = await readProjectFile("src/app/globals.css");
-  const rootBlocks = globals.match(/:root\s*\{[\s\S]*?\n\}/g) ?? [];
+  const siteStyles = await readAllSiteStylesheets();
+  const rootBlocks = siteStyles.match(/:root\s*\{[\s\S]*?\n\}/g) ?? [];
   const rootSource = rootBlocks.join("\n");
-  const bingoBlock = readCssRule(globals, ".study-cards-bingo");
-  const bingoIconBlock = readCssRule(globals, ".study-cards-bingo-icon");
-  const bingoKickerBlock = readCssRule(globals, ".study-cards-bingo p");
-  const bingoCopyBlock = readCssRule(globals, ".study-cards-bingo > span:not(.study-cards-bingo-icon)");
+  const bingoBlock = readCssRule(siteStyles, ".study-cards-bingo");
+  const bingoIconBlock = readCssRule(siteStyles, ".study-cards-bingo-icon");
+  const bingoKickerBlock = readCssRule(siteStyles, ".study-cards-bingo p");
+  const bingoCopyBlock = readCssRule(siteStyles, ".study-cards-bingo > span:not(.study-cards-bingo-icon)");
 
   assert.match(rootSource, /--study-cards-bingo-border:\s*color-mix\(in srgb,\s*var\(--accent-tertiary\) 28%,\s*var\(--border\)\)/);
   assert.match(rootSource, /--study-cards-bingo-bg:\s*radial-gradient\(circle at 50% 20%,\s*color-mix\(in srgb,\s*var\(--accent-tertiary\) 20%,\s*transparent\),\s*transparent 34%\),\s*linear-gradient\(135deg,\s*color-mix\(in srgb,\s*var\(--accent-secondary\) 9%,\s*var\(--card\)\),\s*color-mix\(in srgb,\s*var\(--background\) 62%,\s*var\(--card\)\)\),\s*var\(--card\)/);
@@ -1236,11 +1237,11 @@ test("study cards completion surface colors derive from shared design tokens", a
 });
 
 test("study cards mobile practice deck layer shadow derives from shared design tokens", async () => {
-  const globals = await readProjectFile("src/app/globals.css");
-  const rootBlocks = globals.match(/:root\s*\{[\s\S]*?\n\}/g) ?? [];
+  const siteStyles = await readAllSiteStylesheets();
+  const rootBlocks = siteStyles.match(/:root\s*\{[\s\S]*?\n\}/g) ?? [];
   const rootSource = rootBlocks.join("\n");
   const mobileDeckLayerBlock = readLastCssRule(
-    globals,
+    siteStyles,
     ".study-cards-page.is-mobile-practice .study-cards-deck::before,\n  .study-cards-page.is-mobile-practice .study-cards-deck::after",
   );
 
@@ -1256,10 +1257,10 @@ test("study cards mobile practice deck layer shadow derives from shared design t
 });
 
 test("study cards loaded input panel shadow derives from shared design tokens", async () => {
-  const globals = await readProjectFile("src/app/globals.css");
-  const rootBlocks = globals.match(/:root\s*\{[\s\S]*?\n\}/g) ?? [];
+  const siteStyles = await readAllSiteStylesheets();
+  const rootBlocks = siteStyles.match(/:root\s*\{[\s\S]*?\n\}/g) ?? [];
   const rootSource = rootBlocks.join("\n");
-  const loadedInputPanelBlock = readCssRule(globals, ".study-cards-page.has-result .study-cards-input-panel");
+  const loadedInputPanelBlock = readCssRule(siteStyles, ".study-cards-page.has-result .study-cards-input-panel");
 
   assert.doesNotMatch(loadedInputPanelBlock, /0 14px 34px rgba\(20,\s*20,\s*19,\s*0\.06\)/);
   assert.match(rootSource, /--study-cards-loaded-input-panel-shadow:\s*0 14px 34px color-mix\(in srgb,\s*var\(--foreground\) 6%,\s*transparent\)/);
@@ -1267,10 +1268,10 @@ test("study cards loaded input panel shadow derives from shared design tokens", 
 });
 
 test("study cards error alert colors derive from shared design tokens", async () => {
-  const globals = await readProjectFile("src/app/globals.css");
-  const rootBlocks = globals.match(/:root\s*\{[\s\S]*?\n\}/g) ?? [];
+  const siteStyles = await readAllSiteStylesheets();
+  const rootBlocks = siteStyles.match(/:root\s*\{[\s\S]*?\n\}/g) ?? [];
   const rootSource = rootBlocks.join("\n");
-  const errorBlock = readCssRule(globals, ".study-cards-error");
+  const errorBlock = readCssRule(siteStyles, ".study-cards-error");
 
   for (const literal of ["#c2410c", "#9a3412"]) {
     assert.doesNotMatch(errorBlock.toLowerCase(), new RegExp(literal));
@@ -1285,13 +1286,13 @@ test("study cards error alert colors derive from shared design tokens", async ()
 });
 
 test("study cards progress colors derive from shared design tokens", async () => {
-  const globals = await readProjectFile("src/app/globals.css");
-  const rootBlocks = globals.match(/:root\s*\{[\s\S]*?\n\}/g) ?? [];
+  const siteStyles = await readAllSiteStylesheets();
+  const rootBlocks = siteStyles.match(/:root\s*\{[\s\S]*?\n\}/g) ?? [];
   const rootSource = rootBlocks.join("\n");
-  const progressBlock = readCssRule(globals, ".study-cards-progress");
-  const progressTopBlock = readCssRule(globals, ".study-cards-progress-top");
-  const progressTrackBlock = readCssRule(globals, ".study-cards-progress-track");
-  const progressTrackFillBlock = readCssRule(globals, ".study-cards-progress-track span");
+  const progressBlock = readCssRule(siteStyles, ".study-cards-progress");
+  const progressTopBlock = readCssRule(siteStyles, ".study-cards-progress-top");
+  const progressTrackBlock = readCssRule(siteStyles, ".study-cards-progress-track");
+  const progressTrackFillBlock = readCssRule(siteStyles, ".study-cards-progress-track span");
 
   assert.match(rootSource, /--study-cards-progress-border:\s*color-mix\(in srgb,\s*var\(--accent-secondary\) 24%,\s*var\(--border\)\)/);
   assert.match(rootSource, /--study-cards-progress-bg:\s*color-mix\(in srgb,\s*var\(--accent-secondary\) 7%,\s*var\(--card\)\)/);
@@ -1306,12 +1307,12 @@ test("study cards progress colors derive from shared design tokens", async () =>
 });
 
 test("study cards input action button colors derive from shared design tokens", async () => {
-  const globals = await readProjectFile("src/app/globals.css");
-  const rootBlocks = globals.match(/:root\s*\{[\s\S]*?\n\}/g) ?? [];
+  const siteStyles = await readAllSiteStylesheets();
+  const rootBlocks = siteStyles.match(/:root\s*\{[\s\S]*?\n\}/g) ?? [];
   const rootSource = rootBlocks.join("\n");
-  const actionButtonBlock = readCssRule(globals, ".study-cards-actions button");
-  const actionButtonHoverBlock = readCssRule(globals, ".study-cards-actions button:hover");
-  const primaryButtonBlock = readCssRule(globals, ".study-cards-actions .study-cards-primary");
+  const actionButtonBlock = readCssRule(siteStyles, ".study-cards-actions button");
+  const actionButtonHoverBlock = readCssRule(siteStyles, ".study-cards-actions button:hover");
+  const primaryButtonBlock = readCssRule(siteStyles, ".study-cards-actions .study-cards-primary");
 
   assert.match(rootSource, /--study-cards-action-button-border:\s*color-mix\(in srgb,\s*var\(--border\) 86%,\s*transparent\)/);
   assert.match(rootSource, /--study-cards-action-button-bg:\s*var\(--card\)/);
@@ -1330,11 +1331,11 @@ test("study cards input action button colors derive from shared design tokens", 
 });
 
 test("study cards result action button colors derive from shared design tokens", async () => {
-  const globals = await readProjectFile("src/app/globals.css");
-  const rootBlocks = globals.match(/:root\s*\{[\s\S]*?\n\}/g) ?? [];
+  const siteStyles = await readAllSiteStylesheets();
+  const rootBlocks = siteStyles.match(/:root\s*\{[\s\S]*?\n\}/g) ?? [];
   const rootSource = rootBlocks.join("\n");
-  const resultActionButtonBlock = readCssRule(globals, ".study-cards-result-actions button");
-  const resultActionButtonHoverBlock = readCssRule(globals, ".study-cards-result-actions button:hover");
+  const resultActionButtonBlock = readCssRule(siteStyles, ".study-cards-result-actions button");
+  const resultActionButtonHoverBlock = readCssRule(siteStyles, ".study-cards-result-actions button:hover");
 
   assert.match(rootSource, /--study-cards-result-action-button-border:\s*color-mix\(in srgb,\s*var\(--border\) 82%,\s*transparent\)/);
   assert.match(rootSource, /--study-cards-result-action-button-bg:\s*color-mix\(in srgb,\s*var\(--card\) 90%,\s*var\(--background\)\)/);
@@ -1351,10 +1352,10 @@ test("study cards result action button colors derive from shared design tokens",
 });
 
 test("study cards result count colors derive from shared design tokens", async () => {
-  const globals = await readProjectFile("src/app/globals.css");
-  const rootBlocks = globals.match(/:root\s*\{[\s\S]*?\n\}/g) ?? [];
+  const siteStyles = await readAllSiteStylesheets();
+  const rootBlocks = siteStyles.match(/:root\s*\{[\s\S]*?\n\}/g) ?? [];
   const rootSource = rootBlocks.join("\n");
-  const resultCountBlock = readCssRule(globals, ".study-cards-result-count");
+  const resultCountBlock = readCssRule(siteStyles, ".study-cards-result-count");
 
   assert.match(rootSource, /--study-cards-result-count-border:\s*color-mix\(in srgb,\s*var\(--accent-secondary\) 24%,\s*var\(--border\)\)/);
   assert.match(rootSource, /--study-cards-result-count-bg:\s*color-mix\(in srgb,\s*var\(--accent-secondary\) 9%,\s*var\(--card\)\)/);
@@ -1365,10 +1366,10 @@ test("study cards result count colors derive from shared design tokens", async (
 });
 
 test("study cards mobile edit button colors derive from shared design tokens", async () => {
-  const globals = await readProjectFile("src/app/globals.css");
-  const rootBlocks = globals.match(/:root\s*\{[\s\S]*?\n\}/g) ?? [];
+  const siteStyles = await readAllSiteStylesheets();
+  const rootBlocks = siteStyles.match(/:root\s*\{[\s\S]*?\n\}/g) ?? [];
   const rootSource = rootBlocks.join("\n");
-  const mobileEditButtonBlock = readLastCssRule(globals, ".study-cards-page.is-mobile-practice .study-cards-mobile-edit-button");
+  const mobileEditButtonBlock = readLastCssRule(siteStyles, ".study-cards-page.is-mobile-practice .study-cards-mobile-edit-button");
 
   assert.match(rootSource, /--study-cards-mobile-edit-button-border:\s*color-mix\(in srgb,\s*var\(--border\) 80%,\s*transparent\)/);
   assert.match(rootSource, /--study-cards-mobile-edit-button-bg:\s*color-mix\(in srgb,\s*var\(--card\) 84%,\s*transparent\)/);
@@ -1379,11 +1380,11 @@ test("study cards mobile edit button colors derive from shared design tokens", a
 });
 
 test("study cards memory feedback button colors derive from shared design tokens", async () => {
-  const globals = await readProjectFile("src/app/globals.css");
-  const rootBlocks = globals.match(/:root\s*\{[\s\S]*?\n\}/g) ?? [];
+  const siteStyles = await readAllSiteStylesheets();
+  const rootBlocks = siteStyles.match(/:root\s*\{[\s\S]*?\n\}/g) ?? [];
   const rootSource = rootBlocks.join("\n");
-  const memoryActionButtonBlock = readCssRule(globals, ".study-cards-memory-actions button");
-  const shakyButtonBlock = readCssRule(globals, ".study-cards-memory-actions .is-shaky");
+  const memoryActionButtonBlock = readCssRule(siteStyles, ".study-cards-memory-actions button");
+  const shakyButtonBlock = readCssRule(siteStyles, ".study-cards-memory-actions .is-shaky");
 
   assert.match(rootSource, /--study-cards-memory-action-button-border:\s*color-mix\(in srgb,\s*var\(--border\) 84%,\s*transparent\)/);
   assert.match(rootSource, /--study-cards-memory-action-button-bg:\s*color-mix\(in srgb,\s*var\(--card\) 90%,\s*var\(--background\)\)/);
@@ -1400,22 +1401,22 @@ test("study cards memory feedback button colors derive from shared design tokens
 });
 
 test("study cards memory feedback helper text derives from shared design tokens", async () => {
-  const globals = await readProjectFile("src/app/globals.css");
-  const rootBlocks = globals.match(/:root\s*\{[\s\S]*?\n\}/g) ?? [];
+  const siteStyles = await readAllSiteStylesheets();
+  const rootBlocks = siteStyles.match(/:root\s*\{[\s\S]*?\n\}/g) ?? [];
   const rootSource = rootBlocks.join("\n");
-  const memoryHelperBlock = readCssRule(globals, ".study-cards-memory-actions small");
+  const memoryHelperBlock = readCssRule(siteStyles, ".study-cards-memory-actions small");
 
   assert.match(rootSource, /--study-cards-memory-helper-text:\s*color-mix\(in srgb,\s*var\(--foreground\) 48%,\s*var\(--muted\)\)/);
   assert.match(memoryHelperBlock, /color:\s*var\(--study-cards-memory-helper-text\)/);
 });
 
 test("study cards pronunciation button colors derive from shared design tokens", async () => {
-  const globals = await readProjectFile("src/app/globals.css");
-  const rootBlocks = globals.match(/:root\s*\{[\s\S]*?\n\}/g) ?? [];
+  const siteStyles = await readAllSiteStylesheets();
+  const rootBlocks = siteStyles.match(/:root\s*\{[\s\S]*?\n\}/g) ?? [];
   const rootSource = rootBlocks.join("\n");
-  const emptySpeakBlock = readCssRule(globals, ".study-cards-empty-speak");
-  const speakButtonBlock = readCssRule(globals, ".study-cards-speak-button");
-  const speakButtonHoverBlock = readCssRule(globals, ".study-cards-speak-button:hover");
+  const emptySpeakBlock = readCssRule(siteStyles, ".study-cards-empty-speak");
+  const speakButtonBlock = readCssRule(siteStyles, ".study-cards-speak-button");
+  const speakButtonHoverBlock = readCssRule(siteStyles, ".study-cards-speak-button:hover");
 
   assert.match(rootSource, /--study-cards-speak-button-border:\s*color-mix\(in srgb,\s*var\(--accent-secondary\) 28%,\s*var\(--border\)\)/);
   assert.match(rootSource, /--study-cards-speak-button-bg:\s*color-mix\(in srgb,\s*var\(--accent-secondary\) 8%,\s*var\(--card\)\)/);
@@ -1435,11 +1436,11 @@ test("study cards pronunciation button colors derive from shared design tokens",
 });
 
 test("study cards recall hint colors derive from shared design tokens", async () => {
-  const globals = await readProjectFile("src/app/globals.css");
-  const rootBlocks = globals.match(/:root\s*\{[\s\S]*?\n\}/g) ?? [];
+  const siteStyles = await readAllSiteStylesheets();
+  const rootBlocks = siteStyles.match(/:root\s*\{[\s\S]*?\n\}/g) ?? [];
   const rootSource = rootBlocks.join("\n");
-  const recallHintBlock = readCssRule(globals, ".study-cards-recall-hint");
-  const recallHintLabelBlock = readCssRule(globals, ".study-cards-recall-hint span");
+  const recallHintBlock = readCssRule(siteStyles, ".study-cards-recall-hint");
+  const recallHintLabelBlock = readCssRule(siteStyles, ".study-cards-recall-hint span");
 
   assert.match(rootSource, /--study-cards-recall-hint-border:\s*color-mix\(in srgb,\s*var\(--accent\) 18%,\s*var\(--border\)\)/);
   assert.match(rootSource, /--study-cards-recall-hint-bg:\s*color-mix\(in srgb,\s*var\(--accent\) 7%,\s*var\(--card\)\)/);
@@ -1452,15 +1453,15 @@ test("study cards recall hint colors derive from shared design tokens", async ()
 });
 
 test("study cards answer panel colors derive from shared design tokens", async () => {
-  const globals = await readProjectFile("src/app/globals.css");
-  const rootBlocks = globals.match(/:root\s*\{[\s\S]*?\n\}/g) ?? [];
+  const siteStyles = await readAllSiteStylesheets();
+  const rootBlocks = siteStyles.match(/:root\s*\{[\s\S]*?\n\}/g) ?? [];
   const rootSource = rootBlocks.join("\n");
-  const answerPanelBlock = readCssRule(globals, ".study-cards-answer-panel");
-  const hiddenPanelBlock = readCssRule(globals, ".study-cards-answer-panel.is-hidden");
-  const hiddenFrameBlock = readCssRule(globals, ".study-cards-answer-panel.is-hidden::before");
-  const hoverPanelBlock = readCssRule(globals, ".study-cards-answer-panel:hover");
-  const focusPanelBlock = readCssRule(globals, ".study-cards-answer-panel:focus-visible");
-  const revealedPanelBlock = readCssRule(globals, ".study-cards-answer-panel.is-revealed");
+  const answerPanelBlock = readCssRule(siteStyles, ".study-cards-answer-panel");
+  const hiddenPanelBlock = readCssRule(siteStyles, ".study-cards-answer-panel.is-hidden");
+  const hiddenFrameBlock = readCssRule(siteStyles, ".study-cards-answer-panel.is-hidden::before");
+  const hoverPanelBlock = readCssRule(siteStyles, ".study-cards-answer-panel:hover");
+  const focusPanelBlock = readCssRule(siteStyles, ".study-cards-answer-panel:focus-visible");
+  const revealedPanelBlock = readCssRule(siteStyles, ".study-cards-answer-panel.is-revealed");
 
   assert.match(rootSource, /--study-cards-answer-panel-border:\s*color-mix\(in srgb,\s*var\(--accent-secondary\) 24%,\s*var\(--border\)\)/);
   assert.match(rootSource, /--study-cards-answer-panel-bg:\s*linear-gradient\(180deg,\s*color-mix\(in srgb,\s*var\(--background\) 70%,\s*var\(--card\)\),\s*color-mix\(in srgb,\s*var\(--card\) 94%,\s*var\(--background\)\)\),\s*var\(--card\)/);
@@ -1484,18 +1485,18 @@ test("study cards answer panel colors derive from shared design tokens", async (
 });
 
 test("study cards answer content colors derive from shared design tokens", async () => {
-  const globals = await readProjectFile("src/app/globals.css");
-  const rootBlocks = globals.match(/:root\s*\{[\s\S]*?\n\}/g) ?? [];
+  const siteStyles = await readAllSiteStylesheets();
+  const rootBlocks = siteStyles.match(/:root\s*\{[\s\S]*?\n\}/g) ?? [];
   const rootSource = rootBlocks.join("\n");
-  const placeholderBlock = readCssRule(globals, ".study-cards-answer-placeholder");
-  const placeholderIconBlock = readCssRule(globals, ".study-cards-answer-placeholder-icon");
-  const placeholderNoteBlock = readCssRule(globals, ".study-cards-answer-placeholder small");
-  const answerTitleBlock = readCssRule(globals, ".study-cards-answer-copy strong");
-  const exampleLineBlock = readCssRule(globals, ".study-cards-example-line");
-  const exampleHighlightBlock = readCssRule(globals, ".study-cards-example-highlight");
-  const exampleTranslationBlock = readCssRule(globals, ".study-cards-example-translation");
-  const answerMetaBlock = readCssRule(globals, ".study-cards-answer-meta small");
-  const answerMetaLabelBlock = readCssRule(globals, ".study-cards-answer-meta b");
+  const placeholderBlock = readCssRule(siteStyles, ".study-cards-answer-placeholder");
+  const placeholderIconBlock = readCssRule(siteStyles, ".study-cards-answer-placeholder-icon");
+  const placeholderNoteBlock = readCssRule(siteStyles, ".study-cards-answer-placeholder small");
+  const answerTitleBlock = readCssRule(siteStyles, ".study-cards-answer-copy strong");
+  const exampleLineBlock = readCssRule(siteStyles, ".study-cards-example-line");
+  const exampleHighlightBlock = readCssRule(siteStyles, ".study-cards-example-highlight");
+  const exampleTranslationBlock = readCssRule(siteStyles, ".study-cards-example-translation");
+  const answerMetaBlock = readCssRule(siteStyles, ".study-cards-answer-meta small");
+  const answerMetaLabelBlock = readCssRule(siteStyles, ".study-cards-answer-meta b");
 
   assert.match(rootSource, /--study-cards-answer-content-placeholder-text:\s*color-mix\(in srgb,\s*var\(--foreground\) 56%,\s*var\(--muted\)\)/);
   assert.match(rootSource, /--study-cards-answer-content-placeholder-icon-bg:\s*color-mix\(in srgb,\s*var\(--accent-secondary\) 11%,\s*var\(--card\)\)/);
@@ -1524,11 +1525,11 @@ test("study cards answer content colors derive from shared design tokens", async
 });
 
 test("study cards completion action button colors derive from shared design tokens", async () => {
-  const globals = await readProjectFile("src/app/globals.css");
-  const rootBlocks = globals.match(/:root\s*\{[\s\S]*?\n\}/g) ?? [];
+  const siteStyles = await readAllSiteStylesheets();
+  const rootBlocks = siteStyles.match(/:root\s*\{[\s\S]*?\n\}/g) ?? [];
   const rootSource = rootBlocks.join("\n");
-  const completionActionButtonBlock = readCssRule(globals, ".study-cards-bingo-actions button");
-  const completionActionButtonHoverBlock = readCssRule(globals, ".study-cards-bingo-actions button:hover");
+  const completionActionButtonBlock = readCssRule(siteStyles, ".study-cards-bingo-actions button");
+  const completionActionButtonHoverBlock = readCssRule(siteStyles, ".study-cards-bingo-actions button:hover");
 
   assert.match(rootSource, /--study-cards-bingo-action-button-border:\s*color-mix\(in srgb,\s*var\(--border\) 78%,\s*transparent\)/);
   assert.match(rootSource, /--study-cards-bingo-action-button-bg:\s*color-mix\(in srgb,\s*var\(--card\) 92%,\s*var\(--background\)\)/);
@@ -1546,7 +1547,7 @@ test("study cards completion action button colors derive from shared design toke
 
 test("chat assistant shell visuals use shared design tokens", async () => {
   const chatWidget = await readProjectFile("src/components/ChatWidget.tsx");
-  const globals = await readProjectFile("src/app/globals.css");
+  const siteStyles = await readAllSiteStylesheets();
 
   for (const literal of [
     "rgba(20,20,19,0.22)",
@@ -1576,10 +1577,10 @@ test("chat assistant shell visuals use shared design tokens", async () => {
     "--chat-input-mobile-shadow",
   ]) {
     assert.match(chatWidget, new RegExp(`var\\(${token}\\)`), `ChatWidget should read ${token}`);
-    assert.match(globals, new RegExp(`${token}:`), `globals.css should define ${token}`);
+    assert.match(siteStyles, new RegExp(`${token}:`), `globals.css should define ${token}`);
   }
 
-  const rootBlocks = globals.match(/:root\s*\{[\s\S]*?\n\}/g) ?? [];
+  const rootBlocks = siteStyles.match(/:root\s*\{[\s\S]*?\n\}/g) ?? [];
   const rootSource = rootBlocks.join("\n");
   assert.match(rootSource, /--chat-status-online:\s*var\(--accent-tertiary\)/);
   assert.match(rootSource, /--chat-launcher-shadow:\s*0 4px 20px color-mix\(in srgb,\s*var\(--foreground\) 15%,\s*transparent\)/);
@@ -1587,10 +1588,10 @@ test("chat assistant shell visuals use shared design tokens", async () => {
 });
 
 test("chat route card hover state derives from shared design tokens", async () => {
-  const globals = await readProjectFile("src/app/globals.css");
-  const rootBlocks = globals.match(/:root\s*\{[\s\S]*?\n\}/g) ?? [];
+  const siteStyles = await readAllSiteStylesheets();
+  const rootBlocks = siteStyles.match(/:root\s*\{[\s\S]*?\n\}/g) ?? [];
   const rootSource = rootBlocks.join("\n");
-  const hoverBlock = readCssRule(globals, ".chat-route-card:hover");
+  const hoverBlock = readCssRule(siteStyles, ".chat-route-card:hover");
 
   for (const literal of [
     "border-color: color-mix(in srgb, var(--route-card-accent, var(--accent)) 42%, var(--border))",
@@ -1612,10 +1613,10 @@ test("chat route card hover state derives from shared design tokens", async () =
 });
 
 test("finance model testing ribbon visuals use shared design tokens", async () => {
-  const globals = await readProjectFile("src/app/globals.css");
-  const rootBlocks = globals.match(/:root\s*\{[\s\S]*?\n\}/g) ?? [];
+  const siteStyles = await readAllSiteStylesheets();
+  const rootBlocks = siteStyles.match(/:root\s*\{[\s\S]*?\n\}/g) ?? [];
   const rootSource = rootBlocks.join("\n");
-  const ribbonBlock = globals.match(/\.finance-model-status-ribbon\s*\{[\s\S]*?\n\}/)?.[0] ?? "";
+  const ribbonBlock = siteStyles.match(/\.finance-model-status-ribbon\s*\{[\s\S]*?\n\}/)?.[0] ?? "";
 
   for (const literal of [
     "#ffad57",
@@ -1639,17 +1640,17 @@ test("finance model testing ribbon visuals use shared design tokens", async () =
 });
 
 test("finance AI assistant surfaces derive from shared site tokens", async () => {
-  const globals = await readProjectFile("src/app/globals.css");
-  const rootBlocks = globals.match(/:root\s*\{[\s\S]*?\n\}/g) ?? [];
+  const siteStyles = await readAllSiteStylesheets();
+  const rootBlocks = siteStyles.match(/:root\s*\{[\s\S]*?\n\}/g) ?? [];
   const rootSource = rootBlocks.join("\n");
-  const markdownCodeBlock = globals.match(/\.finance-ai-markdown code\s*\{[\s\S]*?\n\}/)?.[0] ?? "";
+  const markdownCodeBlock = siteStyles.match(/\.finance-ai-markdown code\s*\{[\s\S]*?\n\}/)?.[0] ?? "";
 
   for (const literal of [
     "#f7f5ef",
     "#d7cdbc",
     "rgba(64, 52, 36, 0.045)",
   ]) {
-    assert.doesNotMatch(globals.toLowerCase(), new RegExp(literal.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
+    assert.doesNotMatch(siteStyles.toLowerCase(), new RegExp(literal.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
   }
 
   assert.match(rootSource, /--finance-ai-page-surface:\s*color-mix\(in srgb,\s*var\(--background\) 86%,\s*var\(--border\)\)/);
@@ -1661,13 +1662,13 @@ test("finance AI assistant surfaces derive from shared site tokens", async () =>
 });
 
 test("finance AI upload workbench surfaces derive from shared site tokens", async () => {
-  const globals = await readProjectFile("src/app/globals.css");
-  const rootBlocks = globals.match(/:root\s*\{[\s\S]*?\n\}/g) ?? [];
+  const siteStyles = await readAllSiteStylesheets();
+  const rootBlocks = siteStyles.match(/:root\s*\{[\s\S]*?\n\}/g) ?? [];
   const rootSource = rootBlocks.join("\n");
-  const workbenchBlock = readCssRule(globals, ".finance-ai-upload-workbench");
-  const dropzoneBlock = readCssRule(globals, ".finance-ai-upload-dropzone");
-  const activeDropzoneBlock = readCssRule(globals, ".finance-ai-upload-dropzone.is-dragging");
-  const previewBlock = readCssRule(globals, ".finance-ai-empty-preview-card");
+  const workbenchBlock = readCssRule(siteStyles, ".finance-ai-upload-workbench");
+  const dropzoneBlock = readCssRule(siteStyles, ".finance-ai-upload-dropzone");
+  const activeDropzoneBlock = readCssRule(siteStyles, ".finance-ai-upload-dropzone.is-dragging");
+  const previewBlock = readCssRule(siteStyles, ".finance-ai-empty-preview-card");
   const scopedSource = [workbenchBlock, dropzoneBlock, activeDropzoneBlock, previewBlock].join("\n");
 
   for (const literal of [
@@ -1697,11 +1698,11 @@ test("finance AI upload workbench surfaces derive from shared site tokens", asyn
 });
 
 test("finance AI upload action buttons derive from shared site tokens", async () => {
-  const globals = await readProjectFile("src/app/globals.css");
-  const rootBlocks = globals.match(/:root\s*\{[\s\S]*?\n\}/g) ?? [];
+  const siteStyles = await readAllSiteStylesheets();
+  const rootBlocks = siteStyles.match(/:root\s*\{[\s\S]*?\n\}/g) ?? [];
   const rootSource = rootBlocks.join("\n");
-  const uploadChipBlock = readCssRule(globals, ".finance-ai-upload-chip");
-  const templateButtonBlock = readLastCssRule(globals, ".finance-ai-template-button");
+  const uploadChipBlock = readCssRule(siteStyles, ".finance-ai-upload-chip");
+  const templateButtonBlock = readLastCssRule(siteStyles, ".finance-ai-template-button");
   const scopedSource = [uploadChipBlock, templateButtonBlock].join("\n").toLowerCase();
 
   for (const literal of [
@@ -1728,11 +1729,11 @@ test("finance AI upload action buttons derive from shared site tokens", async ()
 });
 
 test("finance AI avatar surfaces derive from shared site tokens", async () => {
-  const globals = await readProjectFile("src/app/globals.css");
-  const rootBlocks = globals.match(/:root\s*\{[\s\S]*?\n\}/g) ?? [];
+  const siteStyles = await readAllSiteStylesheets();
+  const rootBlocks = siteStyles.match(/:root\s*\{[\s\S]*?\n\}/g) ?? [];
   const rootSource = rootBlocks.join("\n");
-  const avatarBlock = readCssRule(globals, ".finance-ai-avatar");
-  const miniAvatarBlock = readCssRule(globals, ".finance-ai-avatar-mini");
+  const avatarBlock = readCssRule(siteStyles, ".finance-ai-avatar");
+  const miniAvatarBlock = readCssRule(siteStyles, ".finance-ai-avatar-mini");
   const scopedSource = [avatarBlock, miniAvatarBlock].join("\n").toLowerCase();
 
   for (const literal of [
@@ -1759,11 +1760,11 @@ test("finance AI avatar surfaces derive from shared site tokens", async () => {
 });
 
 test("finance AI empty state labels derive from shared site tokens", async () => {
-  const globals = await readProjectFile("src/app/globals.css");
-  const rootBlocks = globals.match(/:root\s*\{[\s\S]*?\n\}/g) ?? [];
+  const siteStyles = await readAllSiteStylesheets();
+  const rootBlocks = siteStyles.match(/:root\s*\{[\s\S]*?\n\}/g) ?? [];
   const rootSource = rootBlocks.join("\n");
-  const emptyCardBlock = readCssRule(globals, ".finance-ai-empty-card");
-  const emptyPreviewLabelBlock = readCssRule(globals, ".finance-ai-empty-preview-copy span");
+  const emptyCardBlock = readCssRule(siteStyles, ".finance-ai-empty-card");
+  const emptyPreviewLabelBlock = readCssRule(siteStyles, ".finance-ai-empty-preview-copy span");
   const scopedSource = [emptyCardBlock, emptyPreviewLabelBlock].join("\n").toLowerCase();
 
   for (const literal of [
@@ -1784,10 +1785,10 @@ test("finance AI empty state labels derive from shared site tokens", async () =>
 });
 
 test("finance AI error text derives from shared site tokens", async () => {
-  const globals = await readProjectFile("src/app/globals.css");
-  const rootBlocks = globals.match(/:root\s*\{[\s\S]*?\n\}/g) ?? [];
+  const siteStyles = await readAllSiteStylesheets();
+  const rootBlocks = siteStyles.match(/:root\s*\{[\s\S]*?\n\}/g) ?? [];
   const rootSource = rootBlocks.join("\n");
-  const errorBlock = readCssRule(globals, ".finance-ai-error");
+  const errorBlock = readCssRule(siteStyles, ".finance-ai-error");
 
   assert.doesNotMatch(errorBlock.toLowerCase(), /#a84232/);
   assert.match(rootSource, /--finance-ai-error-text:\s*color-mix\(in srgb,\s*var\(--accent\) 72%,\s*var\(--foreground\)\)/);
@@ -1795,11 +1796,11 @@ test("finance AI error text derives from shared site tokens", async () => {
 });
 
 test("finance AI composer controls derive from shared site tokens", async () => {
-  const globals = await readProjectFile("src/app/globals.css");
-  const rootBlocks = globals.match(/:root\s*\{[\s\S]*?\n\}/g) ?? [];
+  const siteStyles = await readAllSiteStylesheets();
+  const rootBlocks = siteStyles.match(/:root\s*\{[\s\S]*?\n\}/g) ?? [];
   const rootSource = rootBlocks.join("\n");
-  const composerBlock = readCssRule(globals, ".finance-ai-composer");
-  const sendButtonBlock = readCssRule(globals, ".finance-ai-composer button");
+  const composerBlock = readCssRule(siteStyles, ".finance-ai-composer");
+  const sendButtonBlock = readCssRule(siteStyles, ".finance-ai-composer button");
   const scopedSource = [composerBlock, sendButtonBlock].join("\n").toLowerCase();
 
   for (const literal of [
@@ -1817,17 +1818,17 @@ test("finance AI composer controls derive from shared site tokens", async () => 
   assert.match(rootSource, /--finance-ai-composer-button-text:\s*var\(--card\)/);
   assert.match(composerBlock, /background:\s*var\(--finance-ai-composer-bg\)/);
   assert.match(composerBlock, /box-shadow:\s*var\(--finance-ai-composer-shadow\)/);
-  assert.doesNotMatch(globals, /\.finance-ai-composer-status/);
+  assert.doesNotMatch(siteStyles, /\.finance-ai-composer-status/);
   assert.match(sendButtonBlock, /border-color:\s*var\(--finance-ai-composer-button-border\)/);
   assert.match(sendButtonBlock, /background:\s*var\(--finance-ai-composer-button-bg\)/);
   assert.match(sendButtonBlock, /color:\s*var\(--finance-ai-composer-button-text\)/);
 });
 
 test("finance AI thinking chips derive from shared site tokens", async () => {
-  const globals = await readProjectFile("src/app/globals.css");
-  const rootBlocks = globals.match(/:root\s*\{[\s\S]*?\n\}/g) ?? [];
+  const siteStyles = await readAllSiteStylesheets();
+  const rootBlocks = siteStyles.match(/:root\s*\{[\s\S]*?\n\}/g) ?? [];
   const rootSource = rootBlocks.join("\n");
-  const thinkingChipBlock = readCssRule(globals, ".finance-ai-thinking span");
+  const thinkingChipBlock = readCssRule(siteStyles, ".finance-ai-thinking span");
 
   assert.doesNotMatch(thinkingChipBlock, /rgba\(255,\s*255,\s*255,\s*0\.72\)/);
   assert.match(rootSource, /--finance-ai-thinking-chip-bg:\s*color-mix\(in srgb,\s*var\(--card\) 72%,\s*transparent\)/);
@@ -1835,11 +1836,11 @@ test("finance AI thinking chips derive from shared site tokens", async () => {
 });
 
 test("finance AI detail filter triggers derive from shared site tokens", async () => {
-  const globals = await readProjectFile("src/app/globals.css");
-  const rootBlocks = globals.match(/:root\s*\{[\s\S]*?\n\}/g) ?? [];
+  const siteStyles = await readAllSiteStylesheets();
+  const rootBlocks = siteStyles.match(/:root\s*\{[\s\S]*?\n\}/g) ?? [];
   const rootSource = rootBlocks.join("\n");
-  const triggerBlock = readCssRule(globals, ".finance-ai-detail-filter-trigger");
-  const activeTriggerBlock = globals.match(/\.finance-ai-detail-filter-trigger:hover,[\s\S]*?\n\}/)?.[0] ?? "";
+  const triggerBlock = readCssRule(siteStyles, ".finance-ai-detail-filter-trigger");
+  const activeTriggerBlock = siteStyles.match(/\.finance-ai-detail-filter-trigger:hover,[\s\S]*?\n\}/)?.[0] ?? "";
   assert.ok(activeTriggerBlock, "detail filter active trigger rule should exist");
   const scopedSource = [triggerBlock, activeTriggerBlock].join("\n");
 
@@ -1857,16 +1858,16 @@ test("finance AI detail filter triggers derive from shared site tokens", async (
 });
 
 test("finance AI detail filter menu surfaces derive from shared site tokens", async () => {
-  const globals = await readProjectFile("src/app/globals.css");
-  const rootBlocks = globals.match(/:root\s*\{[\s\S]*?\n\}/g) ?? [];
+  const siteStyles = await readAllSiteStylesheets();
+  const rootBlocks = siteStyles.match(/:root\s*\{[\s\S]*?\n\}/g) ?? [];
   const rootSource = rootBlocks.join("\n");
-  const menuBlock = readCssRule(globals, ".finance-ai-detail-filter-menu");
-  const numberFilterBlock = readCssRule(globals, ".finance-ai-detail-number-filter");
-  const fieldBlock = globals.match(/\.finance-ai-detail-number-filter select,[\s\S]*?\.finance-ai-detail-number-inputs input\s*\{[\s\S]*?\n\}/)?.[0] ?? "";
-  const searchBlock = readCssRule(globals, ".finance-ai-detail-filter-search");
-  const buttonBlock = globals.match(/\.finance-ai-detail-filter-actions button,[\s\S]*?\.finance-ai-detail-filter-footer button\s*\{[\s\S]*?\n\}/)?.[0] ?? "";
-  const primaryButtonBlock = readCssRule(globals, ".finance-ai-detail-filter-footer button.primary");
-  const listBlock = readCssRule(globals, ".finance-ai-detail-filter-list");
+  const menuBlock = readCssRule(siteStyles, ".finance-ai-detail-filter-menu");
+  const numberFilterBlock = readCssRule(siteStyles, ".finance-ai-detail-number-filter");
+  const fieldBlock = siteStyles.match(/\.finance-ai-detail-number-filter select,[\s\S]*?\.finance-ai-detail-number-inputs input\s*\{[\s\S]*?\n\}/)?.[0] ?? "";
+  const searchBlock = readCssRule(siteStyles, ".finance-ai-detail-filter-search");
+  const buttonBlock = siteStyles.match(/\.finance-ai-detail-filter-actions button,[\s\S]*?\.finance-ai-detail-filter-footer button\s*\{[\s\S]*?\n\}/)?.[0] ?? "";
+  const primaryButtonBlock = readCssRule(siteStyles, ".finance-ai-detail-filter-footer button.primary");
+  const listBlock = readCssRule(siteStyles, ".finance-ai-detail-filter-list");
   assert.ok(fieldBlock, "detail filter field rule should exist");
   assert.ok(buttonBlock, "detail filter button rule should exist");
   const scopedSource = [
@@ -1909,10 +1910,10 @@ test("finance AI detail filter menu surfaces derive from shared site tokens", as
 });
 
 test("finance AI detail filter checkmarks derive from shared site tokens", async () => {
-  const globals = await readProjectFile("src/app/globals.css");
-  const rootBlocks = globals.match(/:root\s*\{[\s\S]*?\n\}/g) ?? [];
+  const siteStyles = await readAllSiteStylesheets();
+  const rootBlocks = siteStyles.match(/:root\s*\{[\s\S]*?\n\}/g) ?? [];
   const rootSource = rootBlocks.join("\n");
-  const checkmarkBlock = readCssRule(globals, ".finance-ai-detail-filter-checkmark");
+  const checkmarkBlock = readCssRule(siteStyles, ".finance-ai-detail-filter-checkmark");
 
   assert.doesNotMatch(checkmarkBlock, /rgba\(255,\s*255,\s*255,\s*0\.76\)/);
   assert.match(rootSource, /--finance-ai-detail-filter-checkmark-bg:\s*color-mix\(in srgb,\s*var\(--card\) 76%,\s*transparent\)/);
@@ -1920,10 +1921,10 @@ test("finance AI detail filter checkmarks derive from shared site tokens", async
 });
 
 test("finance AI detail table zebra rows derive from shared site tokens", async () => {
-  const globals = await readProjectFile("src/app/globals.css");
-  const rootBlocks = globals.match(/:root\s*\{[\s\S]*?\n\}/g) ?? [];
+  const siteStyles = await readAllSiteStylesheets();
+  const rootBlocks = siteStyles.match(/:root\s*\{[\s\S]*?\n\}/g) ?? [];
   const rootSource = rootBlocks.join("\n");
-  const zebraBlock = readCssRule(globals, ".finance-ai-detail-table tbody tr:nth-child(even)");
+  const zebraBlock = readCssRule(siteStyles, ".finance-ai-detail-table tbody tr:nth-child(even)");
 
   assert.doesNotMatch(zebraBlock, /rgba\(255,\s*255,\s*255,\s*0\.58\)/);
   assert.match(rootSource, /--finance-ai-detail-table-zebra-bg:\s*color-mix\(in srgb,\s*var\(--finance-ai-page-surface\) 76%,\s*var\(--card\)\)/);
@@ -1931,10 +1932,10 @@ test("finance AI detail table zebra rows derive from shared site tokens", async 
 });
 
 test("finance AI detail table headers derive from shared site tokens", async () => {
-  const globals = await readProjectFile("src/app/globals.css");
-  const rootBlocks = globals.match(/:root\s*\{[\s\S]*?\n\}/g) ?? [];
+  const siteStyles = await readAllSiteStylesheets();
+  const rootBlocks = siteStyles.match(/:root\s*\{[\s\S]*?\n\}/g) ?? [];
   const rootSource = rootBlocks.join("\n");
-  const headerBlock = readCssRule(globals, ".finance-ai-detail-table th");
+  const headerBlock = readCssRule(siteStyles, ".finance-ai-detail-table th");
 
   assert.doesNotMatch(headerBlock.toLowerCase(), /#ebe3d5/);
   assert.match(rootSource, /--finance-ai-detail-table-header-bg:\s*color-mix\(in srgb,\s*var\(--finance-ai-chart-surface\) 82%,\s*var\(--border\)\)/);
@@ -1942,10 +1943,10 @@ test("finance AI detail table headers derive from shared site tokens", async () 
 });
 
 test("finance AI user message bubbles derive from shared site tokens", async () => {
-  const globals = await readProjectFile("src/app/globals.css");
-  const rootBlocks = globals.match(/:root\s*\{[\s\S]*?\n\}/g) ?? [];
+  const siteStyles = await readAllSiteStylesheets();
+  const rootBlocks = siteStyles.match(/:root\s*\{[\s\S]*?\n\}/g) ?? [];
   const rootSource = rootBlocks.join("\n");
-  const userBubbleBlock = readCssRule(globals, ".finance-ai-message.is-user .finance-ai-message-bubble");
+  const userBubbleBlock = readCssRule(siteStyles, ".finance-ai-message.is-user .finance-ai-message-bubble");
 
   assert.doesNotMatch(userBubbleBlock.toLowerCase(), /#eee8df/);
   assert.match(rootSource, /--finance-ai-user-message-bg:\s*color-mix\(in srgb,\s*var\(--accent\) 8%,\s*var\(--finance-ai-page-surface\)\)/);
@@ -1953,9 +1954,9 @@ test("finance AI user message bubbles derive from shared site tokens", async () 
 });
 
 test("finance AI empty preview waterfall connectors derive from shared site tokens", async () => {
-  const globals = await readProjectFile("src/app/globals.css");
+  const siteStyles = await readAllSiteStylesheets();
   const tool = await readProjectFile("src/app/tools/finance-ai-assistant/FinanceAIAssistantTool.tsx");
-  const rootBlocks = globals.match(/:root\s*\{[\s\S]*?\n\}/g) ?? [];
+  const rootBlocks = siteStyles.match(/:root\s*\{[\s\S]*?\n\}/g) ?? [];
   const rootSource = rootBlocks.join("\n");
 
   assert.doesNotMatch(tool, /rgba\(172,\s*158,\s*132,\s*0\.62\)/);

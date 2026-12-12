@@ -35,7 +35,9 @@ Read `docs/architecture.md` first: it maps the layers, the single sources of tru
 
 - `src/app/page.tsx`: homepage sections.
 - `src/app/layout.tsx`: site metadata and global shell.
+- `src/app/globals.css`: design tokens, base styles and shells shared by several routes only. Single-route styles live in the route's own stylesheet (`src/app/home.css`, `src/app/not-found.css`, `study-cards.css`, `thinking-lab/[slug]/article.css`, `finance-ai-assistant/finance-ai.css`, finance `tool.css`), imported by that route's layout or page; see "样式分层" in `docs/architecture.md`. Route stylesheets start with `@reference "tailwindcss";` and load after `globals.css`, so never move a rule out if a later global rule of equal specificity must still override it.
 - `src/app/finance/page.tsx`: finance model listing page.
+- `src/app/thinking-lab/page.tsx`: static Tools & Thinking index. `?category=` is read in the browser (`ThinkingLabIndexFromSearchParams` + `useSearchParams` in `Suspense`); filtering rules live in `src/lib/data/thinkingLabView.ts`. Do not read `searchParams` in the page: that makes it dynamic again.
 - `src/app/api/chat/route.ts`: thin transport for the site AI assistant (rate limit, validation, page context, stream). The prompt lives in `src/lib/ai/site-assistant-prompt.ts`; provider failover and SSE re-encoding live in `src/lib/ai/streamProvider.ts`.
 - `src/lib/site/route-chrome.ts`: the only place that decides whether a route shows site navigation, the site AI assistant, and decorations such as the mouse trail. `ClientShell` and `SiteNavigation` read it; do not add path lists to components.
 - `src/lib/site/config.ts`: canonical origin (`SITE_URL`, `siteUrl()`); never hard-code `https://yinpengtao.cn` elsewhere.
@@ -189,3 +191,5 @@ Do not delete stale Markdown files without explicit user confirmation.
 - There is no `middleware.ts` (deprecated in Next 16) and no Proxy in front of private APIs. Private Route Handlers authorize every request themselves with `hasPrivateToolAccess(request.headers, scope)`; keep it that way even if a `proxy.ts` is added for redirects later.
 - Modules that tests import must stay loadable by plain `node --test`: relative imports with `.ts` extensions, `import type` for types, and `with { type: "json" }` for JSON. `@/` aliases only work under the bundler.
 - Prefer behavior tests (import the module, call the handler with a mocked `fetch`) over regex assertions on source text; see `tests/site-registry.test.mjs` and `tests/site-assistant-chat.test.mjs`.
+- Tests that read CSS text go through `tests/helpers/site-stylesheets.mjs`: `readRouteStylesheets(name)` for what a route loads (globals first), `readAllSiteStylesheets()` for checks that must hold in every stylesheet (design tokens, removed selectors).
+- Local Playwright runs can crash Chromium's GPU process on this machine (WebGL, and sometimes every test). That is environmental, not a regression.
