@@ -8,6 +8,10 @@ const { normalizeChatMathMarkdown } = await import(
 const { normalizeChatInternalLinks } = await import(
   "../src/lib/markdown/normalizeChatInternalLinks.ts"
 );
+const { buildSiteAssistantSystemPrompt } = await import("../src/lib/ai/site-assistant-prompt.ts");
+const { getRouteChrome } = await import("../src/lib/site/route-chrome.ts");
+const { financeModels } = await import("../src/lib/finance/modelRegistry.ts");
+const { thinkingLabContent } = await import("../src/lib/data/thinkingLabContent.ts");
 
 const chatWidget = await readFile(
   new URL("../src/components/ChatWidget.tsx", import.meta.url),
@@ -128,7 +132,7 @@ test("chat widget turns finance detail pages into model assistant mode", () => {
 test("chat widget turns thinking article pages into article assistant mode", () => {
   assert.match(chatWidget, /getCurrentThinkingArticle/);
   assert.match(chatWidget, /currentThinkingArticle/);
-  assert.match(chatWidget, /startsWith\("\/thinking-lab\/"\)/);
+  assert.match(chatWidget, /findThinkingLabArticle\(pathname, thinkingContent\)/);
   assert.match(chatWidget, /currentThinkingArticleHref:\s*currentThinkingArticleCard\?\.href/);
   assert.match(chatWidget, /content:\s*currentThinkingArticle\.content/);
   assert.match(chatWidget, /当前文章助手/);
@@ -139,16 +143,15 @@ test("chat widget turns thinking article pages into article assistant mode", () 
 });
 
 test("finance detail pages keep the AI assistant available", () => {
-  assert.match(clientShell, /<ChatWidget \/>/);
-  assert.doesNotMatch(clientShell, /!\s*hideShellExtras\s*&&\s*<ChatWidget \/>/);
-  assert.match(clientShell, /hideDecorativeExtras/);
+  assert.match(clientShell, /chrome\.assistant && <ChatWidget \/>/);
+  for (const model of financeModels.filter((item) => item.slug !== "finance-ai-assistant")) {
+    assert.equal(getRouteChrome(`${model.href}/`).assistant, true, `${model.slug} should keep the assistant`);
+  }
+  assert.equal(getRouteChrome("/finance/finance-ai-assistant/").assistant, false, "the finance AI assistant is its own chat");
 });
 
 test("tool pages do not remove the global AI assistant from mobile visitors", () => {
-  const assistantHideBlock = clientShell.match(/function shouldHideAssistant[\s\S]*?\n}/)?.[0] ?? "";
-
-  assert.match(clientShell, /<ChatWidget \/>/);
-  assert.doesNotMatch(assistantHideBlock, /\/tools\/study-cards/);
+  assert.equal(getRouteChrome("/tools/study-cards/").assistant, true);
 });
 
 test("mobile chat launcher clearly identifies Lucas AI", () => {
@@ -238,52 +241,54 @@ test("chat API uses shared GPT primary and DeepSeek fallback provider config", (
 });
 
 test("chat API tells the model to avoid bare internal routes", () => {
-  assert.match(chatRoute, /\[财务模型\]\(\/finance\)/);
-  assert.match(chatRoute, /\[工具与思考\]\(\/thinking-lab\)/);
-  assert.doesNotMatch(chatRoute, /财务模型：\/finance/);
-  assert.doesNotMatch(chatRoute, /工具与思考：\/thinking-lab/);
-  assert.match(chatRoute, /不要只裸写 \/finance 或 \/thinking-lab/);
-  assert.match(chatRoute, /\[财务模型\]\(\/finance\)/);
-  assert.match(chatRoute, /\[工具与思考\]\(\/thinking-lab\)/);
+  const prompt = buildSiteAssistantSystemPrompt();
+  assert.match(prompt, /\[财务模型\]\(\/finance\)/);
+  assert.match(prompt, /\[工具与思考\]\(\/thinking-lab\)/);
+  assert.doesNotMatch(prompt, /财务模型：\/finance/);
+  assert.doesNotMatch(prompt, /工具与思考：\/thinking-lab/);
+  assert.match(prompt, /不要只裸写 \/finance 或 \/thinking-lab/);
 });
 
 test("chat API injects active finance model guidance when a model page is open", () => {
+  const model = financeModels[0];
+  const prompt = buildSiteAssistantSystemPrompt({ activeFinanceModel: model });
+
   assert.match(chatRoute, /currentFinanceModelSlug/);
   assert.match(chatRoute, /getFinanceModelBySlug/);
-  assert.match(chatRoute, /activeFinanceModel/);
-  assert.match(chatRoute, /当前打开的财务模型/);
-  assert.match(chatRoute, /字段说明：/);
-  assert.match(chatRoute, /常见误区：/);
-  assert.match(chatRoute, /guide\.fields\.map/);
-  assert.match(chatRoute, /guide\.pitfalls\.map/);
-  assert.match(chatRoute, /如果用户说“这个模型”/);
-  assert.match(chatRoute, /模型选择/);
-  assert.match(chatRoute, /可视化建议/);
-  assert.match(chatRoute, /分析框架/);
-  assert.match(chatRoute, /字段解释/);
-  assert.match(chatRoute, /操作步骤/);
-  assert.match(chatRoute, /适用场景/);
-  assert.match(chatRoute, /不要假装看到了当前数据/);
-  assert.match(chatRoute, /只基于用户主动发来的截图、指标或数据摘要/);
+  assert.ok(prompt.includes(`当前打开的财务模型：${model.title}`));
+  assert.match(prompt, /字段说明：/);
+  assert.match(prompt, /常见误区：/);
+  assert.match(prompt, /常见问题：/);
+  assert.ok(prompt.includes(`    - ${model.aiGuide.fields[0].name}：${model.aiGuide.fields[0].description}`));
+  assert.ok(prompt.includes(`    - ${model.aiGuide.pitfalls[0]}`));
+  assert.ok(prompt.includes(`    - ${model.aiGuide.faq[0].question}：${model.aiGuide.faq[0].answer}`));
+  assert.match(prompt, /如果用户说“这个模型”/);
+  for (const phrase of ["模型选择", "可视化建议", "分析框架", "字段解释", "操作步骤", "适用场景"]) {
+    assert.match(prompt, new RegExp(phrase));
+  }
+  assert.match(prompt, /不要假装看到了当前数据/);
+  assert.match(prompt, /只基于用户主动发来的截图、指标或数据摘要/);
   assert.match(chatFallback, /如果要做具体数据判断，可以把关键指标、截图或数据摘要发给我/);
   assert.match(chatFallback, /字段可以这样理解/);
   assert.match(chatFallback, /常见误区/);
   assert.doesNotMatch(chatFallback, /目前我能先解释模型口径、上传要求和图表读法/);
-  assert.match(chatRoute, /faq\.map/);
 });
 
 test("chat API injects active thinking article guidance when an article page is open", () => {
+  const article = thinkingLabContent.find((item) => item.href.startsWith("/thinking-lab/"));
+  const prompt = buildSiteAssistantSystemPrompt({ activeThinkingArticle: article });
+
   assert.match(chatRoute, /currentThinkingArticleHref/);
-  assert.match(chatRoute, /getThinkingArticleByHref/);
-  assert.match(chatRoute, /activeThinkingArticle/);
-  assert.match(chatRoute, /buildActiveThinkingArticlePrompt\(activeThinkingArticle\)/);
+  assert.match(chatRoute, /findThinkingLabArticle\(currentThinkingArticleHref\)/);
   assert.doesNotMatch(chatRoute, /latestUserQuestion/);
+  assert.ok(prompt.includes(`当前打开的文章：${article.title}`));
+  assert.match(prompt, /文章摘要缓存/);
+  assert.match(prompt, /优先回答当前打开的文章/);
   assert.match(chatArticleContext, /当前打开的文章/);
   assert.match(chatArticleContext, /如果用户说“这篇文章”/);
   assert.match(chatArticleContext, /文章摘要缓存/);
   assert.doesNotMatch(chatArticleContext, /相关正文片段/);
   assert.doesNotMatch(chatArticleContext, /selectRelevantArticleSections/);
-  assert.match(chatRoute, /优先回答当前打开的文章/);
   assert.match(chatFallback, /你现在打开的是/);
   assert.match(chatFallback, /getArticleFallbackFocus/);
   assert.match(chatFallback, /我可以帮你概括核心观点、解释段落逻辑、提炼方法/);

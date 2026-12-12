@@ -3,41 +3,21 @@
 import dynamic from "next/dynamic";
 import { usePathname } from "next/navigation";
 import SiteNavigation from "@/components/layout/SiteNavigation";
+import { getRouteChrome } from "@/lib/site/route-chrome";
 
 const MouseTrail = dynamic(() => import("@/components/ui/MouseTrail"), { ssr: false });
 const ChatWidget = dynamic(() => import("@/components/ChatWidget"), { ssr: false });
 
-function shouldHideDecorativeExtras(pathname: string) {
-    return (
-        pathname.startsWith("/finance/business-analysis") ||
-        pathname.startsWith("/finance/profit-structure") ||
-        pathname.startsWith("/finance/finance-ai-assistant") ||
-        pathname.startsWith("/tools/study-cards") ||
-        pathname.startsWith("/tools/subtitle-workbench") ||
-        pathname.startsWith("/tools/goalkeeper-landscape") ||
-        pathname.startsWith("/tools/finance-ai-assistant")
-    );
-}
-
-function shouldHideAssistant(pathname: string) {
-    return (
-        pathname.startsWith("/tools/subtitle-workbench") ||
-        pathname.startsWith("/tools/goalkeeper-landscape") ||
-        pathname.startsWith("/finance/finance-ai-assistant") ||
-        pathname.startsWith("/tools/finance-ai-assistant")
-    );
-}
-
+// Which global UI a route gets is decided by the route chrome registry, not here.
 export default function ClientShell() {
-    const pathname = usePathname() || "/";
-    const hideDecorativeExtras = shouldHideDecorativeExtras(pathname);
-    const hideAssistant = shouldHideAssistant(pathname);
+    const chrome = getRouteChrome(usePathname());
 
     return (
         <>
-            {!hideDecorativeExtras && <MouseTrail />}
+            {chrome.decorations && <MouseTrail />}
+            {/* Navigation stays mounted and hides itself, so it keeps its resolved viewport profile across routes. */}
             <SiteNavigation />
-            {!hideAssistant && <ChatWidget />}
+            {chrome.assistant && <ChatWidget />}
         </>
     );
 }

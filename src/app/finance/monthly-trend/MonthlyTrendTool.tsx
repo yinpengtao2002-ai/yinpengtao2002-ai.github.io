@@ -12,7 +12,6 @@ export default function MonthlyTrendTool() {
         let engine: FinanceBrowserEngine | undefined;
 
         void bootFinanceBrowserEngine({
-            engineName: "MonthlyTrendModel",
             importEngine: () => import("./monthly-trend-engine.js"),
             scripts: [
                 "/vendor/plotly/plotly.min.js",

@@ -233,24 +233,19 @@ test("legacy finance browser engines share one typed script loader boundary", as
   assert.match(loader, /export function loadBrowserScript/);
   assert.match(loader, /export type FinanceBrowserEngine/);
   assert.match(loader, /dispose:\s*\(\)\s*=>\s*void/);
-  assert.match(loader, /export type FinanceBrowserEngineName/);
+  assert.match(loader, /export type FinanceBrowserEngineModule/);
+  assert.match(loader, /default:\s*FinanceBrowserEngine/);
   assert.match(loader, /export async function bootFinanceBrowserEngine/);
   assert.match(loader, /__financeToolScripts/);
   assert.match(loader, /Promise<void>/);
-  for (const engineName of [
-    "BusinessAnalysisModel",
-    "MonthlyTrendModel",
-    "ProfitBridgeSensitivity",
-    "ProfitStructureModel",
-  ]) {
-    assert.match(loader, new RegExp(`${engineName}\\?:\\s*FinanceBrowserEngine`));
-  }
+  assert.doesNotMatch(loader, /engineName/, "engines are module exports, not named window globals");
 
   await Promise.all(toolShells.map(async (path) => {
     const source = await readRequiredProjectFile(path);
 
     assert.match(source, /@\/lib\/finance\/browser-tool-loader/, `${path} should import the shared loader`);
     assert.match(source, /bootFinanceBrowserEngine/, `${path} should use the shared boot boundary`);
+    assert.match(source, /importEngine:\s*\(\)\s*=>\s*import\("\.\/[a-z-]+-engine\.js"\)/, `${path} should import its engine module`);
     assert.match(source, /engine\?\.dispose\(\)/, `${path} should dispose the loaded engine on unmount`);
     assert.doesNotMatch(source, /function loadBrowserScript/, `${path} should not keep a local script loader`);
     assert.doesNotMatch(source, /__financeToolScripts/, `${path} should not own the browser script cache type`);

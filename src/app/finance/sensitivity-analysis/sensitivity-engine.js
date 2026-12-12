@@ -1820,10 +1820,6 @@ function getLockedPlotLayout(layout) {
     };
 }
 
-if (typeof window !== "undefined") {
-    window.ProfitBridgeSensitivity = { initApp, dispose };
-}
-
 function dispose() {
     lifecycle.dispose();
     const root = document.getElementById("sensitivity-tool-root");
@@ -1850,8 +1846,5 @@ const sensitivityModelApi = {
     dispose
 };
 
-if (typeof module !== "undefined" && module.exports) {
-    module.exports = sensitivityModelApi;
-}
-
+// Engine contract: the default export carries initApp() and dispose() (see browser-tool-loader.ts).
 export default sensitivityModelApi;

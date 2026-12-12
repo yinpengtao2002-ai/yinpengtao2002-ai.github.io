@@ -29,12 +29,16 @@ git restore --worktree -- src/lib/data/generated/content.ts
 
 ## Key Structure
 
+Read `docs/architecture.md` first: it maps the layers, the single sources of truth, and what to touch when adding a model, tool, private API or AI route.
+
 - `/checkmi/`: the user-requested standalone BC economics dashboard, served from `public/checkmi/` by a rewrite. No homepage/navigation/model-directory/sitemap entry. Keep the separate upstream source and business documentation; follow `docs/checkmi-maintenance.md` and `docs/checkmi-release.json` for validated asset updates. This explicit route-only request overrides the usual finance card/back-button/shell conventions for this tool. Do not change its original BC ledger to the site's FBP assumptions.
 
 - `src/app/page.tsx`: homepage sections.
 - `src/app/layout.tsx`: site metadata and global shell.
 - `src/app/finance/page.tsx`: finance model listing page.
-- `src/app/api/chat/route.ts`: server-side chat proxy for the site AI assistant.
+- `src/app/api/chat/route.ts`: thin transport for the site AI assistant (rate limit, validation, page context, stream). The prompt lives in `src/lib/ai/site-assistant-prompt.ts`; provider failover and SSE re-encoding live in `src/lib/ai/streamProvider.ts`.
+- `src/lib/site/route-chrome.ts`: the only place that decides whether a route shows site navigation, the site AI assistant, and decorations such as the mouse trail. `ClientShell` and `SiteNavigation` read it; do not add path lists to components.
+- `src/lib/site/config.ts`: canonical origin (`SITE_URL`, `siteUrl()`); never hard-code `https://yinpengtao.cn` elsewhere.
 - `src/components/ChatWidget.tsx`: floating AI assistant, including mobile sheet/fullscreen behavior.
 - `src/components/finance/ToolBackButton.tsx`: shared back button for full-screen tools.
 - `src/lib/chatFallback.ts`: local fallback responses when upstream AI is unavailable.
@@ -48,7 +52,7 @@ git restore --worktree -- src/lib/data/generated/content.ts
 
 ## Finance Models
 
-Finance tools are first-class site pages under `/finance`. Each model should have:
+Finance tools are first-class site pages under `/finance`. Browser engines (`*-engine.js`) default-export `{ initApp, dispose }` and must not register `window` globals; tool shells boot them with `bootFinanceBrowserEngine({ importEngine: () => import("./x-engine.js"), ... })`. Each model should have:
 
 - a route in `src/app/finance/<slug>/page.tsx`;
 - a content card in `content/finance/<slug>.md`;
@@ -136,6 +140,7 @@ Current models:
 ## Behavior Rules To Preserve
 
 - Back buttons should use `router.back()` when browser history exists, with a sensible fallback.
+- Which global UI a route gets (navigation, assistant, decorations) is data in `src/lib/site/route-chrome.ts`. Full-screen finance workbenches hide navigation and decorations but keep the assistant; the finance AI assistant hides the site assistant; immersive apps hide everything; thinking-lab articles hide navigation only.
 - Mobile AI links to internal pages should close the AI panel so the destination page is not covered.
 - Desktop AI should remain a side/floating assistant where possible.
 - The public site is intentionally single-theme light mode. Do not reintroduce a dark-mode toggle or `data-theme="dark"` styling unless the user explicitly asks for it.
@@ -144,7 +149,7 @@ Current models:
 
 ## AI Assistant Configuration
 
-- `/api/chat`, `/api/tools/finance-ai-assistant`, and `/api/tools/study-cards` share `src/lib/ai/providers.ts`.
+- `/api/chat`, `/api/tools/finance-ai-assistant`, and `/api/tools/study-cards` share `src/lib/ai/providers.ts`. Chat-completions requests are shaped once by `providerRequestInit` in `src/lib/ai/callProvider.ts`; JSON answers use `callFirstConfiguredProvider`, streamed answers use `openFirstProviderStream` + `createSiteSseStream`.
 - The formal finance AI assistant must preserve the `plan -> deterministic browser compute -> explain` chain. Do not add API modes that send uploaded workbook rows directly to a provider for calculation.
 - The primary provider is GPT (`gpt-5.5`) through `AI_PRIMARY_API_KEY`, `AI_PRIMARY_API_URL`, and optional `AI_PRIMARY_MODEL`; the default URL is `https://api.dstopology.com`, normalized to `/v1/chat/completions`.
 - DeepSeek (`deepseek-v4-pro`) stays as the fallback model and requires its own `DEEPSEEK_API_KEY`; it uses `DEEPSEEK_API_URL`, defaulting to `https://api.deepseek.com/chat/completions`.
@@ -166,8 +171,8 @@ Current models:
 - `docs/finance-template-system.md`: 财务模板中枢、上传模板、示例数据和模型模板族依赖地图。任何模板族或示例数据变化都要同步核对。
 - `content/finance/*.md`: active finance model listing sources. Do not delete casually.
 - `website-changelog.md`: useful history of the website rebuild. Not used at runtime.
-- `README.md`: currently outdated create-next-app-style project notes. Candidate for replacement.
-- `findings.md`, `progress.md`, `task_plan.md`: old January 2026 refactor notes. Mostly stale historical context.
+- `docs/architecture.md`: layers, single sources of truth, how to add models/tools/private APIs/AI routes, conventions, test strategy and roadmap. Update it when the structure changes.
+- `README.md`: day-to-day commands, content sources, environment variables and deployment notes.
 
 Do not delete stale Markdown files without explicit user confirmation.
 
@@ -181,3 +186,6 @@ Do not delete stale Markdown files without explicit user confirmation.
 - Desktop source folders may contain extra files such as `.git`, `.DS_Store`, `.claude`, `.devcontainer`, and `agent.md`; do not blindly copy whole folders into this repo.
 - Markdown bold rendering has CommonMark delimiter edge cases when `**` touches quote/currency characters. Use `src/lib/markdown/normalizeStrongEmphasis.ts` rather than patching article text by hand.
 - Keep finance tools scoped to their own route folders. Shared utilities are fine, but avoid cross-tool globals that can leak between full-screen tool pages.
+- There is no `middleware.ts` (deprecated in Next 16) and no Proxy in front of private APIs. Private Route Handlers authorize every request themselves with `hasPrivateToolAccess(request.headers, scope)`; keep it that way even if a `proxy.ts` is added for redirects later.
+- Modules that tests import must stay loadable by plain `node --test`: relative imports with `.ts` extensions, `import type` for types, and `with { type: "json" }` for JSON. `@/` aliases only work under the bundler.
+- Prefer behavior tests (import the module, call the handler with a mocked `fetch`) over regex assertions on source text; see `tests/site-registry.test.mjs` and `tests/site-assistant-chat.test.mjs`.

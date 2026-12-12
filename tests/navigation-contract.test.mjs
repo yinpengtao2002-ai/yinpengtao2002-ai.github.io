@@ -27,8 +27,12 @@ const globals = await readFile(
   "utf8"
 );
 
-test("thinking lab list page keeps global navigation even with a trailing slash", () => {
-  assert.match(navigation, /pathname !== "\/thinking-lab\/"/);
+test("thinking lab list page keeps global navigation even with a trailing slash", async () => {
+  const { getRouteChrome } = await import("../src/lib/site/route-chrome.ts");
+  assert.equal(getRouteChrome("/thinking-lab/").navigation, true);
+  assert.equal(getRouteChrome("/thinking-lab").navigation, true);
+  assert.equal(getRouteChrome("/thinking-lab/moonlight-ferry/").navigation, false);
+  assert.match(navigation, /getRouteChrome\(pathname\)\.navigation/);
 });
 
 test("root layout wraps pages with a restrained route transition", () => {

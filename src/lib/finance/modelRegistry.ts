@@ -1,4 +1,5 @@
-import registry from "./model-registry.json";
+// The import attribute lets `node --test` load the registry directly, as bundlers do.
+import registry from "./model-registry.json" with { type: "json" };
 
 export type FinanceModelAccent = "orange" | "blue" | "green";
 export type FinanceModelStatus = "testing";

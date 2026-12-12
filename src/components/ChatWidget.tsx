@@ -12,7 +12,7 @@ import rehypeKatex from "rehype-katex";
 import "katex/dist/katex.min.css";
 import { CHAT_API_TIMEOUT_MS, getLocalFallbackResponse } from "@/lib/chatFallback";
 import { financeContent as staticFinance, type ContentItem } from "@/lib/data/generated/content";
-import { thinkingLabContent as staticThinking } from "@/lib/data/thinkingLabContent";
+import { findThinkingLabArticle, thinkingLabContent as staticThinking } from "@/lib/data/thinkingLabContent";
 import { financeModels, type FinanceModelItem } from "@/lib/finance/modelRegistry";
 import { normalizeChatInternalLinks } from "@/lib/markdown/normalizeChatInternalLinks";
 import { normalizeChatMathMarkdown } from "@/lib/markdown/normalizeChatMathMarkdown";
@@ -93,13 +93,8 @@ function getCurrentFinanceModelSlug(pathname: string) {
 }
 
 function getCurrentThinkingArticle(pathname: string, thinkingContent: ContentItem[]) {
-    const normalizedPathname = normalizeInternalHref(pathname);
-    if (!normalizedPathname.startsWith("/thinking-lab/")) return undefined;
-
-    return thinkingContent.find((item) => (
-        normalizeInternalHref(item.href) === normalizedPathname ||
-        item.aliases?.some((alias) => normalizeInternalHref(`/thinking-lab/${alias}`) === normalizedPathname)
-    ));
+    // Same lookup as the chat API, so client and server agree on which article is open.
+    return findThinkingLabArticle(pathname, thinkingContent);
 }
 
 function getGreetingMessage(currentFinanceModel?: FinanceModelItem, currentThinkingArticle?: ContentCard) {

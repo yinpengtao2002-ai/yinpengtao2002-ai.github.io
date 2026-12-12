@@ -10,9 +10,6 @@ test("AI vocabulary card tool is exposed as an independent tool route", async ()
   const page = await readProjectFile("src/app/tools/study-cards/page.tsx");
   const client = await readProjectFile("src/app/tools/study-cards/StudyCardsTool.tsx");
   const content = await readProjectFile("src/lib/data/thinkingLabContent.ts");
-  const sitemap = await readProjectFile("src/app/sitemap.ts");
-  const navigation = await readProjectFile("src/components/layout/SiteNavigation.tsx");
-  const clientShell = await readProjectFile("src/components/ClientShell.tsx");
 
   assert.match(page, /AI 单词卡/);
   assert.match(page, /StudyCardsTool/);
@@ -36,10 +33,11 @@ test("AI vocabulary card tool is exposed as an independent tool route", async ()
   assert.match(content, /AI 单词卡/);
   assert.match(content, /英文文章或单词清单/);
   assert.doesNotMatch(content, /逐张翻看的 AI 问答闪卡/);
-  assert.match(sitemap, /\$\{BASE_URL\}\/tools\/study-cards/);
-  assert.match(navigation, /\/tools\/study-cards/);
-  assert.match(clientShell, /\/tools\/study-cards/);
-  assert.doesNotMatch(clientShell.match(/function shouldHideAssistant[\s\S]*?\n}/)?.[0] ?? "", /study-cards/);
+  const { default: buildSitemap } = await import("../src/app/sitemap.ts");
+  const { getRouteChrome } = await import("../src/lib/site/route-chrome.ts");
+  const { siteUrl } = await import("../src/lib/site/config.ts");
+  assert.ok(buildSitemap().some((entry) => entry.url === siteUrl("/tools/study-cards")));
+  assert.deepEqual({ ...getRouteChrome("/tools/study-cards/") }, { navigation: false, assistant: true, decorations: false });
 });
 
 test("AI vocabulary card results use a one-card spaced-memory flow", async () => {

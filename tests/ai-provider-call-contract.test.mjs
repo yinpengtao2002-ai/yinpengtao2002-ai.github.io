@@ -201,8 +201,13 @@ test("compatible JSON chat routes use the shared provider helper", async () => {
     assert.doesNotMatch(route, /function hasConfiguredProvider\(/);
   }
 
-  assert.match(chatRoute, /stream:\s*true/);
-  assert.doesNotMatch(chatRoute, /callProvider\.ts|@\/lib\/ai\/callProvider/);
+  // The streaming chat route goes through the shared stream helper, which reuses the same
+  // request shape as callProvider (tests/site-assistant-chat.test.mjs covers its behavior).
+  const streamHelper = await readProjectFile("src/lib/ai/streamProvider.ts");
+  assert.match(chatRoute, /openFirstProviderStream/);
+  assert.doesNotMatch(chatRoute, /await fetch\(/);
+  assert.match(streamHelper, /providerRequestInit/);
+  assert.match(streamHelper, /stream:\s*true/);
   assert.match(pronunciationRoute, /response_format:\s*"mp3"/);
   assert.doesNotMatch(pronunciationRoute, /callProvider\.ts|@\/lib\/ai\/callProvider/);
 });

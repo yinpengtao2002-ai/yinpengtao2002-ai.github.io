@@ -7,6 +7,7 @@ import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import type { MouseEvent } from "react";
 import { scrollToSection } from "@/lib/scroll";
+import { getRouteChrome } from "@/lib/site/route-chrome";
 import { useViewportProfile } from "@/lib/useLowMotionMode";
 
 const NAV_FONT =
@@ -19,20 +20,6 @@ const NAV_ITEMS = [
     { label: "联系", href: "/#contact", sectionId: "contact" },
 ];
 
-function shouldHideNavigation(pathname: string) {
-    return (
-        pathname.startsWith("/finance/margin-analysis") ||
-        pathname.startsWith("/finance/sensitivity-analysis") ||
-        pathname.startsWith("/finance/business-analysis") ||
-        pathname.startsWith("/finance/monthly-trend") ||
-        pathname.startsWith("/finance/profit-structure") ||
-        pathname.startsWith("/tools/study-cards") ||
-        pathname.startsWith("/tools/subtitle-workbench") ||
-        pathname.startsWith("/tools/goalkeeper-landscape") ||
-        (pathname.startsWith("/thinking-lab/") && pathname !== "/thinking-lab/")
-    );
-}
-
 function isActive(pathname: string, activePath?: string) {
     if (!activePath) return false;
     if (activePath === "/") return pathname === "/";
@@ -43,7 +30,7 @@ export default function SiteNavigation() {
     const pathname = usePathname() || "/";
     const { isMobileLike } = useViewportProfile();
     const [open, setOpen] = useState(false);
-    const navigationHidden = shouldHideNavigation(pathname);
+    const navigationHidden = !getRouteChrome(pathname).navigation;
     const mobileToggleRef = useRef<HTMLButtonElement>(null);
     const firstMobileLinkRef = useRef<HTMLAnchorElement>(null);
 
