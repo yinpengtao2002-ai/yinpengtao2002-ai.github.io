@@ -23,24 +23,48 @@ function vlerp(a, b, t) {
   return V(lerp(a.x, b.x, t), lerp(a.y, b.y, t), lerp(a.z, b.z, t));
 }
 
-// Piecewise smooth interpolation through keyframes [[time, value(Vector3|number)], ...]
+// Interpolation through keyframes [[time, value(Vector3|number)], ...] with
+// continuous velocity (Catmull-Rom tangents), so a motion flows through its
+// key poses instead of stopping at each one. Holds (equal neighbouring keys)
+// and the first/last key keep a zero tangent.
+const keyDist = (a, b) => (typeof a === "number" ? Math.abs(a - b) : a.distanceTo(b));
+function keyTangent(keys, i) {
+  if (i <= 0 || i >= keys.length - 1) return null;
+  const [tp, p] = keys[i - 1];
+  const [, c] = keys[i];
+  const [tn, n] = keys[i + 1];
+  if (keyDist(p, c) < 1e-4 || keyDist(c, n) < 1e-4) return null;
+  const dt = Math.max(1e-6, tn - tp);
+  return typeof c === "number" ? (n - p) / dt : n.clone().sub(p).multiplyScalar(1 / dt);
+}
+function hermite(a, b, ma, mb, h, u) {
+  const u2 = u * u;
+  const u3 = u2 * u;
+  const h00 = 2 * u3 - 3 * u2 + 1;
+  const h10 = u3 - 2 * u2 + u;
+  const h01 = -2 * u3 + 3 * u2;
+  const h11 = u3 - u2;
+  if (typeof a === "number") return h00 * a + h10 * h * (ma ?? 0) + h01 * b + h11 * h * (mb ?? 0);
+  const out = a.clone().multiplyScalar(h00).addScaledVector(b, h01);
+  if (ma) out.addScaledVector(ma, h10 * h);
+  if (mb) out.addScaledVector(mb, h11 * h);
+  return out;
+}
 function track(keys, t) {
   if (t <= keys[0][0]) return clone(keys[0][1]);
   for (let i = 0; i < keys.length - 1; i++) {
     const [t0, a] = keys[i];
     const [t1, b] = keys[i + 1];
     if (t <= t1) {
-      const u = smooth((t - t0) / Math.max(1e-6, t1 - t0));
-      return mix(a, b, u);
+      const h = Math.max(1e-6, t1 - t0);
+      const u = clamp((t - t0) / h, 0, 1);
+      return hermite(a, b, keyTangent(keys, i), keyTangent(keys, i + 1), h, u);
     }
   }
   return clone(keys[keys.length - 1][1]);
 }
 function clone(v) {
   return typeof v === "number" ? v : v.clone();
-}
-function mix(a, b, t) {
-  return typeof a === "number" ? lerp(a, b, t) : vlerp(a, b, t);
 }
 
 function makeSpec(pelvisPos, up, forward) {
@@ -96,7 +120,8 @@ export function keeperReady(dims, x0, z0, t, extra = {}) {
   for (const [k, side] of [["L", -1], ["R", 1]]) {
     // Keeper faces -Z: his left is world -X.
     const lift = extra.handsHigh ? 0.25 : 0;
-    const ready = V(px + side * (0.36 + 0.02 * Math.sin(t * 2.1 + side)), 1.0 * dims.scale + lift + bounce * 0.5, z0 - 0.36);
+    // Set position: hands open, out wide and in front of the hips, palms to the ball.
+    const ready = V(px + side * (0.43 + 0.02 * Math.sin(t * 2.1 + side)), 1.04 * dims.scale + lift + bounce * 0.5, z0 - 0.34);
     const spread = V(px + side * (0.82 + 0.05 * Math.sin(t * 3.2)), 1.42 * dims.scale + 0.06 * Math.sin(t * 3.2 + side), z0 - 0.12);
     spec["hand" + k] = hand(
       vlerp(ready, spread, taunt),
@@ -218,14 +243,33 @@ export function keeperDive(dims, plan, t, outcome = null) {
   );
   const landHands = V(handCentre.x + s * 0.12, 0.2 * dims.scale, z0 - 0.3);
   const perp = V(-up.y, up.x, 0).normalize(); // across the body line
+  // Hands lead the dive: at push-off they are already reaching along the line
+  // of flight, at full stretch the arms are straight from the shoulders.
+  const armLong = dims.upperArm + dims.forearm + dims.hand * 0.55;
+  const shoulderLine = dims.torso * 0.92;
+  const upTake = vlerp(upLoad, upExt, 0.6).normalize();
+  const leadHands = pTake.clone().add(upTake.clone().multiplyScalar(shoulderLine + armLong * 0.82)).setZ(z0 - 0.3);
   for (const [k, sideK] of [["L", -1], ["R", 1]]) {
     const startHand = ready["hand" + k].pos.clone();
     // Top hand (away from turf) reaches a touch further for high balls.
     const top = sideK * s * -1 > 0 ? 1 : -1;
     const spread = perp.clone().multiplyScalar(0.11 * sideK * (s > 0 ? -1 : 1));
+    // The body is placed so the ball sits at the end of straight arms.
     const extHand = handCentre.clone().add(spread).add(V(0, plan.ty > 1.4 && top > 0 ? 0.04 : 0, 0));
     const landHand = landHands.clone().add(V(-sideK * 0.0 + spread.x * 0.6, spread.y * 0.4, 0.06 * sideK));
-    const pos = track([[0, startHand], [T1, startHand.clone().add(V(s * 0.12, -0.08, 0))], [T3 * 0.9, extHand], [T3 + 0.08, extHand], [T4, landHand], [T5, landHand]], a);
+    const pos = track([
+      [0, startHand],
+      [T1, startHand.clone().add(V(s * 0.12, -0.08, 0))],
+      [T2, leadHands.clone().add(spread)],
+      [T3 * 0.94, extHand],
+      [T3 + 0.08, extHand],
+      [T4, landHand],
+      [T5, landHand],
+    ], a);
+    // Past the stretch the hands travel with the flying body (arms stay long)
+    // until they reach for the turf.
+    const carry = smooth((a - T3 * 0.94) / 0.05) * (1 - smooth((a - (T4 - 0.12)) / 0.12));
+    pos.addScaledVector(pelvis.clone().sub(pExt), carry);
     const palm = a < T3 + 0.1 ? V(s * 0.15, 0.05, -1) : V(0, -0.6, -0.5);
     spec["hand" + k] = hand(pos, V(-s * 0.2, -0.8, 0.6), palm, up.clone().add(V(0, 0, -0.25)));
   }
@@ -239,8 +283,11 @@ export function keeperDive(dims, plan, t, outcome = null) {
   const trailReady = ready["foot" + trailK].pos.clone();
   const leadStep = V(x0 + s * 0.52, ankle, z0 - 0.05);
   const pushPlant = trailReady.clone();
-  const airLead = pExt.clone().add(legDir.clone().multiplyScalar(0.62)).add(V(0, 0.05, -0.22));
-  const airTrail = pExt.clone().add(legDir.clone().multiplyScalar(0.92)).add(V(0, -0.04, 0.12));
+  // In flight the body is one long line: trail leg straight, lead leg just
+  // bent and a little ahead (scissor), so the dive reads fully stretched.
+  const legLong = dims.thigh + dims.shin;
+  const airLead = pExt.clone().add(legDir.clone().multiplyScalar(legLong * 0.86)).add(V(0, 0.03, -0.12));
+  const airTrail = pExt.clone().add(legDir.clone().multiplyScalar(legLong * 0.98)).add(V(0, -0.02, 0.08));
   const landLead = V(pLand.x - s * 0.62, 0.14, z0 - 0.32);
   const landTrail = V(pLand.x - s * 0.95, 0.11, z0 + 0.05);
   const leadPos = track([[0, leadReady], [T1, leadStep], [T2, leadStep], [T3, airLead], [T4, landLead], [T5, landLead]], a);
@@ -642,18 +689,31 @@ export function poseKicker(dims, plan, t, outcome = null) {
   const lateral = V(plan.dirRun.z, 0, -plan.dirRun.x);
 
   // --- feint offsets on the upper body ------------------------------------
+  // Feints are sold with the whole body so a keeper can read them from the
+  // line: the hips sway and dip, the body leans into the fake, the shoulder
+  // drops; a stutter pops the runner up, a paradinha sinks and freezes him.
   let shimmyX = 0;
   let shoulderRoll = 0;
   let headYaw = 0;
   let headPitch = -0.05;
+  let bodyLean = 0; // + leans towards the character's left
+  let feintDip = 0;
   for (const f of plan.feints) {
     if (f.type === "shimmy") {
-      const b = bump(progress, f.at, f.at + 0.24);
-      shimmyX += f.dir * 0.22 * b;
-      shoulderRoll += f.dir * 0.48 * b;
+      const b = bump(progress, f.at, f.at + 0.26);
+      shimmyX += f.dir * 0.32 * b;
+      shoulderRoll += f.dir * 0.5 * b;
+      bodyLean += f.dir * 0.26 * b;
+      feintDip += 0.06 * b;
+      headYaw += f.dir * 0.25 * b;
     }
-    if (f.type === "look") headYaw += f.dir * 0.7 * bump(progress, f.at, f.at + 0.38);
-    if (f.type === "shoulder-drop") shoulderRoll += f.dir * 0.42 * bump(runT, plan.runTime - 0.34, plan.runTime + 0.12);
+    if (f.type === "look") headYaw += f.dir * 0.75 * bump(progress, f.at, f.at + 0.4);
+    if (f.type === "shoulder-drop") {
+      const b = bump(runT, plan.runTime - 0.38, plan.runTime + 0.1);
+      shoulderRoll += f.dir * 0.55 * b;
+      bodyLean += f.dir * 0.17 * b;
+      feintDip += 0.04 * b;
+    }
   }
   if (runT < 0) {
     // Set: stand behind the ball, look at the keeper, breathe, shift weight.
@@ -671,7 +731,17 @@ export function poseKicker(dims, plan, t, outcome = null) {
   const bob = runT > 0 && kickT < 0 ? 0.035 * runAmount * Math.abs(Math.cos(stepPhase)) - 0.03 * runAmount : 0;
   const pelvis = V(0, 0, 0);
   pelvis.copy(pathPos).add(lateral.clone().multiplyScalar(shimmyX + 0.025 * Math.sin(stepPhase) * runAmount));
-  pelvis.y = dims.pelvisHeight * (runT > 0 ? 0.965 : 0.985) + bob;
+  // Stutter and paradinha read from the run speed: a sudden check pops the
+  // runner up onto his toes; a near stop sinks him with a slow sway.
+  const checking = runT > 0 && kickT < -0.25 ? clamp((plan.runSpeed * 0.75 - speed) / (plan.runSpeed * 0.5), 0, 1) : 0;
+  const frozen = runT > 0 && kickT < -0.2 ? smooth((0.7 - speed) / 0.5) : 0;
+  const hop = checking * (1 - frozen) * 0.045;
+  const sink = frozen * 0.07;
+  if (frozen > 0) {
+    pelvis.add(lateral.clone().multiplyScalar(0.06 * frozen * Math.sin(t * 5.5)));
+    bodyLean += 0.08 * frozen * Math.sin(t * 5.5 + 0.6);
+  }
+  pelvis.y = dims.pelvisHeight * (runT > 0 ? 0.965 : 0.985) + bob + hop - sink - feintDip;
 
   let yaw = Math.atan2(plan.dirRun.x, plan.dirRun.z);
   if (runT <= 0) yaw = Math.atan2(plan.dirRun.x, plan.dirRun.z) * 0.6;
@@ -708,7 +778,7 @@ export function poseKicker(dims, plan, t, outcome = null) {
   const fwdDir = V(Math.sin(yaw), 0, Math.cos(yaw));
   const up = V(0, 1, 0).add(fwdDir.clone().multiplyScalar(Math.sin(lean))).add(V(Math.cos(yaw), 0, -Math.sin(yaw)).multiplyScalar(-Math.sin(roll))).normalize();
   const spec = makeSpec(pelvis, up, fwdDir);
-  spec.chest.z = shoulderRoll * (1 - kickBlend) + roll * 0.4;
+  spec.chest.z = -shoulderRoll * (1 - kickBlend) + roll * 0.4;
   spec.chest.y = -0.25 * Math.sin(stepPhase) * runAmount * (1 - kickBlend);
   spec.chest.x = 0.05 * runAmount * (1 - kickBlend) + (plan.shotType === "chip" ? -0.1 : 0.08) * kickBlend;
   spec.neck.x = headPitch * 0.4;
@@ -903,8 +973,9 @@ export function poseKicker(dims, plan, t, outcome = null) {
         pose,
         weight: mocapWeight,
         yaw,
+        lean: bodyLean,
         post: {
-          chest: { z: shoulderRoll * 0.8 },
+          chest: { z: -shoulderRoll * 0.75, x: -0.08 * checking + 0.1 * frozen },
           head: { x: Math.max(0, headPitch) * 0.6, y: headYaw },
         },
       };

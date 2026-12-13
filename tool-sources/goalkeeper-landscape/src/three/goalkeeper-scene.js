@@ -2541,6 +2541,7 @@ export function createGoalkeeperScene(canvas, onAssetsChanged) {
       scene,
       camera,
       actors,
+      renderer,
       // Close-up inspection camera for local development: { pos: [x,y,z], target: [x,y,z], fov }.
       setDebugView(view) {
         debugView = view || null;

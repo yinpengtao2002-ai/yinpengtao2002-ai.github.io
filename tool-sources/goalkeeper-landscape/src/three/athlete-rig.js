@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { MOCAP_JOINTS } from "../game/mocap.js";
+import { resolveSelfCollisions } from "./self-collision.js";
 
 // A segmented, IK-driven footballer. Every body part is sculpted from lofted
 // elliptical sections in its joint's local space, so the silhouette reads as a
@@ -1013,6 +1014,11 @@ export function applyPose(athlete, spec) {
   if (overlay) {
     overlayQ.setFromAxisAngle(UP_AXIS, overlay.yaw || 0).multiply(overlay.pose.quats[0]);
     joints.pelvis.quaternion.slerp(overlayQ, overlay.weight);
+    // Whole-body lean (feints): roll about the running direction, + = left.
+    if (overlay.lean) {
+      leanAxis.set(Math.sin(overlay.yaw || 0), 0, Math.cos(overlay.yaw || 0));
+      joints.pelvis.quaternion.premultiply(overlayQ.setFromAxisAngle(leanAxis, -overlay.lean));
+    }
   }
   setLocalEuler(joints.spine, spec.spine);
   setLocalEuler(joints.chest, spec.chest);
@@ -1077,9 +1083,18 @@ export function applyPose(athlete, spec) {
     }
     root.updateMatrixWorld(true);
   }
+
+  // Finally keep the limbs out of the body (arms vs torso, head and thighs;
+  // the swinging leg vs the other leg).
+  // Hands with an IK target and no captured motion over them are pinned.
+  if (spec.selfCollision !== false) {
+    const free = overlay ? overlay.weight > 0.5 : false;
+    resolveSelfCollisions(athlete, { pinnedHands: { L: Boolean(spec.handL) && !free, R: Boolean(spec.handR) && !free } });
+  }
 }
 const overlayQ = new THREE.Quaternion();
 const UP_AXIS = new THREE.Vector3(0, 1, 0);
+const leanAxis = new THREE.Vector3();
 const LEG_JOINT = /^(hip|knee|ankle)/;
 
 // ---------------------------------------------------------------------------

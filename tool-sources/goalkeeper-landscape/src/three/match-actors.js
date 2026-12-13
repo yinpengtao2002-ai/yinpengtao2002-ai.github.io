@@ -56,8 +56,64 @@ export function createMatchActors(scene) {
     currentLooks.set(athlete, { ...(currentLooks.get(athlete) || {}), ...look });
     skins.get(athlete)?.setLook(look);
   }
+  // Contact shadows: soft occlusion under each foot and under the body, so
+  // the players sit on the grass under the floodlights.
+  const contactTexture = (() => {
+    if (typeof document === "undefined") return null;
+    const c = document.createElement("canvas");
+    c.width = 64;
+    c.height = 64;
+    const ctx = c.getContext("2d");
+    const g = ctx.createRadialGradient(32, 32, 0, 32, 32, 32);
+    g.addColorStop(0, "rgba(0,0,0,1)");
+    g.addColorStop(0.45, "rgba(0,0,0,0.55)");
+    g.addColorStop(1, "rgba(0,0,0,0)");
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, 64, 64);
+    return new THREE.CanvasTexture(c);
+  })();
+  const contactGeometry = new THREE.PlaneGeometry(1, 1);
+  contactGeometry.rotateX(-Math.PI / 2);
+  const contactShadows = new Map();
+  for (const athlete of athleteList) {
+    const blobs = ["ankleL", "ankleR", "pelvis"].map((joint) => {
+      const m = new THREE.Mesh(contactGeometry, new THREE.MeshBasicMaterial({
+        map: contactTexture,
+        color: "#000000",
+        transparent: true,
+        depthWrite: false,
+        opacity: 0,
+        polygonOffset: true,
+        polygonOffsetFactor: -2,
+      }));
+      m.renderOrder = 2;
+      m.visible = false;
+      scene.add(m);
+      return { joint, mesh: m };
+    });
+    contactShadows.set(athlete, blobs);
+  }
+  const tmpJoint = new THREE.Vector3();
+  function updateContactShadows() {
+    for (const [athlete, blobs] of contactShadows) {
+      for (const { joint, mesh } of blobs) {
+        mesh.visible = athlete.root.visible;
+        if (!mesh.visible) continue;
+        athlete.joints[joint].getWorldPosition(tmpJoint);
+        const s = athlete.lengths.scale;
+        const isBody = joint === "pelvis";
+        const h = Math.max(0, tmpJoint.y - (isBody ? 0.2 * s : athlete.lengths.ankleHeight));
+        const size = isBody ? 0.95 + h * 0.5 : 0.36 + h * 0.8;
+        mesh.position.set(tmpJoint.x, 0.004, tmpJoint.z + (isBody ? 0 : 0.03));
+        mesh.scale.set(size * (isBody ? 1 : 0.8), 1, size);
+        mesh.material.opacity = (isBody ? 0.32 : 0.55) * Math.max(0, 1 - h / (isBody ? 1.4 : 0.5));
+      }
+    }
+  }
+
   function syncSkins() {
     for (const [athlete, visual] of skins) if (athlete.root.visible) visual.sync(athlete);
+    updateContactShadows();
   }
   const skinsReady = loadAthleteLibrary()
     .then((library) => {
@@ -331,10 +387,12 @@ export function createMatchActors(scene) {
     const ballEnd = rec.frames.findLast?.((f) => f.t <= outcome)?.ball || rec.frames[rec.frames.length - 1].ball;
     const side = Math.sign(ballEnd.x || 1);
     const shots = [];
+    // The broadcast angle plays the whole kick: the full run-up, the strike and
+    // the ball all the way to the net or the keeper before the first cut.
     shots.push({
       name: "主机位",
-      from: full ? first : Math.max(first, contact - 1.6),
-      to: Math.min(last, contact + 0.45),
+      from: full ? first : Math.max(first, contact - 2.6),
+      to: Math.min(last, Math.max(contact + 0.7, outcome + 0.5)),
       speed: 1,
       camera: "broadcast",
     });
@@ -459,7 +517,12 @@ export function createMatchActors(scene) {
       const kp = kicker.joints.pelvis.position;
       camPos.set(-startSide * lerp(2.6, 1.9, pan), lerp(3.1, 2.8, pan), lerp(SPOT.z - 9.4, SPOT.z - 8.2, pan));
       camTarget.set(lerp(lerp(kp.x, SPOT.x, 0.45), ball.x * 0.5, pan), lerp(0.9, 1.15, pan), lerp(lerp(kp.z, SPOT.z, 0.4) + 3.2, 1.8, pan));
-      camera.fov = lerp(40, 31, pan);
+      // Then follow the ball in and tighten on the goal for the outcome.
+      const chase = smooth((t - rec.contactTime - 0.08) / 0.55);
+      camTarget.x = lerp(camTarget.x, ball.x * 0.72, chase);
+      camTarget.y = lerp(camTarget.y, clamp(0.55 + ball.y * 0.55, 0.9, 1.7), chase);
+      camTarget.z = lerp(camTarget.z, Math.min(ball.z, KEEPER_Z), chase);
+      camera.fov = lerp(lerp(40, 31, pan), 22, chase);
     } else if (shot.camera === "strike") {
       // Low, in front of the ball and off to the side: plant foot, swing, contact.
       const startSide = Math.sign(rec.frames[0].kicker[0] || 1);
@@ -506,12 +569,12 @@ export function createMatchActors(scene) {
       { number: "9", skin: "#8c5a3c", hair: "#120d0a", boots: "#ffd53d", hairStyle: "buzzed", beard: true },
       { number: "7", skin: "#e0b08a", hair: "#3a2a1c", boots: "#ffffff", hairStyle: "parted", beard: false },
       { number: "10", skin: "#5c3a26", hair: "#0d0907", boots: "#ff4f8b", hairStyle: "buzzed", beard: false },
-      { number: "4", skin: "#c99272", hair: "#4a3322", boots: "#28e0b8", hairStyle: "long", beard: true },
+      { number: "4", skin: "#c99272", hair: "#4a3322", boots: "#28e0b8", hairStyle: "parted", beard: true },
       { number: "11", skin: "#f0c8a6", hair: "#b08850", boots: "#111317", hairStyle: "parted", beard: false },
     ],
     home: [
       { number: "10", skin: "#d39a72", hair: "#2b1d14", boots: "#28e0b8", hairStyle: "parted", beard: true },
-      { number: "7", skin: "#f1c9a5", hair: "#1a1310", boots: "#ff7a2f", hairStyle: "long", beard: false },
+      { number: "7", skin: "#f1c9a5", hair: "#1a1310", boots: "#ff7a2f", hairStyle: "buzzed", beard: false },
       { number: "9", skin: "#7a4a30", hair: "#0e0a08", boots: "#f4f4f0", hairStyle: "buzzed", beard: true },
       { number: "8", skin: "#c58a62", hair: "#4a3322", boots: "#ffd53d", hairStyle: "parted", beard: false },
       { number: "5", skin: "#e8b894", hair: "#2a1d15", boots: "#c9f03b", hairStyle: "buzzed", beard: false },
@@ -584,6 +647,12 @@ export function createMatchActors(scene) {
     skinsReady,
     hasSkins: () => skins.size > 0,
     getTakerNumber: (role) => (role === "keeper" ? awayShooter : homeShooter).number,
+    // Development aid: dress a taker in one of the squad looks.
+    previewTakerLook(team, index) {
+      const look = TAKERS[team]?.[index];
+      if (look) applyLook(team === "away" ? awayShooter : homeShooter, look);
+      return look || null;
+    },
     dispose() {
       disposed = true;
       for (const visual of skins.values()) visual.dispose();
@@ -592,6 +661,14 @@ export function createMatchActors(scene) {
         scene.remove(a.root);
         a.dispose();
       }
+      for (const blobs of contactShadows.values()) {
+        for (const { mesh } of blobs) {
+          scene.remove(mesh);
+          mesh.material.dispose();
+        }
+      }
+      contactGeometry.dispose();
+      contactTexture?.dispose();
       scene.remove(arrowGroup);
       puffs.forEach((p) => {
         scene.remove(p);
