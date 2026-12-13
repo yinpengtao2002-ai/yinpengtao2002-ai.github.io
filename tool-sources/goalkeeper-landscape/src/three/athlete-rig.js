@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { MOCAP_JOINTS } from "../game/mocap.js";
 
 // A segmented, IK-driven footballer. Every body part is sculpted from lofted
 // elliptical sections in its joint's local space, so the silhouette reads as a
@@ -7,21 +8,24 @@ import * as THREE from "three";
 // Local frame of the character: +Z forward, +Y up, +X is the character's LEFT.
 // Limb bones hang along local -Y in the bind pose.
 
-export const BASE_HEIGHT = 1.85;
+// Proportions are measured from the skinned character's skeleton (Quaternius
+// Universal Base Characters, 1.81 m), so procedural poses retarget onto the
+// real mesh without stretching.
+export const BASE_HEIGHT = 1.81;
 
 const BIND = {
-  pelvis: [0, 0.985, 0],
-  spine: [0, 0.115, -0.006],
-  chest: [0, 0.205, 0.004],
-  neck: [0, 0.225, -0.018],
-  head: [0, 0.105, 0.012],
-  clav: [0.034, 0.152, -0.022],
-  shoulder: [0.158, 0.03, -0.004],
-  elbow: [0, -0.3, 0],
-  wrist: [0, -0.268, 0],
-  hip: [0.094, -0.048, 0.004],
-  knee: [0, -0.445, 0],
-  ankle: [0, -0.418, 0],
+  pelvis: [0, 0.949, 0],
+  spine: [0, 0.123, 0.036],
+  chest: [0, 0.239, 0.014],
+  neck: [0, 0.209, -0.048],
+  head: [0, 0.08, 0.024],
+  clav: [0.031, 0.184, 0.026],
+  shoulder: [0.181, -0.04, -0.098],
+  elbow: [0, -0.251, 0],
+  wrist: [0, -0.243, 0],
+  hip: [0.114, 0.022, 0.007],
+  knee: [0, -0.429, 0],
+  ankle: [0, -0.456, 0],
 };
 
 export const ATHLETE_JOINTS = [
@@ -835,8 +839,8 @@ export function createAthlete(options = {}) {
   lengths.forearm = len("wristL");
   lengths.thigh = len("kneeL");
   lengths.shin = len("ankleL");
-  lengths.hand = 0.17 * s;
-  lengths.ankleHeight = 0.083 * s;
+  lengths.hand = 0.2 * s;
+  lengths.ankleHeight = 0.086 * s;
   lengths.hipHeight = (BIND.pelvis[1] + BIND.hip[1]) * s;
   lengths.pelvisHeight = BIND.pelvis[1] * s;
   lengths.shoulderHeight = (BIND.pelvis[1] + BIND.spine[1] + BIND.chest[1] + BIND.clav[1] + BIND.shoulder[1]) * s;
@@ -1004,6 +1008,12 @@ export function applyPose(athlete, spec) {
   // Pelvis is posed in world space.
   joints.pelvis.position.copy(spec.pelvis.pos);
   joints.pelvis.quaternion.copy(spec.pelvis.quat);
+  // Captured motion layer: hips first (so the leg IK below follows them)...
+  const overlay = spec.overlay && spec.overlay.weight > 1e-3 ? spec.overlay : null;
+  if (overlay) {
+    overlayQ.setFromAxisAngle(UP_AXIS, overlay.yaw || 0).multiply(overlay.pose.quats[0]);
+    joints.pelvis.quaternion.slerp(overlayQ, overlay.weight);
+  }
   setLocalEuler(joints.spine, spec.spine);
   setLocalEuler(joints.chest, spec.chest);
   setLocalEuler(joints.neck, spec.neck);
@@ -1049,7 +1059,28 @@ export function applyPose(athlete, spec) {
     frameQuaternion(footUp, footFwd, ikQ);
     setJointWorldQuaternion(joints["ankle" + suffix], ikQ);
   }
+
+  // ...then spine, head and arms take the captured local rotations; the legs
+  // stay on their IK footprints.
+  if (overlay) {
+    for (let j = 1; j < MOCAP_JOINTS.length; j++) {
+      const name = MOCAP_JOINTS[j];
+      if (LEG_JOINT.test(name)) continue;
+      joints[name].quaternion.slerp(overlay.pose.quats[j], overlay.weight);
+    }
+    if (overlay.post) {
+      for (const name of Object.keys(overlay.post)) {
+        const r = overlay.post[name];
+        eulerTmp.set(r.x || 0, r.y || 0, r.z || 0, "YXZ");
+        joints[name].quaternion.multiply(overlayQ.setFromEuler(eulerTmp));
+      }
+    }
+    root.updateMatrixWorld(true);
+  }
 }
+const overlayQ = new THREE.Quaternion();
+const UP_AXIS = new THREE.Vector3(0, 1, 0);
+const LEG_JOINT = /^(hip|knee|ankle)/;
 
 // ---------------------------------------------------------------------------
 // Snapshots for replay: pelvis world transform + local joint quaternions.

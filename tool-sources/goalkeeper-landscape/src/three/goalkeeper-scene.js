@@ -2537,8 +2537,17 @@ export function createGoalkeeperScene(canvas, onAssetsChanged) {
   );
   var actors = createMatchActors(scene);
   if (typeof window !== "undefined" && /^(localhost|127\.0\.0\.1)$/.test(window.location?.hostname || "")) {
-    window.__goalkeeperScene = { scene, camera };
+    window.__goalkeeperScene = {
+      scene,
+      camera,
+      actors,
+      // Close-up inspection camera for local development: { pos: [x,y,z], target: [x,y,z], fov }.
+      setDebugView(view) {
+        debugView = view || null;
+      },
+    };
   }
+  var debugView = null;
   var replayStatus = null;
   var recordingKey = "";
   // Image-based lighting now comes from the stadium's own floodlit environment.
@@ -3504,12 +3513,28 @@ export function createGoalkeeperScene(canvas, onAssetsChanged) {
   }
 
   function renderFrame() {
+    var restore = null;
+    if (debugView) {
+      restore = { pos: camera.position.clone(), quat: camera.quaternion.clone(), fov: camera.fov };
+      var follow = debugView.athlete ? actors.athletes[debugView.athlete]?.joints.pelvis.position : null;
+      var fx = follow ? follow.x : 0;
+      var fz = follow ? follow.z : 0;
+      camera.position.set(debugView.pos[0] + fx, debugView.pos[1], debugView.pos[2] + fz);
+      camera.lookAt(debugView.target[0] + fx, debugView.target[1], debugView.target[2] + fz);
+      camera.fov = debugView.fov || 30;
+      camera.updateProjectionMatrix();
+    }
     if (postprocessingPipeline) {
       postprocessingPipeline.render();
     } else {
       renderer.render(scene, camera);
     }
-    renderTakerCam();
+    if (restore) {
+      camera.position.copy(restore.pos);
+      camera.quaternion.copy(restore.quat);
+      camera.fov = restore.fov;
+      camera.updateProjectionMatrix();
+    } else renderTakerCam();
   }
 
   function renderReplay(dt) {
@@ -3555,6 +3580,7 @@ export function createGoalkeeperScene(canvas, onAssetsChanged) {
         glove: match.role === "keeper" ? snapshot.gloveController?.center || null : null,
         outcome: match.outcome || null,
         netContact: snapshot.ball?.netContact || null,
+        contact: snapshot.ball?.lastContact || null,
         contactTime: match.kick.plan.contactTime,
       });
     }

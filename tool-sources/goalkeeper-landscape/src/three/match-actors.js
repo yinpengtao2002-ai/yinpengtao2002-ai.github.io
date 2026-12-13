@@ -1,8 +1,9 @@
 import * as THREE from "three";
 import { createAthlete, KITS, restoreAthlete, snapshotAthlete } from "./athlete-rig.js";
+import { createSkinnedVisual, loadAthleteLibrary } from "./skinned-athlete.js";
 import { bakeGloveKeeper, keeperDive, keeperReady, poseGloveKeeper, poseKicker } from "../game/athlete-motion.js";
 import { AI_KEEPER_BUILD, AI_KEEPER_HEIGHT } from "../physics/avatar-keeper-body.js";
-import { AIM, KEEPER_Z, SPOT, aimToIntent } from "../game/penalty-kick.js";
+import { AIM, GOAL_LINE_Z, KEEPER_Z, SPOT, aimToIntent } from "../game/penalty-kick.js";
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -11,7 +12,18 @@ const smooth = (t) => {
   return x * x * (3 - 2 * x);
 };
 
-const USER_KEEPER_Z = KEEPER_Z + 0.05;
+// The player's gloves meet the ball on the glove plane (z = 3.15), well in
+// front of the goal. In the replay the keeper stands on his line like a real
+// penalty keeper, and the ball's depth is remapped so the glove plane lands on
+// his hands: the posts, the bar and the net keep their true size next to him.
+const GLOVE_PLANE_Z = 3.15;
+const USER_KEEPER_Z = KEEPER_Z;
+const HAND_PLANE_Z = USER_KEEPER_Z - 0.42;
+export function replayDepth(z) {
+  if (z <= SPOT.z || z >= GOAL_LINE_Z) return z;
+  if (z <= GLOVE_PLANE_Z) return SPOT.z + ((z - SPOT.z) * (HAND_PLANE_Z - SPOT.z)) / (GLOVE_PLANE_Z - SPOT.z);
+  return HAND_PLANE_Z + ((z - GLOVE_PLANE_Z) * (GOAL_LINE_Z - HAND_PLANE_Z)) / (GOAL_LINE_Z - GLOVE_PLANE_Z);
+}
 
 export function createMatchActors(scene) {
   const awayShooter = createAthlete({ kit: KITS.awayShooter, height: 1.81, name: "away-shooter", build: 1.0 });
@@ -24,6 +36,53 @@ export function createMatchActors(scene) {
   }
   aiKeeper.pose(keeperReady(aiKeeper.lengths, 0, KEEPER_Z, 0));
   userKeeper.pose(keeperReady(userKeeper.lengths, 0, USER_KEEPER_Z, 0));
+
+  // ---- skinned characters ------------------------------------------------------
+  // The rigs keep driving everything (IK, replays, colliders); once the skinned
+  // footballers have loaded they take over the visuals and copy the rig pose.
+  const athleteList = [awayShooter, homeShooter, aiKeeper, userKeeper];
+  const defaultLooks = new Map([
+    [awayShooter, { hairStyle: "buzzed", beard: true }],
+    [homeShooter, { hairStyle: "parted", beard: true }],
+    [aiKeeper, { hairStyle: "buzzed", beard: true }],
+    [userKeeper, { hairStyle: "parted", beard: false }],
+  ]);
+  const skins = new Map();
+  const currentLooks = new Map();
+  let disposed = false;
+  function applyLook(athlete, look) {
+    // Once the skinned body is on, the hidden rig only needs the shirt number.
+    athlete.setLook(skins.has(athlete) ? { number: look.number } : look);
+    currentLooks.set(athlete, { ...(currentLooks.get(athlete) || {}), ...look });
+    skins.get(athlete)?.setLook(look);
+  }
+  function syncSkins() {
+    for (const [athlete, visual] of skins) if (athlete.root.visible) visual.sync(athlete);
+  }
+  const skinsReady = loadAthleteLibrary()
+    .then((library) => {
+      if (disposed) return false;
+      for (const athlete of athleteList) {
+        const look = defaultLooks.get(athlete) || {};
+        const visual = createSkinnedVisual(library, {
+          kit: athlete.kit,
+          height: athlete.lengths.height,
+          name: athlete.root.name,
+          hairStyle: look.hairStyle,
+          beard: look.beard,
+        });
+        athlete.root.traverse((node) => {
+          if (node.isMesh) node.visible = false;
+        });
+        athlete.root.add(visual.model);
+        const current = currentLooks.get(athlete);
+        if (current) visual.setLook(current);
+        skins.set(athlete, visual);
+        visual.sync(athlete);
+      }
+      return true;
+    })
+    .catch(() => false);
 
   // ---- aim arrow (direction + loft only; never a landing point) ----------
   const arrowGroup = new THREE.Group();
@@ -202,6 +261,26 @@ export function createMatchActors(scene) {
       glove: info.glove ? { ...info.glove } : null,
       net: info.netContact || null,
     };
+    // A ball touch happens between two rendered frames. Insert the touch itself
+    // so the replay ball always passes through the real contact point.
+    const contact = info.contact;
+    if (contact?.point && contact.eventId != null && contact.eventId !== recording.lastContactId && last && ball?.position) {
+      recording.lastContactId = contact.eventId;
+      const prev = new THREE.Vector3(last.ball.x, last.ball.y, last.ball.z);
+      const now = new THREE.Vector3(ball.position.x, ball.position.y, ball.position.z);
+      const point = new THREE.Vector3(contact.point.x, contact.point.y, contact.point.z);
+      const radius = ball.radius || 0.11;
+      const centre = point.clone().addScaledVector(prev.clone().sub(point).normalize(), contact.type === "net" ? 0 : radius);
+      const d1 = prev.distanceTo(centre);
+      const d2 = centre.distanceTo(now);
+      const tc = last.t + (kickTime - last.t) * (d1 / Math.max(1e-6, d1 + d2));
+      if (tc > last.t + 1e-4 && tc < kickTime - 1e-4) {
+        recording.frames.push({ ...frame, t: tc, ball: { x: centre.x, y: centre.y, z: centre.z, q: frame.ball.q } });
+      }
+      if ((contact.type === "glove" || contact.type === "catch" || contact.type === "keeper-body") && !recording.keeperTouch) {
+        recording.keeperTouch = { t: tc, point: { x: centre.x, y: centre.y, z: centre.z } };
+      }
+    }
     recording.frames.push(frame);
     if (recording.frames.length > 1400) recording.frames.shift();
     if (info.outcome && recording.outcomeTime == null) {
@@ -221,10 +300,18 @@ export function createMatchActors(scene) {
       recording.outcomeTime = recording.frames[recording.frames.length - 1].t;
     }
     if (recording.role === "keeper") {
+      for (const f of recording.frames) {
+        f.ball = { ...f.ball, z: replayDepth(f.ball.z) };
+        if (f.glove) f.glove = { ...f.glove, z: replayDepth(f.glove.z) };
+      }
+      if (recording.keeperTouch) {
+        const p = recording.keeperTouch.point;
+        recording.keeperTouch = { ...recording.keeperTouch, point: { ...p, z: replayDepth(p.z) } };
+      }
       recording.gloveKeeper = bakeGloveKeeper(
         userKeeper.lengths,
-        recording.frames.map((f) => ({ t: f.t, glove: f.glove || { x: 0, y: 1.1, z: 3.15 } })),
-        { contactTime: recording.contactTime, outcomeTime: recording.outcomeTime, outcome: recording.outcome === "goal" ? "goal" : recording.outcome === "save" ? "save" : null, z0: USER_KEEPER_Z },
+        recording.frames.map((f) => ({ t: f.t, glove: f.glove || { x: 0, y: 1.1, z: HAND_PLANE_Z }, ball: f.ball })),
+        { contactTime: recording.contactTime, outcomeTime: recording.outcomeTime, outcome: recording.outcome === "goal" ? "goal" : recording.outcome === "save" ? "save" : null, z0: USER_KEEPER_Z, touch: recording.keeperTouch || null },
       );
     }
     lastReplay = recording;
@@ -355,6 +442,7 @@ export function createMatchActors(scene) {
     } else {
       userKeeper.pose(poseGloveKeeper(userKeeper.lengths, rec.gloveKeeper, t));
     }
+    syncSkins();
     const ball = {
       x: lerp(a.ball.x, b.ball.x, u),
       y: lerp(a.ball.y, b.ball.y, u),
@@ -415,18 +503,18 @@ export function createMatchActors(scene) {
   // Five different takers per side: number, skin, hair and boots change per kick.
   const TAKERS = {
     away: [
-      { number: "9", skin: "#8c5a3c", hair: "#120d0a", boots: "#ffd53d", hairStyle: "short" },
-      { number: "7", skin: "#e0b08a", hair: "#3a2a1c", boots: "#ffffff", hairStyle: "tall" },
-      { number: "10", skin: "#5c3a26", hair: "#0d0907", boots: "#ff4f8b", hairStyle: "shaved" },
-      { number: "4", skin: "#c99272", hair: "#6b4a2e", boots: "#28e0b8", hairStyle: "short" },
-      { number: "11", skin: "#f0c8a6", hair: "#c9a26a", boots: "#111317", hairStyle: "tall" },
+      { number: "9", skin: "#8c5a3c", hair: "#120d0a", boots: "#ffd53d", hairStyle: "buzzed", beard: true },
+      { number: "7", skin: "#e0b08a", hair: "#3a2a1c", boots: "#ffffff", hairStyle: "parted", beard: false },
+      { number: "10", skin: "#5c3a26", hair: "#0d0907", boots: "#ff4f8b", hairStyle: "buzzed", beard: false },
+      { number: "4", skin: "#c99272", hair: "#4a3322", boots: "#28e0b8", hairStyle: "long", beard: true },
+      { number: "11", skin: "#f0c8a6", hair: "#b08850", boots: "#111317", hairStyle: "parted", beard: false },
     ],
     home: [
-      { number: "10", skin: "#d39a72", hair: "#2b1d14", boots: "#28e0b8", hairStyle: "short" },
-      { number: "7", skin: "#f1c9a5", hair: "#1a1310", boots: "#ff7a2f", hairStyle: "tall" },
-      { number: "9", skin: "#7a4a30", hair: "#0e0a08", boots: "#f4f4f0", hairStyle: "shaved" },
-      { number: "8", skin: "#c58a62", hair: "#4a3322", boots: "#ffd53d", hairStyle: "short" },
-      { number: "5", skin: "#e8b894", hair: "#2a1d15", boots: "#c9f03b", hairStyle: "tall" },
+      { number: "10", skin: "#d39a72", hair: "#2b1d14", boots: "#28e0b8", hairStyle: "parted", beard: true },
+      { number: "7", skin: "#f1c9a5", hair: "#1a1310", boots: "#ff7a2f", hairStyle: "long", beard: false },
+      { number: "9", skin: "#7a4a30", hair: "#0e0a08", boots: "#f4f4f0", hairStyle: "buzzed", beard: true },
+      { number: "8", skin: "#c58a62", hair: "#4a3322", boots: "#ffd53d", hairStyle: "parted", beard: false },
+      { number: "5", skin: "#e8b894", hair: "#2a1d15", boots: "#c9f03b", hairStyle: "buzzed", beard: false },
     ],
   };
   let lookKey = "";
@@ -439,7 +527,7 @@ export function createMatchActors(scene) {
     const list = TAKERS[team];
     const look = list[takerCount[team] % list.length];
     takerCount[team] += 1;
-    (team === "away" ? awayShooter : homeShooter).setLook(look);
+    applyLook(team === "away" ? awayShooter : homeShooter, look);
     match.kick.taker = look;
   }
 
@@ -471,6 +559,7 @@ export function createMatchActors(scene) {
       else aiKeeper.pose(keeperReady(aiKeeper.lengths, 0, KEEPER_Z, pose?.clock ?? kick.time, { splitAt: pose?.splitAt, taunt: true, tauntEnd: pose?.tauntEnd }));
     }
     updateArrow(match.aim || null);
+    syncSkins();
   }
 
   return {
@@ -483,12 +572,22 @@ export function createMatchActors(scene) {
     stopReplay,
     updateReplay,
     seekReplay,
-    getReplayInfo: () => (playback ? { total: playback.total, shots: playback.shots.map((s) => ({ name: s.name, start: s.start, duration: s.duration })) } : null),
+    getReplayInfo: () => (playback ? {
+      total: playback.total,
+      touch: playback.rec.keeperTouch?.t ?? null,
+      contact: playback.rec.contactTime,
+      shots: playback.shots.map((s) => ({ name: s.name, start: s.start, duration: s.duration, from: s.from, speed: s.speed })),
+    } : null),
     hasReplay: () => Boolean(lastReplay || (recording && recording.outcomeTime != null)),
     isReplaying: () => Boolean(playback),
     athletes: { awayShooter, homeShooter, aiKeeper, userKeeper },
+    skinsReady,
+    hasSkins: () => skins.size > 0,
     getTakerNumber: (role) => (role === "keeper" ? awayShooter : homeShooter).number,
     dispose() {
+      disposed = true;
+      for (const visual of skins.values()) visual.dispose();
+      skins.clear();
       for (const a of [awayShooter, homeShooter, aiKeeper, userKeeper]) {
         scene.remove(a.root);
         a.dispose();

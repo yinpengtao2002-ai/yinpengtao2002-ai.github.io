@@ -743,6 +743,7 @@ export async function createThreeGameRuntime(options) {
   var replay = { active: false, auto: false, after: null };
   var autoReplayed = new Set();
   var kickSerial = 0;
+  var endReplay = null;
   var penaltyAnnouncement = "";
   var penaltyRoundBreak = null;
   var penaltyRoundBreakTimer = 0;
@@ -826,6 +827,7 @@ export async function createThreeGameRuntime(options) {
       replayOverlay.hide();
     }
     autoReplayed = new Set();
+    endReplay = null;
     keeperKickOutcome = null;
     selectedDifficulty = getModeDifficulty(
       selectedMode,
@@ -1169,7 +1171,7 @@ export async function createThreeGameRuntime(options) {
       if (kick.settle >= 1.2) {
         scorePlayerKick(kick.result);
         var key = kick.key;
-        if (!state.ended && !autoReplayed.has(key)) {
+        if (!autoReplayed.has(key)) {
           autoReplayed.add(key);
           startReplay(false, true, null);
         }
@@ -1258,6 +1260,7 @@ export async function createThreeGameRuntime(options) {
     if (ball.outcome === "goal") {
       var previousState = state;
       state = recordGoal(state);
+      armEndReplay();
       playOutcomeAudioEvent(previousState);
       handledOutcome = "goal";
       outcomeTimer = 0;
@@ -1267,6 +1270,7 @@ export async function createThreeGameRuntime(options) {
     if (ball.outcome === "saved") {
       var previousStateForSave = state;
       state = recordSave(state);
+      armEndReplay();
       playOutcomeAudioEvent(previousStateForSave);
       rememberLingeringBall(ball, "save");
       handledOutcome = "save";
@@ -1277,6 +1281,7 @@ export async function createThreeGameRuntime(options) {
     if (ball.outcome === "missed") {
       var previousStateForMiss = state;
       state = recordMiss(state, getMissMessageForBall(ball));
+      armEndReplay();
       playOutcomeAudioEvent(previousStateForMiss);
       handledOutcome = "miss";
       outcomeTimer = 0;
@@ -1306,10 +1311,6 @@ export async function createThreeGameRuntime(options) {
     if (cue) audio.play(cue);
   }
 
-  function finalDiveInMotion() {
-    return state.ended && !state.paused && playerKick?.phase==="result" && playerKick.diveTime<2.6;
-  }
-
   function getKeeperKickTime() {
     if (!director?.currentShot) return 0;
     if (director.phase === "cue") return director.phaseTime;
@@ -1317,8 +1318,29 @@ export async function createThreeGameRuntime(options) {
     return director.currentShot.cueDuration + 3;
   }
 
+  // The kick that decides a shoot-out still gets its replay before the result card.
+  function armEndReplay() {
+    if (state.ended && state.mode === "penalty" && !endReplay) endReplay = { timer: 0, started: false };
+  }
+
+  function endReplayPending() {
+    return Boolean(endReplay && !endReplay.started && !state.paused);
+  }
+
   function update(dt) {
     if (replay.active) return;
+    if (endReplayPending() && !playerKick) {
+      endReplay.timer += dt;
+      director = updateShot3DDirector(director, dt, state.elapsed, selectedDifficulty, { keeperX: gloveController.center.x });
+      updateGloveFromPointer(dt);
+      physics.setGloveTarget(gloveController.center);
+      physics.step(dt);
+      if (endReplay.timer >= 1.35) {
+        endReplay.started = true;
+        startReplay(false, true, null);
+      }
+      return;
+    }
     if(finalDiveInMotion()) {
       continueFinalKick(dt);
       return;
@@ -1515,6 +1537,7 @@ export async function createThreeGameRuntime(options) {
   }
 
   function frame(dt) {
+    setDatasetValue(stage.dataset, "finalReplay", endReplayPending() ? "pending" : "");
     updateHud(false);
     if (replay.active) {
       render(dt);
@@ -1529,7 +1552,7 @@ export async function createThreeGameRuntime(options) {
       return;
     }
     replayOverlay.setAgainVisible(canWatchReplay());
-    render((state.running && !state.paused && !state.ended) || finalDiveInMotion() ? dt : 0);
+    render((state.running && !state.paused && !state.ended) || finalDiveInMotion() || endReplayPending() ? dt : 0);
   }
 
   var lifecycle = createRuntimeLifecycle({
@@ -1538,7 +1561,7 @@ export async function createThreeGameRuntime(options) {
     onStep: update,
     onFrame: frame,
     onInterrupt: pauseForInterruption,
-    needsContinuousFrames: () => replay.active || (state.running && !state.paused && !state.ended) || finalDiveInMotion(),
+    needsContinuousFrames: () => replay.active || (state.running && !state.paused && !state.ended) || finalDiveInMotion() || endReplayPending(),
   });
 
   function forcePlan(plan, gloveTarget) {
@@ -1744,6 +1767,15 @@ export async function createThreeGameRuntime(options) {
       hud.updateAssist(saveAssistEnabled);
       render();
       return saveAssistEnabled;
+    },
+    debugPreloadShootout(teamResults = [], opponentResults = []) {
+      if (state.mode !== "penalty") return false;
+      for (var i = 0; i < Math.max(teamResults.length, opponentResults.length); i++) {
+        if (opponentResults[i]) state = opponentResults[i] === "goal" ? recordGoal(state) : recordSave(state);
+        if (teamResults[i]) state = recordPenaltyTeamKick(state, teamResults[i]);
+      }
+      updateHud();
+      return state.shootout;
     },
     forcePenaltyTeamResult(result) {
       if (!scorePlayerKick(result)) return false;

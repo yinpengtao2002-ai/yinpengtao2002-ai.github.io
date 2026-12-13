@@ -3619,3 +3619,11 @@ button {
 .replay-outcome[data-outcome="goal"] { background: #ffb347; }
 .replay-outcome[data-outcome="miss"] { background: #e4e8f0; }
 .replay-outcome[hidden] { display: none; }
+.stage[data-replay="playing"] .end-overlay {
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+.stage[data-final-replay="pending"] .end-overlay {
+  opacity: 0 !important;
+  pointer-events: none !important;
+}

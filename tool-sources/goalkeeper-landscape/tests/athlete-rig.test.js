@@ -2,8 +2,10 @@ import { describe, expect, it } from "vitest";
 import { Box3, Vector3 } from "three";
 import { athleteSegments, createAthlete, KITS } from "../src/three/athlete-rig.js";
 import {
+  bakeGloveKeeper,
   buildKickerPlan,
   keeperDive,
+  poseGloveKeeper,
   keeperReady,
   planKeeperDive,
   poseKicker,
@@ -42,7 +44,9 @@ describe("athlete rig", () => {
     expect(keeper.lengths.hipHeight / standing).toBeGreaterThan(0.47);
     // Arms raised overhead reach the crossbar area.
     const reach = keeper.lengths.shoulderHeight + keeper.lengths.upperArm + keeper.lengths.forearm + keeper.lengths.hand;
-    expect(reach).toBeGreaterThan(2.3);
+    // Flat-footed fingertip reach of a 1.92 m keeper; the shoulder shrug and a
+    // small hop take the gloves to the bar.
+    expect(reach).toBeGreaterThan(2.25);
     expect(reach).toBeLessThan(2.6);
   });
 
@@ -106,6 +110,49 @@ describe("goalkeeper motion", () => {
     const dejected = keeper.joints.pelvis.position.y;
     expect(celebrating).toBeGreaterThan(0.8);
     expect(dejected).toBeLessThan(0.35);
+  });
+});
+
+describe("replay keeper built from the player's gloves", () => {
+  function recording() {
+    const frames = [];
+    for (let t = 0; t <= 3.4; t += 1 / 60) {
+      // Restless mouse before the kick, then one committed move to the right.
+      let x = Math.sin(t * 7) * 1.1 + Math.sin(t * 2.3) * 0.5;
+      let y = 1.1 + Math.sin(t * 5) * 0.25;
+      if (t >= 2.2) {
+        const u = Math.min(1, (t - 2.2) / 0.25);
+        x = x * (1 - u) + 2.4 * u;
+        y = y * (1 - u) + 1.0 * u;
+      }
+      const ballZ = t < 2.0 ? SPOT.z : SPOT.z + (t - 2.0) * 20;
+      frames.push({ t, glove: { x, y, z: 3.15 }, ball: { x: 0, y: 0.5, z: ballZ } });
+    }
+    return frames;
+  }
+
+  it("turns pre-kick mouse jitter into shuffling and only the last move into a dive", () => {
+    const keeper = createAthlete({ height: 1.93, skeletonOnly: true });
+    const z0 = KEEPER_Z + 0.05;
+    const baked = bakeGloveKeeper(keeper.lengths, recording(), { contactTime: 2.0, outcomeTime: 2.8, outcome: "save", z0 });
+    expect(baked.dive).toBeTruthy();
+    expect(baked.dive.t0).toBeGreaterThan(2.1);
+    expect(baked.dive.t0).toBeLessThan(2.4);
+    expect(baked.dive.tx).toBeCloseTo(2.4, 1);
+
+    // During the jitter the keeper stays set: upright, hands near his body.
+    for (const t of [0.4, 0.9, 1.3, 1.8]) {
+      keeper.pose(poseGloveKeeper(keeper.lengths, baked, t));
+      const pelvis = keeper.joints.pelvis.position;
+      const hand = keeper.joints.wristR.getWorldPosition(new Vector3());
+      expect(pelvis.y).toBeGreaterThan(0.6);
+      expect(Math.abs(hand.x - pelvis.x)).toBeLessThan(0.75);
+    }
+
+    // When the ball arrives the dive has carried the hands to the final spot.
+    keeper.pose(poseGloveKeeper(keeper.lengths, baked, baked.arrival));
+    const hand = keeper.joints.wristR.getWorldPosition(new Vector3());
+    expect(hand.x).toBeGreaterThan(1.8);
   });
 });
 
