@@ -1,48 +1,67 @@
 import { describe, expect, it } from "vitest";
 import {
-  DEFAULT_SHOT_DIFFICULTY,
   SHOT_3D,
-  SHOT_DIFFICULTIES,
   SHOT_EASTER_EGG,
   createShot3D,
   createShot3DDirector,
   getAdaptivePenaltySide,
-  predictShotPosition,
   resolveEasterEggShotVariant,
-  resolveShotDifficulty,
   updateShot3DDirector,
 } from "../src/game/shot-3d-director.js";
+import { SPOT, makeRandom } from "../src/game/penalty-kick.js";
+
+function simulate(ballPlan, until = 2) {
+  // Same integration the physics ball sees: gravity + curl + light damping.
+  const p = { ...ballPlan.origin };
+  const v = { ...ballPlan.velocity };
+  const dt = 1 / 240;
+  for (let t = 0; t < until; t += dt) {
+    v.x += (ballPlan.curveForce?.x || 0) * dt;
+    v.y += (SHOT_3D.gravity + (ballPlan.curveForce?.y || 0)) * dt;
+    const damp = Math.exp(-0.035 * dt);
+    v.x *= damp;
+    v.y *= damp;
+    v.z *= damp;
+    const prevZ = p.z;
+    p.x += v.x * dt;
+    p.y += v.y * dt;
+    p.z += v.z * dt;
+    if (prevZ < SHOT_3D.netPlaneZ && p.z >= SHOT_3D.netPlaneZ) return p;
+  }
+  return p;
+}
+
+function shots(count, options = {}) {
+  return Array.from({ length: count }, (_, index) => createShot3D({
+    random: makeRandom(1000 + index * 7919),
+    elapsed: options.elapsed ?? 20,
+    shotId: index,
+    difficulty: options.difficulty || "medium",
+    quick: options.quick,
+  }));
+}
 
 describe("3D shot director", () => {
-  it("plans a fast shot from the launcher's visible muzzle toward the goal", () => {
+  it("takes every shot from the penalty spot after a real run-up", () => {
     const director = createShot3DDirector({ seed: 14, elapsed: 8 });
     const shot = director.currentShot;
 
     expect(director.phase).toBe("cue");
-    expect(shot.cue.lean).toMatch(/left|right|center/);
-    expect(shot.cue.swing).toMatch(/drive|curl|dip/);
-    expect(Math.sign(shot.origin.x)).toBe(shot.cue.side);
-    expect(Math.abs(shot.origin.x)).toBeGreaterThanOrEqual(0.07);
-    expect(Math.abs(shot.origin.x)).toBeLessThanOrEqual(0.1);
-    expect(shot.origin.y).toBeGreaterThanOrEqual(1.9);
-    expect(shot.origin.y).toBeLessThanOrEqual(1.98);
-    expect(shot.origin.z).toBeGreaterThanOrEqual(-17.8);
-    expect(shot.origin.z).toBeLessThanOrEqual(-17.72);
-    expect(shot.ballPlan.origin).toEqual(shot.origin);
-    expect(shot.flightTime).toBeLessThan(0.6);
-    expect(shot.ballPlan.velocity.z).toBeGreaterThan(38);
-    expect(Math.abs(shot.ballPlan.velocity.x)).toBeLessThan(6);
-    expect(Math.abs(shot.curveForce.x)).toBeLessThanOrEqual(4.2);
+    expect(shot.origin).toEqual({ x: SPOT.x, y: SPOT.y, z: SPOT.z });
+    expect(SHOT_3D.netPlaneZ - shot.origin.z).toBeCloseTo(11, 5);
+    expect(shot.kicker).toBeTruthy();
+    expect(shot.kicker.steps).toBeGreaterThanOrEqual(3);
+    expect(shot.cueDuration).toBeCloseTo(shot.kicker.contactTime, 6);
+    expect(shot.cueDuration).toBeGreaterThan(1.2);
+    expect(shot.kickDuration).toBe(0);
   });
 
-  it("ballistic velocity reaches the intended goal-mouth target", () => {
-    const director = createShot3DDirector({ seed: 3, elapsed: 20 });
-    const shot = director.currentShot;
-    const predicted = predictShotPosition(shot.ballPlan, shot.flightTime);
-
-    expect(predicted.x).toBeCloseTo(shot.target.x, 1);
-    expect(predicted.y).toBeCloseTo(shot.target.y, 1);
-    expect(predicted.z).toBeCloseTo(shot.target.z, 1);
+  it("launches the ball so it crosses the goal line where the taker aimed it", () => {
+    for (const shot of shots(40)) {
+      const crossing = simulate(shot.ballPlan);
+      expect(Math.abs(crossing.x - shot.target.x)).toBeLessThan(0.12);
+      expect(Math.abs(crossing.y - shot.target.y)).toBeLessThan(0.12);
+    }
   });
 
   it("keeps frame and off-target easter eggs below one percent combined", () => {
@@ -56,109 +75,65 @@ describe("3D shot director", () => {
     expect(resolveEasterEggShotVariant(0.008)).toBe("standard");
   });
 
-  it("aims forced easter eggs at real frame geometry or clearly outside the goal", () => {
-    const frameShot = createShot3D({
-      random: () => 0.5,
-      elapsed: 20,
-      shotId: 91,
-      difficulty: "medium",
-      easterEggRoll: 0,
-    });
-    const wideShot = createShot3D({
-      random: () => 0.5,
-      elapsed: 20,
-      shotId: 92,
-      difficulty: "medium",
-      easterEggRoll: 0.006,
-    });
+  it("varies height, side, pace and technique from kick to kick", () => {
+    const sample = shots(240);
+    const low = sample.filter((s) => s.target.y < 0.5).length;
+    const mid = sample.filter((s) => s.target.y >= 0.5 && s.target.y < 1.6).length;
+    const high = sample.filter((s) => s.target.y >= 1.6).length;
+    const left = sample.filter((s) => s.target.x < -0.8).length;
+    const right = sample.filter((s) => s.target.x > 0.8).length;
+    const types = new Set(sample.map((s) => s.shotType));
+    const speeds = sample.map((s) => Math.hypot(s.ballPlan.velocity.x, s.ballPlan.velocity.y, s.ballPlan.velocity.z));
 
-    expect(frameShot.shotVariant).toBe("frame");
-    expect(frameShot.ballPlan.shotVariant).toBe("frame");
-    expect(Math.abs(frameShot.target.x)).toBeCloseTo(SHOT_3D.goalHalfWidth + 0.06, 5);
-    expect(frameShot.target.y).toBeGreaterThan(0.5);
-    expect(frameShot.target.y).toBeLessThan(SHOT_3D.goalHeight);
-
-    expect(wideShot.shotVariant).toBe("wide");
-    expect(wideShot.ballPlan.shotVariant).toBe("wide");
-    expect(Math.abs(wideShot.target.x)).toBeGreaterThan(SHOT_3D.goalHalfWidth + 0.5);
+    expect(low).toBeGreaterThan(25);
+    expect(mid).toBeGreaterThan(25);
+    expect(high).toBeGreaterThan(15);
+    expect(left).toBeGreaterThan(50);
+    expect(right).toBeGreaterThan(50);
+    expect(types.size).toBeGreaterThanOrEqual(5);
+    expect(Math.max(...speeds) - Math.min(...speeds)).toBeGreaterThan(10);
   });
 
-  it("late shots arrive faster with shorter cues", () => {
-    const early = createShot3DDirector({ seed: 22, elapsed: 2 }).currentShot;
-    const late = createShot3DDirector({ seed: 22, elapsed: 54 }).currentShot;
+  it("gives the taker visible feints that do not always tell the truth", () => {
+    const sample = shots(160);
+    const feintTypes = new Set(sample.flatMap((s) => s.kicker.feints.map((f) => f.type)));
+    const honest = sample.filter((s) => s.honestTells).length;
 
-    expect(late.flightTime).toBeLessThan(early.flightTime);
-    expect(late.cueDuration).toBeLessThan(early.cueDuration);
-    expect(late.ballPlan.velocity.z).toBeGreaterThan(early.ballPlan.velocity.z);
+    expect(feintTypes).toEqual(expect.objectContaining({ size: expect.any(Number) }));
+    for (const type of ["stutter", "paradinha", "shimmy", "look", "burst"]) expect(feintTypes.has(type)).toBe(true);
+    expect(honest).toBeGreaterThan(40);
+    expect(honest).toBeLessThan(140);
+    // A disguised plant points the standing foot away from the real side.
+    const disguised = sample.find((s) => !s.honestTells && Math.abs(s.target.x) > 1);
+    expect(Math.sign(disguised.kicker.plantYaw)).toBe(-Math.sign(disguised.target.x));
   });
 
-  it("biases mature shots toward far corners and awkward edge targets", () => {
-    const shots = Array.from({ length: 80 }, (_, index) => createShot3DDirector({ seed: index + 1, elapsed: 42 }).currentShot);
-    const edgeShots = shots.filter((shot) => Math.abs(shot.target.x) >= 2.25);
-    const centralShots = shots.filter((shot) => Math.abs(shot.target.x) < 1.25);
-    const verticalEdgeShots = shots.filter((shot) => shot.target.y <= 0.78 || shot.target.y >= 1.9);
-    const cornerShots = shots.filter((shot) => Math.abs(shot.target.x) >= 2.25 && (shot.target.y <= 0.78 || shot.target.y >= 1.9));
+  it("transitions from cue to live launch at the moment of contact", () => {
+    const director = createShot3DDirector({ seed: 3, elapsed: 0 });
+    const contact = director.currentShot.cueDuration;
+    const before = updateShot3DDirector(director, contact - 0.05, 0);
+    const after = updateShot3DDirector(before, 0.1, 0);
 
-    expect(edgeShots.length).toBeGreaterThanOrEqual(28);
-    expect(centralShots.length).toBeLessThanOrEqual(24);
-    expect(verticalEdgeShots.length).toBeGreaterThanOrEqual(36);
-    expect(cornerShots.length).toBeGreaterThanOrEqual(14);
+    expect(before.phase).toBe("cue");
+    expect(after.phase).toBe("live");
   });
 
-  it("transitions from cue to live launch after the kick window", () => {
-    let director = createShot3DDirector({ seed: 7 });
+  it("reads less honestly and strikes harder on the harder settings", () => {
+    const easy = shots(160, { difficulty: "easy" });
+    const hard = shots(160, { difficulty: "extreme" });
+    const honesty = (list) => list.filter((s) => s.honestTells).length;
+    const pace = (list) => list.reduce((sum, s) => sum + s.ballPlan.velocity.z, 0) / list.length;
 
-    director = updateShot3DDirector(director, 0.55, 0);
-    expect(director.phase).toBe("cue");
-
-    director = updateShot3DDirector(director, 0.45, 1);
-    expect(director.phase).toBe("live");
-    expect(director.currentShot.shotId).toBe(0);
+    expect(honesty(hard)).toBeLessThan(honesty(easy));
+    expect(pace(hard)).toBeGreaterThan(pace(easy));
   });
 
-  it("keeps medium as the current baseline while easy and hard adjust shot pressure", () => {
-    expect(DEFAULT_SHOT_DIFFICULTY).toBe("medium");
-    expect(Object.keys(SHOT_DIFFICULTIES)).toEqual(["easy", "medium", "hard", "extreme"]);
-    expect(resolveShotDifficulty("missing").id).toBe("medium");
+  it("keeps classic-mode run-ups shorter than shoot-out run-ups", () => {
+    const quick = shots(60, { quick: true });
+    const full = shots(60);
+    const avg = (list) => list.reduce((sum, s) => sum + s.cueDuration, 0) / list.length;
 
-    const easy = createShot3DDirector({ seed: 22, elapsed: 18, difficulty: "easy" }).currentShot;
-    const medium = createShot3DDirector({ seed: 22, elapsed: 18, difficulty: "medium" }).currentShot;
-    const hard = createShot3DDirector({ seed: 22, elapsed: 18, difficulty: "hard" }).currentShot;
-
-    expect(easy.difficulty).toBe("easy");
-    expect(medium.difficulty).toBe("medium");
-    expect(hard.difficulty).toBe("hard");
-    expect(medium.flightTime).toBeCloseTo(0.525, 3);
-    expect(medium.cueDuration).toBeCloseTo(0.712, 3);
-    expect(easy.flightTime).toBeGreaterThan(medium.flightTime);
-    expect(easy.cueDuration).toBeGreaterThan(medium.cueDuration);
-    expect(hard.flightTime).toBeLessThan(medium.flightTime);
-    expect(hard.cueDuration).toBeLessThan(medium.cueDuration);
-    expect(hard.ballPlan.velocity.z).toBeGreaterThan(medium.ballPlan.velocity.z);
-    expect(easy.ballPlan.velocity.z).toBeLessThan(medium.ballPlan.velocity.z);
-  });
-
-  it("makes extreme penalty shots faster and more corner-focused than hard shots", () => {
-    const hardShots = Array.from({ length: 100 }, (_, index) => createShot3DDirector({
-      seed: index + 1,
-      elapsed: 30,
-      difficulty: "hard",
-    }).currentShot);
-    const extremeShots = Array.from({ length: 100 }, (_, index) => createShot3DDirector({
-      seed: index + 1,
-      elapsed: 30,
-      difficulty: "extreme",
-      keeperX: 0,
-    }).currentShot);
-    const hardAverageFlight = hardShots.reduce((sum, shot) => sum + shot.flightTime, 0) / hardShots.length;
-    const extremeAverageFlight = extremeShots.reduce((sum, shot) => sum + shot.flightTime, 0) / extremeShots.length;
-    const extremeCorners = extremeShots.filter((shot) => (
-      Math.abs(shot.target.x) >= 2.7 && (shot.target.y <= 0.72 || shot.target.y >= 1.96)
-    ));
-
-    expect(resolveShotDifficulty("extreme").label).toBe("极难");
-    expect(extremeAverageFlight).toBeLessThan(hardAverageFlight);
-    expect(extremeCorners.length).toBeGreaterThanOrEqual(70);
+    expect(avg(quick)).toBeLessThan(avg(full));
   });
 
   it("reads the keeper position and attacks the opposite side most of the time on extreme", () => {

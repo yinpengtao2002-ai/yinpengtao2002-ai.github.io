@@ -25,8 +25,13 @@ export function createRuntimeLifecycle({ windowRef, documentRef, onStep, onFrame
     lastFrame = now;
     // Catch up short frames in steps the physics world can fully consume.
     var steps = Math.ceil(dt / MAX_STEP_SECONDS);
-    for (var i = 0; i < steps; i++) onStep(dt / steps);
-    onFrame(dt);
+    try {
+      for (var i = 0; i < steps; i++) onStep(dt / steps);
+      onFrame(dt);
+    } catch (error) {
+      // Keep the match loop alive; a single bad frame must not freeze play.
+      windowRef.console?.error?.(error);
+    }
     if (needsContinuousFrames()) scheduleFrame();
     else lastFrame = null;
   }

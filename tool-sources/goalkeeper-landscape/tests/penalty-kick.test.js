@@ -1,0 +1,91 @@
+import { describe, expect, it } from "vitest";
+import {
+  AIM,
+  GOAL_HALF_WIDTH,
+  aimToIntent,
+  chooseAiDive,
+  createAiPenalty,
+  makeRandom,
+  playerStrike,
+  timingGrade,
+} from "../src/game/penalty-kick.js";
+
+const fixed = (values) => {
+  let i = 0;
+  return () => values[i++ % values.length];
+};
+
+function spread(aim, power, timing, n = 400) {
+  const random = makeRandom(42);
+  const xs = Array.from({ length: n }, () => playerStrike(aim, power, timing, random).target.x);
+  const mean = xs.reduce((a, b) => a + b, 0) / n;
+  return Math.sqrt(xs.reduce((a, b) => a + (b - mean) ** 2, 0) / n);
+}
+
+describe("player strike", () => {
+  it("turns stick direction and loft into a direction, not a picked goal point", () => {
+    const centre = aimToIntent({ yaw: 0, loft: 0 });
+    const right = aimToIntent({ yaw: 1, loft: 0 });
+    const high = aimToIntent({ yaw: 0, loft: 1 });
+    expect(centre.x).toBeCloseTo(0, 6);
+    expect(right.x).toBeGreaterThan(GOAL_HALF_WIDTH); // full deflection is wide of the post
+    expect(right.yaw).toBeCloseTo(AIM.maxYaw, 6);
+    expect(high.y).toBeGreaterThan(2);
+  });
+
+  it("adds error on every strike, more with overhit power and less with good timing", () => {
+    const aim = { yaw: 0.55, loft: 0.3 };
+    const sweet = spread(aim, 0.7, null);
+    const overhit = spread(aim, 1, null);
+    const perfect = spread(aim, 0.7, 0.01);
+    const mistimed = spread(aim, 0.7, 0.3);
+    expect(sweet).toBeGreaterThan(0.05);
+    expect(overhit).toBeGreaterThan(sweet * 1.8);
+    expect(perfect).toBeLessThan(sweet);
+    expect(mistimed).toBeGreaterThan(sweet);
+  });
+
+  it("lifts an overhit ball toward the bar and slows a weak one", () => {
+    const random = fixed([0.5, 0.25]);
+    const calm = playerStrike({ yaw: 0, loft: 0.6 }, 0.7, 0, random);
+    const blasted = playerStrike({ yaw: 0, loft: 0.6 }, 1, 0, fixed([0.5, 0.25]));
+    const weak = playerStrike({ yaw: 0, loft: 0.6 }, 0.2, 0, fixed([0.5, 0.25]));
+    expect(blasted.target.y).toBeGreaterThan(calm.target.y + 0.4);
+    expect(weak.speed).toBeLessThan(calm.speed - 5);
+    expect(weak.strike.flightTime).toBeGreaterThan(calm.strike.flightTime);
+  });
+
+  it("grades the timing tap around the moment of contact", () => {
+    expect(timingGrade(0.02).grade).toBe("perfect");
+    expect(timingGrade(-0.09).grade).toBe("good");
+    expect(timingGrade(0.3).grade).toBe("poor");
+    expect(timingGrade(null).grade).toBe("none");
+  });
+});
+
+describe("AI keeper and AI taker", () => {
+  it("commits around contact and sometimes guesses the wrong way", () => {
+    const random = makeRandom(9);
+    let right = 0;
+    for (let i = 0; i < 300; i++) {
+      const strike = playerStrike({ yaw: random() < 0.5 ? -0.7 : 0.7, loft: 0.3 }, 0.7, null, random);
+      const dive = chooseAiDive(strike, "hard", random);
+      expect(dive.delay).toBeGreaterThan(-0.1);
+      expect(dive.delay).toBeLessThan(0.12);
+      if (dive.guessRight) right++;
+    }
+    expect(right).toBeGreaterThan(110);
+    expect(right).toBeLessThan(230);
+  });
+
+  it("gives every AI penalty a run-up, a real strike and a mix of feints", () => {
+    const random = makeRandom(5);
+    const penalties = Array.from({ length: 120 }, () => createAiPenalty(random, { difficulty: "medium" }));
+    expect(new Set(penalties.map((p) => p.type)).size).toBeGreaterThanOrEqual(5);
+    expect(penalties.filter((p) => p.kicker.feints.length > 0).length).toBeGreaterThan(80);
+    for (const p of penalties) {
+      expect(p.strike.origin.z).toBeCloseTo(-6.35, 6);
+      expect(p.kicker.runDistance).toBeGreaterThan(2.3);
+    }
+  });
+});

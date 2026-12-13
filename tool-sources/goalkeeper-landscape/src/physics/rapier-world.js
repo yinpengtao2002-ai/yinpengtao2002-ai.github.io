@@ -1,5 +1,5 @@
 import RAPIER from "@dimforge/rapier3d-compat";
-import { PenaltyKeeperBody } from "./penalty-keeper-body.js";
+import { AvatarKeeperBody } from "./avatar-keeper-body.js";
 import { SHOT_3D } from "../game/shot-3d-director.js";
 import { getGloveColliderLayout } from "../config/glove-anatomy.js";
 import { GLOVE_3D } from "../input/glove-controller.js";
@@ -404,26 +404,25 @@ class RapierGoalkeeperWorld {
     this.nextGloveSample = makeTarget(center);
   }
 
-  setPenaltyKeeper(pose) {
-    if (!pose) {
+  // Opponent keeper for the player's own penalties. `config` = {x0, z0} or null.
+  setPenaltyKeeper(config) {
+    if (!config) {
       this.opponent?.dispose();
       this.penaltyKeeper = this.opponent = null;
     } else if (!this.opponent) {
-      this.opponent = new PenaltyKeeperBody(this.world, this.R, this.fieldCollider, pose);
+      this.opponent = new AvatarKeeperBody(this.world, this.R, config);
       this.penaltyKeeper = this.opponent.body;
-    } else {
-      this.opponent.command(pose);
     }
+    return this.opponent;
   }
 
-  drivePenaltyDive(dive) {
-    if (this.opponent && this.opponent.dive !== dive) {
-      this.opponent.dive = dive;
-      this.opponent.ticks = 0;
-      this.stepRemainder = 0;
-    }
+  drivePenaltyDive(target, startTime, options) {
+    return this.opponent?.setDive(target, startTime, options) || null;
   }
-  getPenaltyPose() { return this.opponent?.pose; }
+  setPenaltyKeeperOutcome(outcome) { this.opponent?.setOutcome(outcome); }
+  setPenaltyKeeperSplitStep(time) { if (this.opponent) this.opponent.splitAt = time; }
+  setPenaltyKeeperTaunt(enabled) { if (this.opponent) this.opponent.tauntEnd = enabled ? null : this.opponent.clock; }
+  getPenaltyPose() { return this.opponent ? { clock: this.opponent.clock, plan: this.opponent.plan, outcome: this.opponent.outcome, splitAt: this.opponent.splitAt, tauntEnd: this.opponent.tauntEnd } : null; }
 
   setSaveAssist(options = {}) {
     this.saveAssist = {
@@ -475,9 +474,8 @@ class RapierGoalkeeperWorld {
         z: from.z + (to.z - from.z) * t,
       }) : this.nextGloveSample;
       const keeper = this.opponent;
-      if (keeper?.dive) keeper.drive(keeper.dive, ++keeper.ticks * h);
+      keeper?.advance(h);
       this.stepOnce(h);
-      keeper?.afterStep(h);
     }
     this.lastGloveSample = this.nextGloveSample;
   }

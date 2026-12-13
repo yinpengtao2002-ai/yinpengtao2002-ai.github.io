@@ -1,8 +1,9 @@
 import { ROUND_SECONDS } from "../config/game-config.js";
-import { clamp, lerp } from "../math/vector.js";
-import { getLauncherReleaseOrigin } from "./launcher-geometry.js";
+import { clamp } from "../math/vector.js";
+import { createAiPenalty, planStrike, SPOT } from "./penalty-kick.js";
+import { buildKickerPlan } from "./athlete-motion.js";
 
-const launcherCenterOrigin = getLauncherReleaseOrigin(0);
+const launcherCenterOrigin = { x: SPOT.x, y: SPOT.y, z: SPOT.z };
 
 export const SHOT_3D = {
   gravity: -9.81,
@@ -79,10 +80,6 @@ function makeRandom(seed) {
   };
 }
 
-function pick(items, random) {
-  return items[Math.floor(random() * items.length)];
-}
-
 export function difficultyFromElapsed3D(elapsed) {
   return clamp((elapsed || 0) / ROUND_SECONDS, 0, 1);
 }
@@ -112,45 +109,6 @@ export function getShotAcceleration(ballPlan) {
   };
 }
 
-function pickTargetX(random, side, difficulty, extreme = false) {
-  if (extreme && random() < 0.92) {
-    return side * lerp(2.72, SHOT_3D.goalHalfWidth - 0.24, random());
-  }
-  var wideBias = lerp(0.28, 0.74, difficulty);
-  var midBias = lerp(0.38, 0.18, difficulty);
-  var roll = random();
-  var absX;
-
-  if (roll < wideBias) {
-    absX = lerp(2.25, SHOT_3D.goalHalfWidth - 0.32, random());
-  } else if (roll < wideBias + midBias) {
-    absX = lerp(1.25, 2.18, random());
-  } else {
-    absX = lerp(0.42, 1.16, random());
-  }
-
-  return side * absX;
-}
-
-function pickTargetY(random, swing, difficulty, extreme = false) {
-  if (extreme && random() < 0.88) {
-    return random() < 0.52
-      ? lerp(0.42, 0.7, random())
-      : lerp(1.98, SHOT_3D.goalHeight - 0.12, random());
-  }
-  var verticalEdgeBias = lerp(0.22, 0.64, difficulty);
-  if (random() < verticalEdgeBias) {
-    var favorLow = swing === "drive" ? 0.62 : swing === "dip" ? 0.36 : 0.48;
-    return random() < favorLow ? lerp(0.46, 0.78, random()) : lerp(1.9, SHOT_3D.goalHeight - 0.16, random());
-  }
-
-  return swing === "drive"
-    ? lerp(0.78, lerp(1.34, 1.52, difficulty), random())
-    : swing === "dip"
-      ? lerp(1.18, lerp(1.88, 2.06, difficulty), random())
-      : lerp(0.86, lerp(1.7, 1.92, difficulty), random());
-}
-
 export function createShot3DDirector(options = {}) {
   var seed = options.seed || Math.floor(Math.random() * 1000000);
   var elapsed = options.elapsed || 0;
@@ -163,12 +121,14 @@ export function createShot3DDirector(options = {}) {
     phase: "cue",
     phaseTime: 0,
     cooldown: 0,
+    quick: Boolean(options.quick),
     currentShot: createShot3D({
       random: random,
       elapsed: elapsed,
       shotId: 0,
       difficulty: shotDifficulty.id,
       keeperX: options.keeperX || 0,
+      quick: Boolean(options.quick),
     }),
   };
 }
@@ -185,116 +145,59 @@ export function createShot3D(context) {
   var shotDifficulty = resolveShotDifficulty(context.difficulty);
   var difficulty = difficultyFromElapsed3D(context.elapsed || 0);
   var shotPressure = clamp(difficulty + shotDifficulty.pressureOffset, 0, 1);
-  var extreme = shotDifficulty.id === "extreme";
-  var swing = pick(["drive", "curl", "dip"], random);
-  var side = getAdaptivePenaltySide(random, context.keeperX || 0, shotDifficulty.id);
-  var lean = side < 0 ? "left" : "right";
-  var foot = side < 0 ? "right-foot-inside" : "left-foot-inside";
-  var cueDuration = lerp(SHOT_3D.earlyCueDuration, SHOT_3D.lateCueDuration, difficulty) * shotDifficulty.cueScale;
-  var flightTime = lerp(SHOT_3D.earlyFlightTime, SHOT_3D.lateFlightTime, difficulty) * shotDifficulty.flightScale;
-  var origin = getLauncherReleaseOrigin(side);
-  var targetX = pickTargetX(random, side, shotPressure, extreme);
-  var targetY = pickTargetY(random, swing, shotPressure, extreme);
-  var target = {
-    x: clamp(targetX, -SHOT_3D.goalHalfWidth + 0.26, SHOT_3D.goalHalfWidth - 0.26),
-    y: clamp(targetY, 0.46, SHOT_3D.goalHeight - 0.16),
-    z: SHOT_3D.netPlaneZ,
-  };
-  var curveAmount =
-    swing === "curl"
-      ? lerp(1.0, 2.8, shotPressure) * side
-      : swing === "dip"
-        ? lerp(0.15, 0.55, random()) * side
-        : lerp(0.05, 0.36, random()) * side;
-  curveAmount *= shotDifficulty.curveScale;
-  var dipForce = swing === "dip" ? -lerp(0.7, 1.6, shotPressure) * shotDifficulty.curveScale : swing === "drive" ? 0.18 : -0.24;
-  var curveForce = {
-    x: curveAmount,
-    y: dipForce,
-    z: 0,
-  };
-  var easterEggRoll = Number.isFinite(context.easterEggRoll) ? context.easterEggRoll : random();
-  var shotVariant = resolveEasterEggShotVariant(easterEggRoll);
-  var easterEggPart = null;
-
-  if (shotVariant === "frame") {
-    var hitCrossbar = random() < 0.28;
-    easterEggPart = hitCrossbar ? "crossbar" : side < 0 ? "left-post" : "right-post";
-    target = hitCrossbar
-      ? {
-          x: clamp(target.x, -SHOT_3D.goalHalfWidth + 0.55, SHOT_3D.goalHalfWidth - 0.55),
-          y: SHOT_3D.goalHeight + 0.06,
-          z: SHOT_3D.netPlaneZ,
-        }
-      : {
-          x: side * (SHOT_3D.goalHalfWidth + 0.06),
-          y: clamp(target.y, 0.56, SHOT_3D.goalHeight - 0.18),
-          z: SHOT_3D.netPlaneZ,
-        };
-    curveForce = {
-      ...curveForce,
-      x: curveForce.x * 0.22,
-      y: curveForce.y * 0.45,
-    };
-  } else if (shotVariant === "wide") {
-    var flyOver = random() < 0.32;
-    easterEggPart = flyOver ? "over-crossbar" : side < 0 ? "wide-left" : "wide-right";
-    target = flyOver
-      ? {
-          x: clamp(target.x, -SHOT_3D.goalHalfWidth + 0.4, SHOT_3D.goalHalfWidth - 0.4),
-          y: SHOT_3D.goalHeight + lerp(0.62, 1.18, random()),
-          z: SHOT_3D.netPlaneZ,
-        }
-      : {
-          x: side * (SHOT_3D.goalHalfWidth + lerp(0.72, 1.25, random())),
-          y: clamp(target.y, 0.62, SHOT_3D.goalHeight - 0.12),
-          z: SHOT_3D.netPlaneZ,
-        };
-    curveForce = {
-      ...curveForce,
-      x: curveForce.x * 0.2,
-      y: curveForce.y * 0.4,
-    };
-  }
-  var velocity = planBallisticVelocity(origin, target, flightTime, {
-    x: curveForce.x,
-    y: SHOT_3D.gravity + curveForce.y,
-    z: 0,
+  var penalty = createAiPenalty(random, {
+    difficulty: shotDifficulty.id,
+    pressure: shotPressure,
+    keeperX: context.keeperX || 0,
+    quick: Boolean(context.quick),
   });
-  var angularVelocity = {
-    x: swing === "dip" ? -18 : -10,
-    y: side * (swing === "curl" ? 26 : 14),
-    z: side * 8,
-  };
-
+  var forcedVariant = Number.isFinite(context.easterEggRoll) ? resolveEasterEggShotVariant(context.easterEggRoll) : "standard";
+  var easterEggPart = null;
+  if (forcedVariant !== "standard") {
+    var forcedSide = penalty.side || 1;
+    var forcedTarget = forcedVariant === "frame"
+      ? { x: forcedSide * (SHOT_3D.goalHalfWidth + 0.04), y: 1.05 }
+      : { x: forcedSide * (SHOT_3D.goalHalfWidth + 1.1), y: 0.9 };
+    easterEggPart = forcedVariant === "frame" ? (forcedSide < 0 ? "left-post" : "right-post") : (forcedSide < 0 ? "wide-left" : "wide-right");
+    penalty.target = { ...forcedTarget, z: SHOT_3D.netPlaneZ };
+    penalty.strike = planStrike(forcedTarget, 22, { curve: 0, dip: 0 });
+    penalty.outcomeHint = forcedVariant;
+  }
+  var kicker = buildKickerPlan({ ball: SPOT, ...penalty.kicker });
+  var strike = penalty.strike;
+  var side = penalty.side;
   return {
     shotId: context.shotId || 0,
     difficulty: shotDifficulty.id,
-    shotVariant: shotVariant,
+    shotVariant: forcedVariant !== "standard" ? forcedVariant : penalty.outcomeHint === "on-target" ? "standard" : penalty.outcomeHint,
     easterEggPart: easterEggPart,
+    shotType: penalty.type,
+    shotLabel: penalty.label,
+    honestTells: penalty.honest,
     cue: {
-      lean: lean,
-      swing: swing,
-      foot: foot,
+      lean: side < 0 ? "left" : "right",
+      swing: penalty.kicker.shotType,
+      foot: penalty.kicker.foot > 0 ? "right" : "left",
       side: side,
-      plant: side < 0 ? "open-left" : "open-right",
+      plant: penalty.honest ? "honest" : "disguised",
     },
-    cueDuration: cueDuration,
-    kickDuration: SHOT_3D.kickDuration,
-    flightTime: flightTime,
-    origin: origin,
-    target: target,
-    curveForce: curveForce,
+    cueDuration: kicker.contactTime,
+    kickDuration: 0,
+    flightTime: strike.flightTime,
+    origin: strike.origin,
+    target: strike.target,
+    curveForce: strike.curveForce,
+    kicker: kicker,
     ballPlan: {
-      origin: origin,
-      target: target,
-      velocity: velocity,
-      angularVelocity: angularVelocity,
-      curveForce: curveForce,
+      origin: strike.origin,
+      target: strike.target,
+      velocity: strike.velocity,
+      angularVelocity: strike.angularVelocity,
+      curveForce: strike.curveForce,
       radius: 0.11,
-      flightTime: flightTime,
-      spin: angularVelocity,
-      shotVariant: shotVariant,
+      flightTime: strike.flightTime,
+      spin: strike.angularVelocity,
+      shotVariant: forcedVariant !== "standard" ? forcedVariant : penalty.outcomeHint,
       easterEggPart: easterEggPart,
     },
   };
@@ -320,6 +223,7 @@ export function updateShot3DDirector(director, dt, elapsed, difficulty = directo
         shotId: shotIndex,
         difficulty: shotDifficulty.id,
         keeperX: context.keeperX || 0,
+        quick: Boolean(director.quick),
       }),
     };
   }
