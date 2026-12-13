@@ -968,6 +968,7 @@ const ikDir = new THREE.Vector3();
 const ikPole = new THREE.Vector3();
 const ikQ = new THREE.Quaternion();
 const ikHint = new THREE.Vector3();
+const SOFT_IK = 0.035;
 
 function solveLimb(upper, lower, l1, l2, target, pole, kind) {
   upper.getWorldPosition(ikA);
@@ -981,6 +982,13 @@ function solveLimb(upper, lower, l1, l2, target, pole, kind) {
     dist = minReach;
   }
   ikDir.normalize();
+  // Soft IK: the last few centimetres before full extension are eased in, so
+  // a knee or elbow straightens smoothly instead of locking with a snap.
+  const softStart = maxReach - SOFT_IK * (l1 + l2);
+  if (dist > softStart) {
+    const soft = maxReach - softStart;
+    dist = softStart + soft * (1 - Math.exp(-(dist - softStart) / soft));
+  }
   dist = Math.max(minReach, Math.min(maxReach, dist));
   ikT.copy(ikA).addScaledVector(ikDir, dist);
   const along = (l1 * l1 - l2 * l2 + dist * dist) / (2 * dist);
@@ -1016,6 +1024,8 @@ const anklePos = new THREE.Vector3();
 const shoulderPos = new THREE.Vector3();
 const bootCorner = new THREE.Vector3();
 const ankleSaveQ = new THREE.Quaternion();
+const pinPole = new THREE.Vector3();
+const pinHip = new THREE.Vector3();
 const bootVtx = new THREE.Vector3();
 
 /** Lowest world Y of boot+sole mesh vertices (not world AABB). AABB dips below
@@ -1129,6 +1139,35 @@ function clearBootSolesAbovePitch(athlete, spec, freeLegs) {
   }
 }
 
+// A runner whose planted foot lands further out than his leg can reach sinks
+// his hips into the stride instead of locking the knee or sliding the foot.
+const sinkHip = new THREE.Vector3();
+function sinkIntoPlantedFeet(athlete, spec, freeLegs) {
+  const { joints, lengths, root } = athlete;
+  root.updateMatrixWorld(true);
+  const reach = (lengths.thigh + lengths.shin) * (0.9995 - SOFT_IK);
+  let drop = 0;
+  for (const suffix of ["L", "R"]) {
+    const foot = spec["foot" + suffix];
+    if (!foot) continue;
+    const free = freeLegs ? Number(freeLegs[suffix]) || 0 : 0;
+    // How firmly this foot is on the ground (0 in the air, 1 planted).
+    const u = Math.min(1, Math.max(0, (foot.pos.y - lengths.ankleHeight) / 0.06));
+    const planted = (1 - u * u * (3 - 2 * u)) * (1 - free);
+    if (planted <= 0) continue;
+    joints["hip" + suffix].getWorldPosition(sinkHip);
+    const h2 = (sinkHip.x - foot.pos.x) ** 2 + (sinkHip.z - foot.pos.z) ** 2;
+    const vy = sinkHip.y - foot.pos.y;
+    if (h2 + vy * vy <= reach * reach) continue;
+    drop = Math.max(drop, planted * (vy - Math.sqrt(Math.max(0, reach * reach - h2))));
+  }
+  if (drop > 0) {
+    const cap = 0.08 * lengths.scale;
+    joints.pelvis.position.y -= cap * (1 - Math.exp(-drop / cap));
+    root.updateMatrixWorld(true);
+  }
+}
+
 export function applyPose(athlete, spec) {
   const { joints, lengths, root } = athlete;
   root.position.set(0, 0, 0);
@@ -1154,6 +1193,7 @@ export function applyPose(athlete, spec) {
       joints.pelvis.quaternion.premultiply(overlayQ.setFromAxisAngle(leanAxis, -overlay.lean));
     }
   }
+  if (spec.plantDrop) sinkIntoPlantedFeet(athlete, spec, overlay?.freeLegs);
   setLocalEuler(joints.spine, spec.spine);
   setLocalEuler(joints.chest, spec.chest);
   setLocalEuler(joints.neck, spec.neck);
@@ -1191,15 +1231,9 @@ export function applyPose(athlete, spec) {
   }
 
   for (const suffix of ["L", "R"]) {
-    if (freeLegs && freeLegs[suffix]) {
-      // Mocap owns this leg. Start from the bind pose (identity) so the
-      // overlay slerp below is a pure function of the spec, not of the
-      // previous frame's leg rotations left on these joints.
-      joints["hip" + suffix].quaternion.identity();
-      joints["knee" + suffix].quaternion.identity();
-      joints["ankle" + suffix].quaternion.identity();
-      continue;
-    }
+    // Every leg starts on its IK footprint; a leg handed to the captured
+    // motion (freeLegs) is blended from there, so the hand-over never snaps
+    // through the bind pose.
     const foot = spec["foot" + suffix];
     if (!foot) continue;
     footUp.copy(foot.up || tmpV.set(0, 1, 0)).normalize();
@@ -1215,13 +1249,16 @@ export function applyPose(athlete, spec) {
   if (overlay) {
     for (let j = 1; j < MOCAP_JOINTS.length; j++) {
       const name = MOCAP_JOINTS[j];
+      let w = overlay.weight;
       if (LEG_JOINT.test(name)) {
         const side = name.endsWith("L") ? "L" : "R";
-        if (!(freeLegs && freeLegs[side])) continue;
+        const free = freeLegs ? freeLegs[side] : 0;
+        if (!free) continue;
+        if (typeof free === "number") w *= free;
       } else if (preserveIkArms && ARM_JOINT.test(name)) {
         continue;
       }
-      joints[name].quaternion.slerp(overlay.pose.quats[j], overlay.weight).normalize();
+      joints[name].quaternion.slerp(overlay.pose.quats[j], w).normalize();
     }
     if (overlay.post) {
       for (const name of Object.keys(overlay.post)) {
@@ -1229,6 +1266,23 @@ export function applyPose(athlete, spec) {
         eulerTmp.set(r.x || 0, r.y || 0, r.z || 0, "YXZ");
         joints[name].quaternion.multiply(overlayQ.setFromEuler(eulerTmp));
       }
+    }
+    root.updateMatrixWorld(true);
+    // A captured leg keeps its own swing, but is pulled onto its procedural
+    // target where it has to meet something (the boot on the ball).
+    for (const suffix of ["L", "R"]) {
+      const foot = spec["foot" + suffix];
+      const pin = foot?.pin || 0;
+      if (!(pin > 1e-3) || !(freeLegs && freeLegs[suffix])) continue;
+      const hip = joints["hip" + suffix];
+      const knee = joints["knee" + suffix];
+      const ankle = joints["ankle" + suffix];
+      ankle.getWorldQuaternion(ankleSaveQ);
+      ankle.getWorldPosition(anklePos);
+      anklePos.lerp(foot.pos, pin);
+      knee.getWorldPosition(pinPole).sub(hip.getWorldPosition(pinHip));
+      solveLimb(hip, knee, lengths.thigh, lengths.shin, anklePos, pinPole, "leg");
+      setJointWorldQuaternion(ankle, ankleSaveQ);
     }
     root.updateMatrixWorld(true);
     // Torso / pelvis mocap moved the shoulders; re-pin contact hands to IK targets.
@@ -1277,17 +1331,13 @@ export function applyPose(athlete, spec) {
   // by themselves — skip the post-swing so clearance is not credited to
   // shoulder / hip / elbow / head corrections (TASK-08).
   if (spec.selfCollision !== false) {
-    // Skip post-swing whenever mocap freeArms owns the limbs: Goalkeeper_Save
-    // overlays, and kick strike frames where freeArms is set (strikeWeight > 0.55).
-    // Clearance is authored into the mocap pose (athlete-motion garment fit),
-    // not credited to resolveSelfCollisions shoulder/hip/elbow/head swings.
-    const saveMocapOwned = Boolean(overlay && freeArms && overlay.weight > 0.5);
+    // Captured motion was recorded on a slimmer body than the kitted
+    // footballer, so it is checked like everything else. Hands only stay
+    // pinned where they still follow their IK targets.
     const free = overlay && (freeArms || !preserveIkArms) ? overlay.weight > 0.5 : false;
-    if (!saveMocapOwned) {
-      resolveSelfCollisions(athlete, {
-        pinnedHands: { L: Boolean(spec.handL) && !free, R: Boolean(spec.handR) && !free },
-      });
-    }
+    resolveSelfCollisions(athlete, {
+      pinnedHands: { L: Boolean(spec.handL) && !free, R: Boolean(spec.handR) && !free },
+    });
   }
 
   // Self-collision can nudge ankles after the first plant. Re-apply sole

@@ -14,14 +14,39 @@ import SOCCER from "./soccer-mocap-clips.js";
 export const MOCAP_JOINTS = DATA.joints;
 const COUNT = MOCAP_JOINTS.length;
 
-function packClip(name, clip) {
+// Corrections measured from the soccer clips themselves (forward kinematics
+// on the rig): which foot really strikes, the frame the boot meets the ball
+// (fastest kick-foot sweep at ball height, where it passes the plant foot) and
+// the horizontal direction the boot travels at that moment.
+const SOCCER_FIXES = {
+  "08_Side_Foot_Kick": { foot: "R", keyFrame: 16, swingYaw: 0.02 },
+  "09_Power_Kick": { foot: "L", keyFrame: 25, swingYaw: -0.26 },
+  "10_Penalty_Kick_01": { foot: "R", keyFrame: 17, swingYaw: -0.38 },
+  "11_Penalty_Kick_02": { foot: "R", keyFrame: 16, swingYaw: 0.1 },
+};
+const NECK = 3;
+const HEAD = 4;
+const halfQ = new Quaternion();
+
+function packClip(name, clip, soccer = false) {
   const n = clip.frames.length;
   const quats = new Float32Array(n * COUNT * 4);
   const pelvisY = new Float32Array(n);
   clip.frames.forEach((f, i) => {
     quats.set(f.q, i * COUNT * 4);
     pelvisY[i] = f.p[1];
+    if (soccer) {
+      // The soccer bake wrote the head's rotation onto the neck as well, so
+      // the head turned twice as far as the actor's. Split it over both.
+      const o = i * COUNT * 4;
+      halfQ.set(f.q[HEAD * 4], f.q[HEAD * 4 + 1], f.q[HEAD * 4 + 2], f.q[HEAD * 4 + 3]);
+      halfQ.slerp(new Quaternion(), 0.5).normalize();
+      quats.set([halfQ.x, halfQ.y, halfQ.z, halfQ.w], o + NECK * 4);
+      quats.set([halfQ.x, halfQ.y, halfQ.z, halfQ.w], o + HEAD * 4);
+    }
   });
+  const fix = SOCCER_FIXES[name] || {};
+  const fps = clip.fps || n / clip.duration;
   let meanY = 0;
   for (let i = 0; i < n; i++) meanY += pelvisY[i];
   return {
@@ -30,9 +55,11 @@ function packClip(name, clip) {
     duration: clip.duration,
     strikes: clip.strikes,
     kind: clip.kind || "loop",
-    keyTime: clip.keyTime ?? 0,
-    keyFrame: clip.keyFrame ?? 0,
-    foot: clip.foot || null,
+    fps,
+    keyFrame: fix.keyFrame ?? clip.keyFrame ?? 0,
+    keyTime: fix.keyFrame != null ? fix.keyFrame / fps : clip.keyTime ?? 0,
+    foot: fix.foot || clip.foot || null,
+    swingYaw: fix.swingYaw ?? 0,
     quats,
     pelvisY,
     meanY: meanY / n,
@@ -41,7 +68,7 @@ function packClip(name, clip) {
 
 const clips = {};
 for (const [name, clip] of Object.entries(DATA.clips)) clips[name] = packClip(name, clip);
-for (const [name, clip] of Object.entries(SOCCER.clips)) clips[name] = packClip(name, clip);
+for (const [name, clip] of Object.entries(SOCCER.clips)) clips[name] = packClip(name, clip, true);
 export const MOCAP_CLIPS = clips;
 
 /** shotType / dive kind → Anderson Rohr clip name */
@@ -82,11 +109,8 @@ export function sampleMocap(name, phase, out = createMocapPose()) {
 export function sampleMocapTime(name, time, out = createMocapPose()) {
   const clip = clips[name];
   if (!clip) return out;
-  const t = Math.max(0, Math.min(clip.duration, time));
-  const f = t * clip.fps;
-  // fps stored on packed clip via duration/frames
-  const fps = clip.frames / Math.max(1e-6, clip.duration);
-  return sampleClipFrames(clip, t * fps, out);
+  const f = Math.max(0, Math.min(clip.frames - 1, time * clip.fps));
+  return sampleClipFrames(clip, f, out);
 }
 
 export function createMocapPose() {
@@ -104,8 +128,9 @@ const MIRROR_PAIRS = [
   [15, 18], // ankleL/R
 ];
 export function mirrorMocapPose(pose, out = createMocapPose()) {
-  // Reflect rotation through the YZ plane: (x,y,z,w) → (-x,y,-z,w), then swap sides.
-  const refl = (q, dst) => dst.set(-q.x, q.y, -q.z, q.w);
+  // Mirror through the character's sagittal plane (x -> -x): M R M keeps
+  // pitch and negates yaw and roll, i.e. (x, y, z, w) -> (x, -y, -z, w).
+  const refl = (q, dst) => dst.set(q.x, -q.y, -q.z, q.w);
   for (let j = 0; j < 5; j++) refl(pose.quats[j], out.quats[j]); // axial joints
   for (const [a, b] of MIRROR_PAIRS) {
     refl(pose.quats[a], out.quats[b]);

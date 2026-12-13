@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { createAthlete, KITS, restoreAthlete, snapshotAthlete } from "./athlete-rig.js";
 import { createSkinnedVisual, loadAthleteLibrary } from "./skinned-athlete.js";
-import { bakeGloveKeeper, keeperDive, keeperReady, poseGloveKeeper, poseKeeperSave, poseKicker } from "../game/athlete-motion.js";
+import { bakeGloveKeeper, keeperReady, poseGloveKeeper, poseKeeperSave, poseKicker } from "../game/athlete-motion.js";
 import { AI_KEEPER_BUILD, AI_KEEPER_HEIGHT } from "../physics/avatar-keeper-body.js";
 import { AIM, GOAL_LINE_Z, KEEPER_Z, SPOT, aimToIntent } from "../game/penalty-kick.js";
 

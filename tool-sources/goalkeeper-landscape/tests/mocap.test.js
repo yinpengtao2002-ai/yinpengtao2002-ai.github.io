@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { Vector3 } from "three";
-import { MOCAP_CLIPS, MOCAP_JOINTS, blendMocap, runPhase, sampleMocap } from "../src/game/mocap.js";
-import { ATHLETE_JOINTS, createAthlete, KITS, bootSoleMinY, bootStudMinY } from "../src/three/athlete-rig.js";
-import { buildKickerPlan, keeperDive, planKeeperDive, poseKeeperSave, poseKicker } from "../src/game/athlete-motion.js";
+import { Quaternion, Vector3 } from "three";
+import { MOCAP_CLIPS, MOCAP_JOINTS, blendMocap, createMocapPose, mirrorMocapPose, runPhase, sampleMocap, sampleMocapTime } from "../src/game/mocap.js";
+import { ATHLETE_JOINTS, createAthlete, KITS, bootSoleMinY } from "../src/three/athlete-rig.js";
+import { buildKickerPlan, poseKicker } from "../src/game/athlete-motion.js";
 import { replayDepth } from "../src/three/match-actors.js";
 import { GOAL_LINE_Z, KEEPER_Z, SPOT } from "../src/game/penalty-kick.js";
 
@@ -51,31 +51,58 @@ describe("kicker motion capture layer", () => {
   const plan = buildKickerPlan({ ball: SPOT, foot: 1, shotDir: { x: 0.2, y: 0.05, z: 1 }, power: 0.7, shotType: "drive", setTime: 0.7 });
   const athlete = createAthlete({ kit: KITS.awayShooter, height: 1.81, skeletonOnly: true });
 
-  it("drives the set position and the run-up, then hands the strike to Anderson Rohr kick mocap", () => {
+  it("drives the set position and the run-up, then hands the strike to a captured kick", () => {
     expect(poseKicker(athlete.lengths, plan, 0.3).overlay?.weight).toBeGreaterThan(0.5);
     expect(poseKicker(athlete.lengths, plan, plan.setTime + plan.runTime * 0.5).overlay?.weight).toBeGreaterThan(0.5);
     const strike = poseKicker(athlete.lengths, plan, plan.contactTime);
     expect(strike.overlay?.source).toBe("kick");
     expect(strike.overlay?.clip).toMatch(/Kick/);
-    expect(strike.overlay?.weight).toBeGreaterThan(0.5);
-    // Right-footed drive: kicking leg is free for mocap; support foot stays on IK.
-    expect(strike.overlay?.freeLegs).toEqual({ L: false, R: true });
+    expect(strike.overlay?.weight).toBeGreaterThan(0.9);
+    // Right-footed: the kicking leg swings with the capture, the plant leg stays on IK.
+    expect(strike.overlay.freeLegs.R).toBeGreaterThan(0.9);
+    expect(strike.overlay.freeLegs.L).toBe(0);
   });
 
-  it("applies kick-clip rotations to the kicking hip, not only the torso", () => {
-    const strike = poseKicker(athlete.lengths, plan, plan.contactTime);
-    athlete.pose(strike);
-    const withLeg = athlete.joints.hipR.quaternion.clone();
-    athlete.pose({ ...strike, overlay: { ...strike.overlay, freeLegs: { L: false, R: false } } });
-    const ikOnly = athlete.joints.hipR.quaternion.clone();
-    expect(withLeg.angleTo(ikOnly)).toBeGreaterThan(0.08);
+  it("puts the boot on the ball at contact for either foot and every strike", () => {
+    for (const foot of [1, -1]) {
+      for (const [shotType, power] of [["side-foot", 0.6], ["drive", 0.6], ["drive", 0.9], ["chip", 0.6]]) {
+        const p = buildKickerPlan({ ball: SPOT, foot, shotDir: { x: 0.2, y: 0.05, z: 1 }, power, shotType, setTime: 0.7, feints: [] });
+        const spec = poseKicker(athlete.lengths, p, p.contactTime);
+        athlete.pose(spec);
+        const k = foot > 0 ? "R" : "L";
+        expect(athlete.joints["ankle" + k].getWorldPosition(new Vector3()).distanceTo(spec["foot" + k].pos)).toBeLessThan(0.01);
+      }
+    }
   });
 
-  it("routes hard drives to 11_Penalty_Kick_02 so that pack clip is reachable", () => {
+  it("routes hard drives to 11_Penalty_Kick_02 and softer ones to 09_Power_Kick", () => {
     const hard = buildKickerPlan({ ball: SPOT, foot: 1, shotDir: { x: 0.1, y: 0.05, z: 1 }, power: 0.9, shotType: "drive", setTime: 0.7 });
     const soft = buildKickerPlan({ ball: SPOT, foot: 1, shotDir: { x: 0.1, y: 0.05, z: 1 }, power: 0.6, shotType: "drive", setTime: 0.7 });
     expect(poseKicker(athlete.lengths, hard, hard.contactTime).overlay?.clip).toBe("11_Penalty_Kick_02");
     expect(poseKicker(athlete.lengths, soft, soft.contactTime).overlay?.clip).toBe("09_Power_Kick");
+  });
+
+  it("moves every joint smoothly from the run-up through the follow-through", () => {
+    const joints = ["pelvis", "head", "wristL", "wristR", "kneeL", "kneeR", "ankleL", "ankleR"];
+    const dt = 1 / 120;
+    for (const foot of [1, -1]) {
+      for (const [shotType, power] of [["side-foot", 0.6], ["drive", 0.6], ["drive", 0.9], ["chip", 0.6]]) {
+        const p = buildKickerPlan({ ball: SPOT, foot, shotDir: { x: 0.25, y: 0.05, z: 1 }, power, shotType, setTime: 0.7, feints: [] });
+        const hist = [];
+        let worst = 0;
+        for (let t = p.setTime + 0.2; t < p.contactTime + 1.2; t += dt) {
+          athlete.pose(poseKicker(athlete.lengths, p, t, "goal"));
+          hist.push(joints.map((j) => athlete.joints[j].getWorldPosition(new Vector3())));
+          if (hist.length < 3) continue;
+          const [x, y, z] = hist.slice(-3);
+          for (let i = 0; i < joints.length; i++) {
+            worst = Math.max(worst, x[i].clone().add(z[i]).sub(y[i].clone().multiplyScalar(2)).length() / (dt * dt));
+          }
+        }
+        // m/s^2: a hand-over that pops a limb shows up as several thousand.
+        expect(worst).toBeLessThan(1000);
+      }
+    }
   });
 
   it("keeps planted feet on their footprints from the run-up to the steps after the kick", () => {
@@ -155,109 +182,44 @@ describe("readable feints", () => {
   });
 });
 
-describe("Anderson Rohr soccer clips", () => {
-  it("registers kick and save clips with a kind mapping", async () => {
-    const { MOCAP_CLIPS, SOCCER_CLIP_MAP, sampleMocapTime } = await import("../src/game/mocap.js");
-    for (const name of ["08_Side_Foot_Kick", "09_Power_Kick", "10_Penalty_Kick_01", "11_Penalty_Kick_02", "15_Goalkeeper_Save_01", "16_Goalkeeper_Save_02", "17_Goalkeeper_Save_03"]) {
-      expect(MOCAP_CLIPS[name].frames).toBeGreaterThan(10);
-      expect(MOCAP_CLIPS[name].keyTime).toBeGreaterThan(0);
-    }
-    expect(SOCCER_CLIP_MAP["side-foot"]).toBe("08_Side_Foot_Kick");
-    expect(SOCCER_CLIP_MAP.drive).toBe("09_Power_Kick");
-    expect(SOCCER_CLIP_MAP["high-dive"]).toBe("17_Goalkeeper_Save_03");
+describe("captured soccer kicks", () => {
+  it("registers the four kicks with the striking foot and contact frame measured from the motion", () => {
+    expect(MOCAP_CLIPS["09_Power_Kick"].foot).toBe("L");
+    for (const name of ["08_Side_Foot_Kick", "10_Penalty_Kick_01", "11_Penalty_Kick_02"]) expect(MOCAP_CLIPS[name].foot).toBe("R");
+    expect(MOCAP_CLIPS["09_Power_Kick"].keyFrame).toBe(25);
     const pose = sampleMocapTime("09_Power_Kick", MOCAP_CLIPS["09_Power_Kick"].keyTime);
     pose.quats.forEach((q) => expect(Math.abs(q.length() - 1)).toBeLessThan(1e-3));
   });
-});
 
-describe("visible keeper save mocap", () => {
-  it("lets Goalkeeper_Save dominate arms, pelvis orient and airborne legs; pelvis.pos stays procedural", async () => {
-    const keeper = createAthlete({ kit: KITS.awayKeeper, height: 1.92, skeletonOnly: true, build: 1.04 });
-    const plan = planKeeperDive(keeper.lengths, 0, 4.23, { x: 1.2, y: 1.4 }, 0.5);
-    const at = plan.t0 + plan.reachT;
-    const proc = keeperDive(keeper.lengths, plan, at, "save");
-    const vis = poseKeeperSave(keeper.lengths, plan, at, "save");
-    expect(vis.overlay?.source).toBe("save");
-    expect(vis.overlay?.clip).toMatch(/Goalkeeper_Save/);
-    expect(vis.overlay?.freeArms).toBe(true);
-    expect(vis.overlay?.preserveIkArms).toBeFalsy();
-    expect(vis.overlay?.skipPelvisOrient).toBeFalsy();
-    expect(vis.overlay?.weight).toBeGreaterThan(0.9);
-    // Spec still carries procedural targets (AvatarKeeperBody uses keeperDive, not this).
-    expect(vis.handL.pos.distanceTo(proc.handL.pos)).toBeLessThan(1e-6);
-    expect(vis.handR.pos.distanceTo(proc.handR.pos)).toBeLessThan(1e-6);
-    expect(vis.pelvis.pos.distanceTo(proc.pelvis.pos)).toBeLessThan(1e-6);
-    expect(vis.overlay?.freeLegs?.L || vis.overlay?.freeLegs?.R).toBe(true);
-
-    // Procedural-only pose (no overlay) for comparison.
-    keeper.pose(proc);
-    const procShoulder = keeper.joints.shoulderR.quaternion.clone();
-    const procPelvis = keeper.joints.pelvis.quaternion.clone();
-    const procHip = keeper.joints.hipR.quaternion.clone();
-    const procWrist = keeper.joints.wristR.getWorldPosition(new Vector3());
-
-    keeper.pose(vis);
-    const mocapShoulder = keeper.joints.shoulderR.quaternion.clone();
-    const mocapPelvis = keeper.joints.pelvis.quaternion.clone();
-    const mocapHip = keeper.joints.hipR.quaternion.clone();
-    const mocapWrist = keeper.joints.wristR.getWorldPosition(new Vector3());
-
-    expect(mocapShoulder.angleTo(procShoulder)).toBeGreaterThan(0.05);
-    expect(mocapPelvis.angleTo(procPelvis)).toBeGreaterThan(0.05);
-    expect(mocapHip.angleTo(procHip)).toBeGreaterThan(0.05);
-    // Visible wrist diverges from procedural hand target — contact conflict is expected.
-    expect(mocapWrist.distanceTo(proc.handR.pos)).toBeGreaterThan(0.05);
-  });
-});
-
-describe("keeper save feet stay on or above the pitch", () => {
-  it("keeps boot+sole mesh vertices on/above y=0 and plants after landT", () => {
-    // Acceptance measures boot+sole mesh VERTEX min Y (not world AABB, not
-    // ankle). AABB under-reads when the boot rotates and left landed feet
-    // floating. Studs are reported separately and must not go below y=0.
-    const keeper = createAthlete({ kit: KITS.awayKeeper, height: 1.92, build: 1.04 });
-    const targets = [
-      { x: 2.3, y: 1.1 },   // dive (Vera sample)
-      { x: 3.0, y: 0.25 },  // low-dive
-      { x: 1.0, y: 2.0 },   // high-dive
-      { x: 0.3, y: 2.1 },   // jump
-      { x: 0.3, y: 1.0 },   // block
-    ];
-    for (const tgt of targets) {
-      const plan = planKeeperDive(keeper.lengths, 0, 4.23, tgt, 0);
-      for (let a = 0; a <= plan.landT + 0.4; a += 0.04) {
-        const vis = poseKeeperSave(keeper.lengths, plan, plan.t0 + a, "save");
-        keeper.pose(vis);
-        if (a + 1e-4 >= plan.landT) {
-          expect(vis.overlay?.freeLegs?.L).toBeFalsy();
-          expect(vis.overlay?.freeLegs?.R).toBeFalsy();
-        }
-        // Sole plant only runs on visible save-mocap frames (overlay.source
-        // "save"). Frames before the dive / after the mocap fades are the
-        // baseline procedural pose, which AvatarKeeperBody also uses; those
-        // are left untouched so the collision capsules match the baseline.
-        const saveMocap = vis.overlay?.source === "save" && vis.overlay.weight > 1e-3;
-        if (!saveMocap) continue;
-        for (const side of ["L", "R"]) {
-          const soleY = bootSoleMinY(keeper, side);
-          const studY = bootStudMinY(keeper, side);
-          expect(soleY).toBeGreaterThanOrEqual(0);
-          expect(studY).toBeGreaterThanOrEqual(-1e-4);
-          const free = Boolean(vis.overlay?.freeLegs?.[side]);
-          // After landT both feet must plant (card: 落地后再贴地). Mid-flight
-          // trail feet can be marked non-free while the pelvis is still too
-          // high for IK to reach the pitch — do not require that plant.
-          if (!free && a + 1e-4 >= plan.landT) {
-            expect(soleY).toBeLessThanOrEqual(0.02);
-          }
-        }
+  it("turns the head only once, shared between neck and head", () => {
+    const head = MOCAP_JOINTS.indexOf("head");
+    const neck = MOCAP_JOINTS.indexOf("neck");
+    for (const name of ["08_Side_Foot_Kick", "09_Power_Kick", "10_Penalty_Kick_01", "11_Penalty_Kick_02"]) {
+      const clip = MOCAP_CLIPS[name];
+      for (let f = 0; f < clip.frames; f += 5) {
+        const pose = sampleMocapTime(name, f / clip.fps);
+        const total = pose.quats[neck].clone().multiply(pose.quats[head]);
+        expect(2 * Math.acos(Math.min(1, Math.abs(total.w)))).toBeLessThan(0.6);
       }
     }
+  });
+
+  it("mirrors a pose through the body's midline", () => {
+    const pose = createMocapPose();
+    const yaw = new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), 0.4);
+    const pitch = new Quaternion().setFromAxisAngle(new Vector3(1, 0, 0), 0.3);
+    pose.quats[0].copy(yaw).multiply(pitch);
+    pose.quats[MOCAP_JOINTS.indexOf("hipL")].setFromAxisAngle(new Vector3(0, 0, 1), 0.5);
+    const m = mirrorMocapPose(pose);
+    const expected = new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), -0.4).multiply(pitch);
+    expect(m.quats[0].angleTo(expected)).toBeLessThan(1e-5);
+    const hipR = new Quaternion().setFromAxisAngle(new Vector3(0, 0, 1), -0.5);
+    expect(m.quats[MOCAP_JOINTS.indexOf("hipR")].angleTo(hipR)).toBeLessThan(1e-5);
   });
 });
 
 describe("kicker strike boot soles stay on or above the pitch", () => {
-  it("keeps support and swing-foot boot+sole mesh vertices on/above y=0 at contact", () => {
+  it("keeps support and swing-foot boot+sole mesh vertices on/above y=0 around contact", () => {
     const kicker = createAthlete({ kit: KITS.awayShooter, height: 1.81 });
     for (const shotType of ["side-foot", "drive", "chip"]) {
       const plan = buildKickerPlan({
@@ -269,39 +231,24 @@ describe("kicker strike boot soles stay on or above the pitch", () => {
         feints: [],
       });
       for (let t = plan.contactTime - 0.2; t <= plan.contactTime + 0.25; t += 0.04) {
-        const spec = poseKicker(kicker.lengths, plan, t);
-        kicker.pose(spec);
-        for (const side of ["L", "R"]) {
-          expect(bootSoleMinY(kicker, side)).toBeGreaterThanOrEqual(0);
-        }
+        kicker.pose(poseKicker(kicker.lengths, plan, t));
+        for (const side of ["L", "R"]) expect(bootSoleMinY(kicker, side)).toBeGreaterThanOrEqual(0);
       }
     }
   });
 });
 
-describe("free-leg mocap is deterministic", () => {
-  const legs = ["hipL", "kneeL", "ankleL", "hipR", "kneeR", "ankleR"];
-  const sameLegs = (a, b) => legs.every((n) => a.joints[n].quaternion.toArray().every((v, i) => v === b[n][i]));
-  const snap = (a) => Object.fromEntries(legs.map((n) => [n, a.joints[n].quaternion.toArray()]));
-
-  it("repeat pose keeps free-leg rotations identical after a different history", () => {
+describe("captured legs are deterministic", () => {
+  it("poses the same strike identically whatever came before", () => {
+    const legs = ["hipL", "kneeL", "ankleL", "hipR", "kneeR", "ankleR"];
+    const snap = (a) => legs.map((n) => a.joints[n].quaternion.toArray());
     const athlete = createAthlete({ kit: KITS.awayShooter, height: 1.81, skeletonOnly: true });
     const plan = buildKickerPlan({ ball: SPOT, foot: 1, shotDir: { x: 0.2, y: 0.05, z: 1 }, power: 0.7, shotType: "drive", setTime: 0.7 });
-    for (let t = 0; t < plan.contactTime; t += 0.05) athlete.pose(poseKicker(athlete.lengths, plan, t));
-    const strike = poseKicker(athlete.lengths, plan, plan.contactTime);
-    expect(strike.overlay?.freeLegs?.R).toBe(true);
-    athlete.pose(strike);
+    // The pose layer is shared scratch, so the spec is rebuilt each time.
+    athlete.pose(poseKicker(athlete.lengths, plan, plan.contactTime));
     const first = snap(athlete);
-    athlete.pose(strike);
-    expect(sameLegs(athlete, first)).toBe(true);
-
-    const keeper = createAthlete({ kit: KITS.awayKeeper, height: 1.92, skeletonOnly: true, build: 1.04 });
-    const dive = planKeeperDive(keeper.lengths, 0, 4.23, { x: 1.2, y: 1.4 }, 0.5);
-    for (let a = 0; a < dive.reachT; a += 0.03) keeper.pose(poseKeeperSave(keeper.lengths, dive, dive.t0 + a, "save"));
-    const vis = poseKeeperSave(keeper.lengths, dive, dive.t0 + dive.reachT, "save");
-    keeper.pose(vis);
-    const saveFirst = snap(keeper);
-    keeper.pose(vis);
-    expect(sameLegs(keeper, saveFirst)).toBe(true);
+    for (let t = 0; t < plan.contactTime; t += 0.05) athlete.pose(poseKicker(athlete.lengths, plan, t));
+    athlete.pose(poseKicker(athlete.lengths, plan, plan.contactTime));
+    snap(athlete).forEach((q, i) => q.forEach((v, k) => expect(v).toBeCloseTo(first[i][k], 9)));
   });
 });

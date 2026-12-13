@@ -1,18 +1,36 @@
 import * as THREE from "three";
-import { garmentCollisionProfile } from "./athlete-garments.js";
 
-// Keeps the limbs of a posed athlete out of his own kit. Authored poses, IK
-// and captured motion are checked against the outer surface of the current
-// garment shells (shirt, shorts, boots, gloves from athlete-garments.js), not
-// against a slimmer undressed skeleton. After every procedural pose the arms
-// are checked against the shirt torso, head and shorts thighs and each leg
-// against the other leg; a penetrating limb is swung out at the shoulder or
-// hip just far enough to clear that outer surface.
-//
-// Mocap-driven kick / save frames (TASK-07) are authored to already clear the
-// garment outer surface. applyPose skips this post-swing on those frames so
-// clearance does not come from shoulder / hip / elbow / head corrections.
-// Sizes come from garmentCollisionProfile and scale with the athlete.
+// Keeps the limbs of a posed athlete out of his own body. Authored poses, IK
+// and captured motion are all built for a slimmer skeleton than the skinned
+// footballer, so after every pose the arms are checked against the torso,
+// head and thighs and each leg against the other leg; a penetrating limb is
+// swung out at the shoulder or hip just far enough to clear the surface.
+// Sizes are the skinned character's at 1.81 m (kit included) and scale with
+// the athlete.
+
+const TORSO = [
+  // joint, centre (joint-local), half extents (x lateral, y along, z depth),
+  // measured from the character mesh (hips, waist, ribcage) plus the kit.
+  // Slimmed athlete build; the loose shirt hangs ~3-4 cm off the waist.
+  ["pelvis", [0, 0.0, 0.035], [0.17, 0.12, 0.125]],
+  ["spine", [0, 0.1, 0.015], [0.16, 0.11, 0.13]],
+  ["chest", [0, 0.08, -0.02], [0.165, 0.13, 0.135]],
+];
+const HEAD = ["head", [0, 0.1, 0.025], 0.115];
+
+const ARM_POINTS = [
+  // [joint a, joint b, t along a->b (or hand offset), radius, swing elbow only]
+  ["elbow", null, 0, 0.055],
+  ["elbow", "wrist", 0.5, 0.048],
+  ["wrist", null, 0, 0.045],
+  ["hand", null, 0, 0.05],
+];
+const LEG_POINTS = [
+  ["knee", null, 0, 0.065],
+  ["knee", "ankle", 0.5, 0.062],
+  ["ankle", null, 0, 0.05],
+  ["toe", null, 0, 0.048],
+];
 
 const tmpA = new THREE.Vector3();
 const tmpB = new THREE.Vector3();
@@ -31,14 +49,6 @@ const dirB = new THREE.Vector3();
 
 function worldPos(node, out) {
   return out.setFromMatrixPosition(node.matrixWorld);
-}
-
-function profileFor(athlete) {
-  const kit = athlete.kit || {};
-  return garmentCollisionProfile({
-    longSleeves: kit.sleeves === "long",
-    keeper: kit.role === "keeper",
-  });
 }
 
 function limbPoint(joints, side, spec, s, out) {
@@ -124,22 +134,22 @@ function consider(d, point, delta, state) {
 const armState = { depth: 0, point: new THREE.Vector3(), push: new THREE.Vector3() };
 const legState = { depth: 0, point: new THREE.Vector3(), push: new THREE.Vector3() };
 
-// Deepest penetration of one arm into the shirt torso, head or shorts thighs.
-function worstArm(athlete, side, state, profile) {
+// Deepest penetration of one arm into the torso, head or thighs.
+function worstArm(athlete, side, state) {
   const { joints, lengths } = athlete;
   const s = lengths.scale;
   state.depth = 0;
   lateral.set(side === "L" ? 1 : -1, 0, 0).transformDirection(joints.pelvis.matrixWorld);
-  for (const spec of profile.armPoints) {
+  for (const spec of ARM_POINTS) {
     limbPoint(joints, side, spec, s, tmpP);
     state.current = spec[0] === "wrist" || spec[0] === "hand";
     state.currentHead = false;
     const r = spec[3] * s;
-    for (const [name, centre, half] of profile.torso) {
+    for (const [name, centre, half] of TORSO) {
       consider(ellipsoidPush(joints[name], centre, half, s, tmpP, r, push), tmpP, push, state);
     }
     if (spec[0] === "elbow") {
-      const [hn, hc, hr] = profile.head;
+      const [hn, hc, hr] = HEAD;
       state.currentHead = true;
       consider(ellipsoidPush(joints[hn], hc, [hr, hr * 1.1, hr], s, tmpP, r, push), tmpP, push, state);
       state.currentHead = false;
@@ -147,19 +157,14 @@ function worstArm(athlete, side, state, profile) {
     for (const leg of ["L", "R"]) {
       worldPos(joints["hip" + leg], thighA);
       worldPos(joints["knee" + leg], thighB);
-      consider(
-        capsulePush(thighA, thighB, profile.thighRadiusForArm * s, tmpP, r, lateral, push),
-        tmpP,
-        push,
-        state,
-      );
+      consider(capsulePush(thighA, thighB, 0.095 * s, tmpP, r, lateral, push), tmpP, push, state);
     }
   }
   return state.depth;
 }
 
-// Deepest penetration of one leg (shorts / boots) into the other leg.
-function worstLeg(athlete, side, state, profile) {
+// Deepest penetration of one leg into the other leg.
+function worstLeg(athlete, side, state) {
   const { joints, lengths } = athlete;
   const s = lengths.scale;
   const other = side === "L" ? "R" : "L";
@@ -169,27 +174,12 @@ function worstLeg(athlete, side, state, profile) {
   worldPos(joints["ankle" + other], shinB);
   toeB.set(0, -0.05 * s, 0.15 * s).applyMatrix4(joints["ankle" + other].matrixWorld);
   lateral.set(side === "L" ? 1 : -1, 0, 0).transformDirection(joints.pelvis.matrixWorld);
-  for (const spec of profile.legPoints) {
+  for (const spec of LEG_POINTS) {
     limbPoint(joints, side, spec, s, tmpP);
     const r = spec[3] * s;
-    consider(
-      capsulePush(thighA, thighB, profile.thighRadiusForLeg * s, tmpP, r, lateral, push),
-      tmpP,
-      push,
-      state,
-    );
-    consider(
-      capsulePush(thighB, shinB, profile.shinRadius * s, tmpP, r, lateral, push),
-      tmpP,
-      push,
-      state,
-    );
-    consider(
-      capsulePush(shinB, toeB, profile.footRadius * s, tmpP, r, lateral, push),
-      tmpP,
-      push,
-      state,
-    );
+    consider(capsulePush(thighA, thighB, 0.098 * s, tmpP, r, lateral, push), tmpP, push, state);
+    consider(capsulePush(thighB, shinB, 0.065 * s, tmpP, r, lateral, push), tmpP, push, state);
+    consider(capsulePush(shinB, toeB, 0.05 * s, tmpP, r, lateral, push), tmpP, push, state);
   }
   return state.depth;
 }
@@ -232,20 +222,20 @@ function swingElbow(athlete, side, point, delta) {
 }
 
 const headPos = new THREE.Vector3();
-function duckHead(athlete, pushVec) {
+function duckHead(athlete, push) {
   const { joints } = athlete;
   const neck = joints.neck;
   worldPos(neck, pivot);
   headPos.set(0, 0.1 * athlete.lengths.scale, 0.025 * athlete.lengths.scale).applyMatrix4(joints.head.matrixWorld);
   // The head moves away from the arm by the penetration depth.
-  rotateLimb(neck, pivot, headPos, moved.copy(pushVec).multiplyScalar(-1.3));
+  rotateLimb(neck, pivot, headPos, moved.copy(push).multiplyScalar(-1.3));
 }
 
-function resolveArm(athlete, side, pinned, profile) {
+function resolveArm(athlete, side, pinned) {
   const shoulder = athlete.joints["shoulder" + side];
   const s = athlete.lengths.scale;
   for (let iter = 0; iter < 12; iter++) {
-    if (worstArm(athlete, side, armState, profile) < 0.004 * s) return;
+    if (worstArm(athlete, side, armState) < 0.004 * s) return;
     moved.copy(armState.push).multiplyScalar(1.25);
     // A pinned hand keeps its target: an arm beside the head makes the head
     // duck between the arms, an elbow in the body swings clear; only if that
@@ -259,7 +249,7 @@ function resolveArm(athlete, side, pinned, profile) {
   }
 }
 
-function resolveLegs(athlete, profile) {
+function resolveLegs(athlete) {
   const { joints, lengths } = athlete;
   const s = lengths.scale;
   // The leg whose foot is higher off the ground is the one that gives way.
@@ -269,65 +259,38 @@ function resolveLegs(athlete, profile) {
   if (!side) return;
   const hip = joints["hip" + side];
   for (let iter = 0; iter < 8; iter++) {
-    if (worstLeg(athlete, side, legState, profile) < 0.004 * s) return;
+    if (worstLeg(athlete, side, legState) < 0.004 * s) return;
     worldPos(hip, pivot);
     rotateLimb(hip, pivot, legState.point, moved.copy(legState.push).multiplyScalar(1.25));
   }
 }
 
 // options.pinnedHands: { L, R } hands that must stay on their IK targets.
-// options.skipResolve: measure only — used for mocap kick/save frames whose
-// poses already clear the garment outer surface without post-swing.
 export function resolveSelfCollisions(athlete, options = {}) {
   athlete.root.updateMatrixWorld(true);
-  if (options.skipResolve) return;
-  const profile = profileFor(athlete);
-  resolveLegs(athlete, profile);
-  resolveArm(athlete, "L", Boolean(options.pinnedHands?.L), profile);
-  resolveArm(athlete, "R", Boolean(options.pinnedHands?.R), profile);
+  resolveLegs(athlete);
+  resolveArm(athlete, "L", Boolean(options.pinnedHands?.L));
+  resolveArm(athlete, "R", Boolean(options.pinnedHands?.R));
 }
 
-// Deepest remaining limb penetration of the current pose against the garment
-// outer surface (metres).
+// Deepest remaining limb penetration of the current pose (metres).
 export function measureSelfPenetration(athlete) {
   athlete.root.updateMatrixWorld(true);
-  const profile = profileFor(athlete);
   return Math.max(
-    worstArm(athlete, "L", armState, profile),
-    worstArm(athlete, "R", armState, profile),
-    worstLeg(athlete, "L", legState, profile),
-    worstLeg(athlete, "R", legState, profile),
+    worstArm(athlete, "L", armState),
+    worstArm(athlete, "R", armState),
+    worstLeg(athlete, "L", legState),
+    worstLeg(athlete, "R", legState),
   );
 }
 
 // Per-limb breakdown of measureSelfPenetration (for tests and tuning).
 export function measureSelfPenetrationDetail(athlete) {
   athlete.root.updateMatrixWorld(true);
-  const profile = profileFor(athlete);
   return {
-    armL: worstArm(athlete, "L", armState, profile),
-    armR: worstArm(athlete, "R", armState, profile),
-    legL: worstLeg(athlete, "L", legState, profile),
-    legR: worstLeg(athlete, "R", legState, profile),
+    armL: worstArm(athlete, "L", armState),
+    armR: worstArm(athlete, "R", armState),
+    legL: worstLeg(athlete, "L", legState),
+    legR: worstLeg(athlete, "R", legState),
   };
 }
-
-// Elbow / wrist / hand / lower-leg only — used to author overlay.post clearance
-// without chasing raised-arm vs chest ellipsoid false positives on the
-// mid-upper-arm sample (which stays in the public profile for honesty).
-export function measureLimbTipPenetration(athlete) {
-  athlete.root.updateMatrixWorld(true);
-  const profile = profileFor(athlete);
-  const tipProfile = {
-    ...profile,
-    armPoints: profile.armPoints.filter((p) => p[0] !== "shoulder"),
-  };
-  return Math.max(
-    worstArm(athlete, "L", armState, tipProfile),
-    worstArm(athlete, "R", armState, tipProfile),
-    worstLeg(athlete, "L", legState, tipProfile),
-    worstLeg(athlete, "R", legState, tipProfile),
-  );
-}
-
-export { garmentCollisionProfile };

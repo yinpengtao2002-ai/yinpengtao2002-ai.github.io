@@ -149,25 +149,10 @@ describe("replay keeper built from the player's gloves", () => {
       expect(Math.abs(hand.x - pelvis.x)).toBeLessThan(0.75);
     }
 
-    // Lucas 2026-12-13 acceptance (via Thomas_Leader): 「画面跟动作捕捉，手可以不
-    // 对齐原来的接触点，碰撞和判定不动」. The baseline asserted visible poseGloveKeeper
-    // wrist world x > 1.8 at ball arrival. That visible-wrist check is intentionally
-    // dropped under the new standard — not to make the test pass. Procedural
-    // keeperDive handR.pos.x > 1.8 remains as a collision / plan-side check only;
-    // it does NOT mean the visible wrist is still on that target. Visible save must
-    // still come from Goalkeeper_Save mocap (freeArms, overlay.source === "save").
-    const proc = keeperDive(keeper.lengths, baked.dive, baked.arrival, { result: "save", time: baked.options.outcomeTime });
-    expect(proc.handR.pos.x).toBeGreaterThan(1.8); // plan / collision side only
-    const vis = poseGloveKeeper(keeper.lengths, baked, baked.arrival);
-    expect(vis.overlay?.source).toBe("save");
-    expect(vis.overlay?.clip).toMatch(/Goalkeeper_Save/);
-    expect(vis.overlay?.freeArms).toBe(true);
-    expect(vis.overlay?.preserveIkArms).toBeFalsy();
-    expect(vis.overlay?.skipPelvisOrient).toBeFalsy();
-    keeper.pose(vis);
-    // Visible wrist may diverge from the procedural hand target.
-    const visWrist = keeper.joints.wristR.getWorldPosition(new Vector3());
-    expect(visWrist.distanceTo(proc.handR.pos)).toBeGreaterThan(0.05);
+    // When the ball arrives the dive has carried the hands to the final spot.
+    keeper.pose(poseGloveKeeper(keeper.lengths, baked, baked.arrival));
+    const hand = keeper.joints.wristR.getWorldPosition(new Vector3());
+    expect(hand.x).toBeGreaterThan(1.8);
   });
 });
 
