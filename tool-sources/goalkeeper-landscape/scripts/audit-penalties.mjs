@@ -1,11 +1,14 @@
 // Balance audit for the player's penalties against the AI keeper.
-// usage: node scripts/audit-penalties.mjs [count=200] [seed=7127371]
+// usage: node scripts/audit-penalties.mjs [count=200] [seed=7127371] [skilled]
+// "skilled": a good penalty taker (corners inside the posts, sweet-spot power,
+// clean timing) instead of random input.
 import { chooseAiDive, makeRandom, playerStrike, KEEPER_Z, SPOT } from "../src/game/penalty-kick.js";
 import { createRapierGoalkeeperWorld } from "../src/physics/rapier-world.js";
 
 const count = Number(process.argv[2] ?? 200);
 const seed = Number(process.argv[3] ?? 7127371);
 const random = makeRandom(seed);
+const skilled = process.argv[4] === "skilled";
 
 const buckets = new Map();
 function bucket(name) {
@@ -14,9 +17,13 @@ function bucket(name) {
 }
 
 for (let i = 0; i < count; i++) {
-  const aim = { yaw: (random() - 0.5) * 1.8, loft: random() };
-  const power = random();
-  const timing = random() < 0.5 ? (random() - 0.5) * 0.08 : random() < 0.5 ? null : (random() - 0.5) * 0.5;
+  const aim = skilled
+    ? { yaw: (random() < 0.5 ? -1 : 1) * (0.45 + 0.27 * random()), loft: 0.08 + 0.5 * random() }
+    : { yaw: (random() - 0.5) * 1.8, loft: random() };
+  const power = skilled ? 0.6 + 0.2 * random() : random();
+  const timing = skilled
+    ? (random() - 0.5) * 0.1
+    : random() < 0.5 ? (random() - 0.5) * 0.08 : random() < 0.5 ? null : (random() - 0.5) * 0.5;
   const strike = playerStrike(aim, power, timing, random);
   const difficulty = random() < 0.5 ? "hard" : "extreme";
   const dive = chooseAiDive(strike, difficulty, random);

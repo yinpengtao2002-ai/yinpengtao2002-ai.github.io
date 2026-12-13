@@ -134,9 +134,11 @@ export function createAiPenalty(random, options = {}) {
   // ---- what the keeper sees ------------------------------------------------
   const honest = random() < profile.honesty;
   const shotYaw = Math.atan2(x - SPOT.x, GOAL_LINE_Z - SPOT.z);
-  const fakeYaw = -Math.sign(shotYaw || side) * lerp(0.16, 0.34, random());
-  const plantYaw = honest ? shotYaw * lerp(0.7, 1.1, random()) : fakeYaw;
-  const hipYaw = honest ? shotYaw * lerp(0.5, 0.9, random()) : fakeYaw * 0.7 + shotYaw * 0.15;
+  // A disguised taker plants and opens his hips clearly towards the wrong
+  // side and whips the ball across himself; an honest one shows his corner.
+  const fakeYaw = -Math.sign(shotYaw || side) * lerp(0.26, 0.46, random());
+  const plantYaw = honest ? shotYaw * lerp(0.8, 1.2, random()) : fakeYaw;
+  const hipYaw = honest ? shotYaw * lerp(0.6, 1.0, random()) : fakeYaw * 0.85 + shotYaw * 0.1;
   const feints = [];
   const rate = profile.feintRate * (quick ? 0.6 : 1);
   if (random() < 0.32 * rate) feints.push({ type: "stutter", at: lerp(0.3, 0.55, random()), span: lerp(0.14, 0.24, random()) });
@@ -214,14 +216,16 @@ export function playerStrike(aim, power, timingOffset, random = Math.random) {
   const intent = aimToIntent(aim);
   const p = clamp(power, 0, 1);
   const timing = timingGrade(timingOffset);
-  const speed = 12.5 + 15 * p;
-  const overHit = Math.max(0, p - 0.8);
+  // Power sets the pace (a weak strike gives the keeper time to react);
+  // past the sweet spot the strike gets wild and climbs.
+  const speed = 11.5 + 16 * p;
+  const over = clamp((p - AIM.sweetPower[1]) / (1 - AIM.sweetPower[1]), 0, 1);
   const edge = clamp((Math.abs(intent.x) - 2.4) / 1.6, 0, 1);
-  const sigma = (0.09 + 0.16 * edge + 1.05 * overHit + 0.05 * Math.abs(aim.loft - 0.35)) * timing.factor;
+  const sigma = (0.11 + 0.2 * edge + 1.4 * over + 0.06 * Math.abs(aim.loft - 0.35)) * timing.factor;
   const errX = gaussian(random) * sigma;
   const errY = gaussian(random) * sigma * 0.7;
   // Too much power lifts the ball; a weak strike sits up for the keeper.
-  const lift = overHit * 3.4 + (p < 0.3 ? -0.08 : 0);
+  const lift = over * 2.0 + over * over * 1.0 + (p < 0.3 ? -0.08 : 0);
   const target = {
     x: intent.x + errX,
     y: Math.max(0.1, intent.y + lift + errY),
@@ -251,7 +255,7 @@ export function chooseAiDive(strikeResult, difficulty, random = Math.random, tel
     y: SPOT.y + v.y * t + 0.5 * (GRAVITY + a.y) * t * t,
   };
   // A slow ball gives the keeper time to react rather than guess.
-  const slowBonus = clamp((19.5 - strikeResult.speed) / 6, 0, 1) * 0.42;
+  const slowBonus = clamp((20.5 - strikeResult.speed) / 5, 0, 1) * 0.68;
   let guessRight = random() < read + slowBonus + (tells.obvious ? 0.15 : 0);
   let dive;
   if (stays) {

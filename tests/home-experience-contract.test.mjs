@@ -571,6 +571,8 @@ test("contact section reads Lucas contact details from site config", () => {
   assert.doesNotMatch(contactSection, new RegExp("\\u6c7d\\u8f66\\u51fa\\u6d77", "u"));
   assert.match(contactSection, /经营分析 · 财务模型 · AI 实践/);
   assert.match(contactSection, /siteConfig\.links\?\.email/);
-  assert.doesNotMatch(contactSection, /tel:|电话|微信|WECHAT|殷鹏焘/);
+  assert.doesNotMatch(contactSection, /tel:|电话|微信|WECHAT/);
+  // The Chinese name appears once, in the footer, so searches for it can find the site.
+  assert.match(contactSection, /<span>© \{SITE_NAME_WITH_ZH\}<\/span>/);
   assert.doesNotMatch(siteConfigSource, /phone|殷鹏焘|Yinpengtao/);
 });

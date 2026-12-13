@@ -22,7 +22,7 @@ const subtitleWorkbenchPage = await readFile(
 const { default: buildSitemap } = await import("../src/app/sitemap.ts");
 const { getRouteChrome } = await import("../src/lib/site/route-chrome.ts");
 const { resolveThinkingLabView } = await import("../src/lib/data/thinkingLabView.ts");
-const { siteUrl } = await import("../src/lib/site/config.ts");
+const { siteUrl, sitePageUrl } = await import("../src/lib/site/config.ts");
 const sitemapUrls = buildSitemap().map((entry) => entry.url);
 const marginAnalysisPage = await readFile(
   new URL("../src/app/finance/margin-analysis/page.tsx", import.meta.url),
@@ -69,7 +69,8 @@ test("subtitle workbench route opens the hosted app directly instead of embeddin
   assert.doesNotMatch(siteStyles, /\.subtitle-workbench-back-link\s*\{/);
   assert.doesNotMatch(siteStyles, /\.subtitle-workbench-open-link\s*\{/);
   assert.doesNotMatch(siteStyles, /\.subtitle-workbench-frame-shell\s*\{/);
-  assert.ok(sitemapUrls.includes(siteUrl("/tools/subtitle-workbench")));
+  // The route only redirects off-site, so it stays out of the sitemap.
+  assert.equal(sitemapUrls.includes(sitePageUrl("/tools/subtitle-workbench")), false);
   assert.match(thinkingLabContent, /href:\s*"\/tools\/subtitle-workbench"/);
   assert.match(thinkingLabContent, /title:\s*"视频字幕与总结工作台"/);
   assert.doesNotMatch(thinkingClient, /thinking-tool-entry/);
@@ -154,7 +155,7 @@ test("goalkeeper landscape game is exposed as a thinking lab tool", async () => 
     new URL("../public/tools/goalkeeper-landscape/manifest.webmanifest", import.meta.url),
     "utf8"
   ));
-  const gameScriptPath = new URL("../public/tools/goalkeeper-landscape/assets/index-CYyDieOy.js", import.meta.url);
+  const gameScriptPath = new URL("../public/tools/goalkeeper-landscape/assets/index-CtuArH4h.js", import.meta.url);
   const gameScript = await stat(gameScriptPath);
   const gameScriptSource = await readFile(gameScriptPath, "utf8");
   const gameStylePath = new URL("../public/tools/goalkeeper-landscape/assets/index-DhRuZvfa.css", import.meta.url);
@@ -179,7 +180,7 @@ test("goalkeeper landscape game is exposed as a thinking lab tool", async () => 
   assert.match(goalkeeperPage, /GOALKEEPER_SCRIPT_SRC/);
   assert.match(goalkeeperPage, /GOALKEEPER_STYLESHEET_HREF/);
   assert.match(goalkeeperPage, /manifest:\s*"\/tools\/goalkeeper-landscape\/manifest\.webmanifest"/);
-  assert.match(goalkeeperRuntime, /index-CYyDieOy\.js/);
+  assert.match(goalkeeperRuntime, /index-CtuArH4h\.js/);
   assert.match(goalkeeperRuntime, /goalkeeperRuntime/);
   assert.match(goalkeeperRuntime, /dispose\?\.\(\)/);
   assert.match(goalkeeperRuntime, /goalkeeperActiveMountId/);
@@ -248,8 +249,8 @@ test("goalkeeper landscape game is exposed as a thinking lab tool", async () => 
   assert.match(thinkingClient, /\"goalkeeper-landscape\":\s*Gamepad2/);
   assert.match(thinkingClient, /横屏守门挑战/);
   assert.deepEqual({ ...getRouteChrome("/tools/goalkeeper-landscape/") }, { navigation: false, assistant: false, decorations: false });
-  assert.ok(sitemapUrls.includes(siteUrl("/tools/goalkeeper-landscape")));
-  assert.match(gameIndex, /\/tools\/goalkeeper-landscape\/assets\/index-CYyDieOy\.js/);
+  assert.ok(sitemapUrls.includes(sitePageUrl("/tools/goalkeeper-landscape")));
+  assert.match(gameIndex, /\/tools\/goalkeeper-landscape\/assets\/index-CtuArH4h\.js/);
   assert.match(gameIndex, /\/tools\/goalkeeper-landscape\/assets\/index-DhRuZvfa\.css/);
   assert.match(gameIndex, /\/tools\/goalkeeper-landscape\/manifest\.webmanifest/);
   assert.equal(gameManifest.display, "fullscreen");

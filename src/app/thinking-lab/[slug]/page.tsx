@@ -2,7 +2,9 @@ import { getThinkingBySlug, thinkingContent } from "@/lib/data/generated/content
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import ArticleReader from "@/components/content/ArticleReader";
-import { siteUrl } from "@/lib/site/config";
+import JsonLd from "@/components/seo/JsonLd";
+import { sitePageUrl } from "@/lib/site/config";
+import { articleJsonLd } from "@/lib/site/structuredData";
 
 export const dynamicParams = false;
 
@@ -39,8 +41,9 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
     openGraph: {
       title: article.title,
       description: article.description,
-      url: siteUrl(article.href),
+      url: sitePageUrl(article.href),
       type: "article",
+      ...(article.date ? { publishedTime: article.date } : {}),
     },
     twitter: {
       card: "summary_large_image",
@@ -59,10 +62,13 @@ export default async function ThinkingArticlePage({ params }: PageProps) {
   }
 
   return (
-    <ArticleReader
-      article={article}
-      sectionLabel="Tools & Thinking"
-      backHref="/thinking-lab"
-    />
+    <>
+      <JsonLd data={articleJsonLd(article)} />
+      <ArticleReader
+        article={article}
+        sectionLabel="Tools & Thinking"
+        backHref="/thinking-lab"
+      />
+    </>
   );
 }

@@ -156,12 +156,22 @@ float pitchLines(vec2 p){
 {
   vec2 p = vPitchPos.xz;
   float inside = step(abs(p.x), 34.0) * step(uGoalZ - 105.0, p.y) * step(p.y, uGoalZ);
-  // Mowing stripes: bands across the pitch plus a faint diagonal cross-cut.
+  // Mowing stripes: the blades in each band lie towards one end, so a band is
+  // light seen from one goal and dark from the other (the broadcast look).
   float band = mod(floor((uGoalZ - p.y) / 5.25), 2.0);
   float cross = mod(floor((p.x + 34.0) / 6.8), 2.0);
-  float stripe = mix(0.86, 1.1, band) * mix(0.975, 1.025, cross);
+  vec3 toEye = normalize(cameraPosition - vPitchPos);
+  float lay = band * 2.0 - 1.0;
+  float facing = clamp(toEye.z * 1.6, -1.0, 1.0);
+  float stripe = (1.0 + 0.13 * lay * facing + 0.035 * (band - 0.5)) * mix(0.975, 1.025, cross);
   float n = pitchNoise(p * 0.35) * 0.6 + pitchNoise(p * 1.7) * 0.4;
   vec3 grass = diffuseColor.rgb * stripe * (0.9 + 0.2 * n);
+  // Floodlight pools: overlapping lamps leave a soft brighter field towards
+  // the middle of each half and darker edges.
+  float pools = 0.94 + 0.08 * exp(-pow(p.x / 30.0, 2.0)) + 0.03 * sin(p.x * 0.21 + p.y * 0.09);
+  grass *= pools;
+  // Grazing sheen off the blade tips.
+  grass *= 1.0 + 0.16 * pow(1.0 - clamp(toEye.y, 0.0, 1.0), 3.0);
   grass *= mix(0.82, 1.0, inside);
   // Wear in the goalmouth and around the spot.
   float mouth = exp(-pow(p.x / 2.6, 2.0) - pow((p.y - (uGoalZ - 1.4)) / 1.6, 2.0));
@@ -184,58 +194,125 @@ float pitchLines(vec2 p){
 // Crowd
 
 function crowdAtlas() {
-  // 8 figure variants; R = shirt mask, G = skin mask, B = hair/dark mask.
-  return canvasTex(1024, 256, (ctx, w, h) => {
+  // 16 figure variants, 128x256 each. Channels carry masks with soft shading
+  // baked in: R = clothing, G = skin, B = hair/dark accessories, and R+B
+  // together = scarf in the team's second colour.
+  return canvasTex(2048, 256, (ctx, w, h) => {
     const random = rand(11);
     ctx.clearRect(0, 0, w, h);
-    for (let i = 0; i < 8; i++) {
-      const ox = i * 128;
-      const lean = (random() - 0.5) * 10;
-      const shoulders = 38 + random() * 14;
-      const headR = 17 + random() * 4;
-      // torso / shirt
-      ctx.fillStyle = "rgb(255,0,0)";
+    const shade = (ch, v) => (ch === "r" ? `rgb(${v},0,0)` : ch === "g" ? `rgb(0,${v},0)` : ch === "b" ? `rgb(0,0,${v})` : `rgb(${v},0,${v})`);
+    for (let i = 0; i < 16; i++) {
+      const ox = i * 128 + 64;
+      const kid = i === 13 || i === 7;
+      const k = kid ? 0.82 : 1;
+      const top = kid ? 40 : 0;
+      const shoulders = (34 + random() * 14) * k;
+      const headR = (16 + random() * 4) * k;
+      const lean = (random() - 0.5) * 12;
+      const hx = ox + lean * 0.35;
+      const neckY = top + 92;
+      const mode = i % 4; // 0 seated-ish, 1 scarf up, 2 clapping, 3 arms down
+      // Torso with a soft vertical light gradient (lit from the roof lights).
+      const torso = ctx.createLinearGradient(0, neckY, 0, h);
+      torso.addColorStop(0, shade("r", 255));
+      torso.addColorStop(1, shade("r", 150));
+      ctx.fillStyle = torso;
       ctx.beginPath();
-      ctx.moveTo(ox + 64 - shoulders, h);
-      ctx.lineTo(ox + 64 - shoulders + 4, 120 + lean * 0.3);
-      ctx.quadraticCurveTo(ox + 64, 96, ox + 64 + shoulders - 4, 120 - lean * 0.3);
-      ctx.lineTo(ox + 64 + shoulders, h);
+      ctx.moveTo(ox - shoulders, h);
+      ctx.lineTo(ox - shoulders + 3, neckY + 30);
+      ctx.quadraticCurveTo(ox - shoulders + 6, neckY + 10, ox - 12, neckY + 6);
+      ctx.lineTo(ox + 12, neckY + 6);
+      ctx.quadraticCurveTo(ox + shoulders - 6, neckY + 10, ox + shoulders - 3, neckY + 30);
+      ctx.lineTo(ox + shoulders, h);
       ctx.closePath();
       ctx.fill();
-      // arms (some raised)
-      const raised = random() < 0.14;
-      ctx.lineCap = "round";
-      ctx.lineWidth = 15;
-      for (const s of [-1, 1]) {
-        ctx.strokeStyle = "rgb(255,0,0)";
+      // Hood / collar shadow.
+      if (random() < 0.35) {
+        ctx.fillStyle = shade("r", 120);
         ctx.beginPath();
-        ctx.moveTo(ox + 64 + s * (shoulders - 8), 132);
-        if (raised && (s > 0 || random() < 0.5)) ctx.lineTo(ox + 64 + s * (shoulders + 6), 50 + random() * 20);
-        else ctx.lineTo(ox + 64 + s * (shoulders + 4), 220);
-        ctx.stroke();
-        if (raised) {
-          ctx.fillStyle = "rgb(0,255,0)";
+        ctx.ellipse(ox, neckY + 10, 20 * k, 9, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.lineCap = "round";
+      ctx.lineWidth = 14 * k;
+      const shoulderY = neckY + 24;
+      if (mode === 1) {
+        // Scarf held up over the head, stretched between both hands.
+        const y = top + 30 + random() * 10;
+        for (const sgn of [-1, 1]) {
+          ctx.strokeStyle = shade("r", 220);
           ctx.beginPath();
-          ctx.arc(ox + 64 + s * (shoulders + 6), 48 + random() * 18, 7, 0, Math.PI * 2);
+          ctx.moveTo(ox + sgn * (shoulders - 6), shoulderY);
+          ctx.lineTo(ox + sgn * (shoulders + 2), y + 8);
+          ctx.stroke();
+        }
+        ctx.fillStyle = shade("rb", 235);
+        ctx.fillRect(ox - shoulders - 4, y - 4, (shoulders + 4) * 2, 13);
+        ctx.fillStyle = shade("r", 230);
+        for (let s = -shoulders; s < shoulders; s += 14) ctx.fillRect(ox + s, y - 4, 6, 13);
+        for (const sgn of [-1, 1]) {
+          ctx.fillStyle = shade("g", 225);
+          ctx.beginPath();
+          ctx.arc(ox + sgn * (shoulders + 2), y + 3, 6.5 * k, 0, Math.PI * 2);
           ctx.fill();
         }
-      }
-      // neck + head
-      ctx.fillStyle = "rgb(0,255,0)";
-      ctx.fillRect(ox + 64 - 7, 88, 14, 20);
-      ctx.beginPath();
-      ctx.ellipse(ox + 64 + lean * 0.2, 74, headR * 0.9, headR, 0, 0, Math.PI * 2);
-      ctx.fill();
-      // hair / cap
-      ctx.fillStyle = "rgb(0,0,255)";
-      ctx.beginPath();
-      if (random() < 0.3) {
-        ctx.ellipse(ox + 64 + lean * 0.2, 62, headR * 1.05, headR * 0.6, 0, Math.PI, 0);
-        ctx.fillRect(ox + 64 - headR, 60, headR * 2.4, 5);
+      } else if (mode === 2) {
+        // Clapping: forearms up in front of the chest.
+        for (const sgn of [-1, 1]) {
+          ctx.strokeStyle = shade("r", 200);
+          ctx.beginPath();
+          ctx.moveTo(ox + sgn * (shoulders - 6), shoulderY);
+          ctx.lineTo(ox + sgn * (shoulders - 2), shoulderY + 44);
+          ctx.lineTo(ox + sgn * 9, shoulderY + 22);
+          ctx.stroke();
+        }
+        ctx.fillStyle = shade("g", 230);
+        ctx.beginPath();
+        ctx.ellipse(ox, shoulderY + 20, 11 * k, 8 * k, 0, 0, Math.PI * 2);
+        ctx.fill();
       } else {
-        ctx.ellipse(ox + 64 + lean * 0.2, 64, headR * 0.95, headR * 0.7, 0, Math.PI, 0);
+        for (const sgn of [-1, 1]) {
+          ctx.strokeStyle = shade("r", 185);
+          ctx.beginPath();
+          ctx.moveTo(ox + sgn * (shoulders - 6), shoulderY);
+          ctx.lineTo(ox + sgn * (shoulders + 2), h - 6);
+          ctx.stroke();
+        }
+        if (mode === 0 && random() < 0.5) {
+          // Scarf round the neck.
+          ctx.fillStyle = shade("rb", 230);
+          ctx.fillRect(ox - 18 * k, neckY + 4, 36 * k, 10);
+          ctx.fillRect(ox + 6 * k, neckY + 8, 10 * k, 46);
+        }
       }
+      // Neck and head with a light from above.
+      ctx.fillStyle = shade("g", 190);
+      ctx.fillRect(ox - 7 * k, neckY - 12, 14 * k, 18);
+      const head = ctx.createRadialGradient(hx - 4, top + 66, 2, hx, top + 74, headR * 1.2);
+      head.addColorStop(0, shade("g", 255));
+      head.addColorStop(1, shade("g", 170));
+      ctx.fillStyle = head;
+      ctx.beginPath();
+      ctx.ellipse(hx, top + 74, headR * 0.86, headR, 0, 0, Math.PI * 2);
       ctx.fill();
+      // Hair, cap or beanie.
+      const hat = random();
+      ctx.fillStyle = shade("b", 200);
+      ctx.beginPath();
+      if (hat < 0.22) {
+        ctx.ellipse(hx, top + 62, headR * 1.0, headR * 0.62, 0, Math.PI, 0);
+        ctx.fill();
+        ctx.fillRect(hx - headR * 0.4, top + 59, headR * 1.7, 5);
+      } else if (hat < 0.34) {
+        ctx.fillStyle = shade("rb", 210);
+        ctx.ellipse(hx, top + 64, headR * 0.98, headR * 0.82, 0, Math.PI, 0);
+        ctx.fill();
+      } else if (hat < 0.44) {
+        // Bald or very short: skin stays visible.
+      } else {
+        ctx.ellipse(hx, top + 66, headR * 0.92, headR * (0.6 + random() * 0.25), 0, Math.PI, 0);
+        ctx.fill();
+      }
     }
   }, { srgb: false });
 }
@@ -250,6 +327,7 @@ function createCrowd(seats) {
   geometry.setAttribute("uv", base.getAttribute("uv"));
   const offsets = new Float32Array(count * 3);
   const shirts = new Float32Array(count * 3);
+  const scarves = new Float32Array(count * 3);
   const extra = new Float32Array(count * 4); // yaw, phase, variant, scale
   const random = rand(3);
   const palette = seats.palette;
@@ -265,13 +343,18 @@ function createCrowd(seats) {
     shirts[i * 3] = c.r;
     shirts[i * 3 + 1] = c.g;
     shirts[i * 3 + 2] = c.b;
+    c.set(team[(Math.floor(random() * team.length) + 1) % team.length]);
+    scarves[i * 3] = c.r;
+    scarves[i * 3 + 1] = c.g;
+    scarves[i * 3 + 2] = c.b;
     extra[i * 4] = s.yaw;
     extra[i * 4 + 1] = random() * Math.PI * 2;
-    extra[i * 4 + 2] = Math.floor(random() * 8);
+    extra[i * 4 + 2] = Math.floor(random() * 16);
     extra[i * 4 + 3] = 0.88 + random() * 0.24;
   });
   geometry.setAttribute("aOffset", new THREE.InstancedBufferAttribute(offsets, 3));
   geometry.setAttribute("aShirt", new THREE.InstancedBufferAttribute(shirts, 3));
+  geometry.setAttribute("aScarf", new THREE.InstancedBufferAttribute(scarves, 3));
   geometry.setAttribute("aExtra", new THREE.InstancedBufferAttribute(extra, 4));
   geometry.instanceCount = count;
   const material = new THREE.ShaderMaterial({
@@ -284,40 +367,49 @@ function createCrowd(seats) {
       fogFar: { value: 260 },
     },
     vertexShader: `
-      attribute vec3 aOffset; attribute vec3 aShirt; attribute vec4 aExtra;
+      attribute vec3 aOffset; attribute vec3 aShirt; attribute vec3 aScarf; attribute vec4 aExtra;
       uniform float uTime; uniform float uExcite;
-      varying vec2 vUv; varying vec3 vShirt; varying float vShade; varying float vFogDepth; varying float vSkin;
+      varying vec2 vUv; varying vec3 vShirt; varying vec3 vScarf; varying float vShade; varying float vFogDepth; varying float vSkin; varying float vFar;
       void main(){
         float yaw = aExtra.x; float phase = aExtra.y; float variant = aExtra.z; float s = aExtra.w;
-        vUv = vec2((uv.x + variant) / 8.0, uv.y);
+        vUv = vec2((uv.x + variant) / 16.0, uv.y);
         vShirt = aShirt;
+        vScarf = aScarf;
         vSkin = fract(phase * 3.17);
         float bob = sin(uTime * (1.6 + fract(phase) * 1.4) + phase) * 0.035 + uExcite * abs(sin(uTime * 6.0 + phase)) * 0.22;
         vec3 right = vec3(cos(yaw), 0.0, -sin(yaw));
-        vec3 p = aOffset + right * (position.x * 0.62 * s) + vec3(0.0, position.y * 1.02 * s + bob, 0.0);
-        vShade = 0.72 + 0.28 * fract(phase * 7.3);
+        vec3 p = aOffset + right * (position.x * 0.64 * s) + vec3(0.0, position.y * 1.04 * s + bob, 0.0);
+        // Floodlit front rows, the back rows in the shade of the roof.
+        vShade = (0.78 + 0.22 * fract(phase * 7.3)) * mix(1.08, 0.62, smoothstep(10.0, 27.0, aOffset.y));
         vec4 mv = modelViewMatrix * vec4(p, 1.0);
         vFogDepth = -mv.z;
+        vFar = smoothstep(32.0, 105.0, vFogDepth);
         gl_Position = projectionMatrix * mv;
       }`,
     fragmentShader: `
       uniform sampler2D uAtlas; uniform vec3 fogColor; uniform float fogNear; uniform float fogFar; uniform float uTime; uniform float uExcite;
-      #define uTimeF uTime
-      #define uExciteF uExcite
-      varying vec2 vUv; varying vec3 vShirt; varying float vShade; varying float vFogDepth; varying float vSkin;
+      varying vec2 vUv; varying vec3 vShirt; varying vec3 vScarf; varying float vShade; varying float vFogDepth; varying float vSkin; varying float vFar;
       void main(){
         vec4 m = texture2D(uAtlas, vUv);
+        float scarf = min(m.r, m.b);
+        float cloth = max(m.r - scarf, 0.0);
+        float dark = max(m.b - scarf, 0.0);
         float a = max(max(m.r, m.g), m.b);
-        if (a < 0.45) discard;
-        vec3 skin = mix(vec3(0.95, 0.74, 0.58), vec3(0.42, 0.27, 0.18), vSkin);
-        vec3 hair = vec3(0.08, 0.06, 0.05);
-        vec3 col = (vShirt * m.r + skin * m.g + hair * m.b) / max(a, 0.001);
-        // Lit from the roof floodlights: brighter toward the top of the figure.
-        col *= vShade * (0.55 + 0.45 * vUv.y);
+        // Far away the silhouettes fill out so the stand reads as a packed
+        // crowd instead of flickering dots.
+        if (a < mix(0.4, 0.2, vFar)) discard;
+        vec3 skin = mix(vec3(0.93, 0.72, 0.56), vec3(0.36, 0.23, 0.15), vSkin);
+        vec3 hair = mix(vec3(0.07, 0.05, 0.04), vec3(0.3, 0.22, 0.14), step(0.8, fract(vSkin * 5.3)));
+        vec3 col = vShirt * cloth + vScarf * scarf + skin * m.g + hair * dark;
+        col /= max(a, 0.2);
+        col *= a;
+        float luma = dot(col, vec3(0.299, 0.587, 0.114));
+        col = mix(col, mix(vec3(luma), vShirt * 0.75, 0.5), vFar * 0.35);
+        col *= vShade;
         // Phone and camera flashes around the bowl, more of them on a goal.
-        float tick = floor(uTimeF * 7.0);
+        float tick = floor(uTime * 7.0);
         float spark = fract(sin(vSkin * 917.3 + tick * 13.17 + vShade * 71.1) * 43758.5453);
-        float flash = step(0.9985 - uExciteF * 0.004, spark) * step(0.62, vUv.y);
+        float flash = step(0.9985 - uExcite * 0.004, spark) * step(0.62, vUv.y);
         col += vec3(1.4, 1.42, 1.5) * flash;
         float f = smoothstep(fogNear, fogFar, vFogDepth);
         gl_FragColor = vec4(mix(col, fogColor, f), 1.0);
@@ -364,8 +456,8 @@ function buildStand(opts, seats, group, materials) {
       shape.lineTo(tier.d0 + r * rowDepth, tier.h0 + r * rise);
       shape.lineTo(tier.d0 + (r + 1) * rowDepth, tier.h0 + r * rise);
     }
-    shape.lineTo(tier.d0 + tier.depth, tier.h0 + tier.rise + 1.2);
-    shape.lineTo(tier.d0 + tier.depth + 0.6, tier.h0 + tier.rise + 1.2);
+    shape.lineTo(tier.d0 + tier.depth, tier.h0 + tier.rise + 0.35);
+    shape.lineTo(tier.d0 + tier.depth + 0.6, tier.h0 + tier.rise + 0.35);
     shape.lineTo(tier.d0 + tier.depth + 0.6, Math.min(0, tier.h0 - 0.6));
     shape.lineTo(tier.d0 + tier.depth * 0.55, Math.min(0, tier.h0 - 0.6));
     shape.lineTo(tier.d0, tier.h0 - 0.6);
@@ -414,6 +506,89 @@ function buildStand(opts, seats, group, materials) {
   }
 }
 
+// A continuous LED ribbon between the tiers, all round the bowl: the end and
+// side stands' fronts offset by a constant distance with arcs at the corners.
+function createRibbon(nearFront, farFront) {
+  const R = 16.7;
+  const bottom = 9.3;
+  const top = 12.6;
+  const pts = [];
+  const add = (x, z, nx, nz) => pts.push([x, z, nx, nz]);
+  const arc = (cx, cz, a0, a1) => {
+    for (let i = 0; i <= 16; i++) {
+      const a = a0 + ((a1 - a0) * i) / 16;
+      add(cx + Math.cos(a) * R, cz + Math.sin(a) * R, -Math.cos(a), -Math.sin(a));
+    }
+  };
+  // Walk round: near end (z = nearFront + R, faces -z), right side (x = 43 + R),
+  // far end (z = farFront - R), left side, closing the loop.
+  for (let i = 0; i <= 12; i++) add(-43 + (86 * i) / 12, nearFront + R, 0, -1);
+  arc(43, nearFront, Math.PI / 2, 0);
+  for (let i = 1; i < 16; i++) add(43 + R, nearFront - ((nearFront - farFront) * i) / 16, -1, 0);
+  arc(43, farFront, 0, -Math.PI / 2);
+  for (let i = 1; i < 12; i++) add(43 - (86 * i) / 12, farFront - R, 0, 1);
+  arc(-43, farFront, -Math.PI / 2, -Math.PI);
+  for (let i = 1; i < 16; i++) add(-43 - R, farFront + ((nearFront - farFront) * i) / 16, 1, 0);
+  arc(-43, nearFront, Math.PI, Math.PI / 2);
+  // Walk the loop so text reads left to right from the pitch on every side.
+  pts.reverse();
+  const positions = [];
+  const normals = [];
+  const uvs = [];
+  const index = [];
+  let along = 0;
+  pts.forEach(([x, z, nx, nz], i) => {
+    if (i > 0) along += Math.hypot(x - pts[i - 1][0], z - pts[i - 1][1]);
+    positions.push(x, bottom, z, x, top, z);
+    normals.push(nx, 0, nz, nx, 0, nz);
+    uvs.push(along / 24, 0, along / 24, 1);
+    if (i > 0) {
+      const k = i * 2;
+      index.push(k - 2, k, k - 1, k - 1, k, k + 1);
+    }
+  });
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+  geometry.setAttribute("normal", new THREE.Float32BufferAttribute(normals, 3));
+  geometry.setAttribute("uv", new THREE.Float32BufferAttribute(uvs, 2));
+  geometry.setIndex(index);
+  const tex = canvasTex(1024, 96, (ctx, w, h) => {
+    const grd = ctx.createLinearGradient(0, 0, w, 0);
+    grd.addColorStop(0, "#08122c");
+    grd.addColorStop(0.5, "#0d1d48");
+    grd.addColorStop(1, "#08122c");
+    ctx.fillStyle = grd;
+    ctx.fillRect(0, 0, w, h);
+    ctx.fillStyle = "#2a56c8";
+    ctx.fillRect(0, 0, w, 10);
+    ctx.fillStyle = "#c8202b";
+    ctx.fillRect(0, h - 10, w, 10);
+    ctx.font = "900 44px 'Arial Black', 'PingFang SC', sans-serif";
+    ctx.textBaseline = "middle";
+    const first = "点球之夜  PENALTY NIGHT";
+    const second = "守门挑战  GK";
+    const gap = (w - ctx.measureText(first).width - ctx.measureText(second).width) / 2;
+    ctx.fillStyle = "#e8f1ff";
+    ctx.fillText(first, gap / 2, h / 2 + 2);
+    ctx.fillStyle = "#6ff7d4";
+    ctx.fillText(second, gap * 1.5 + ctx.measureText(first).width, h / 2 + 2);
+    ctx.fillStyle = "rgba(0,0,0,0.3)";
+    for (let x = 0; x < w; x += 4) ctx.fillRect(x, 0, 1, h);
+  }, { repeat: true });
+  const material = new THREE.MeshStandardMaterial({
+    color: "#000000",
+    emissive: "#ffffff",
+    emissiveMap: tex,
+    emissiveIntensity: 0.85,
+    roughness: 0.4,
+    side: THREE.DoubleSide,
+  });
+  const mesh = new THREE.Mesh(geometry, material);
+  mesh.name = "stadium-led-ribbon";
+  mesh.userData.scroll = tex;
+  return mesh;
+}
+
 function createStands(group) {
   const materials = {
     concrete: new THREE.MeshStandardMaterial({ color: "#2a303b", roughness: 0.92 }),
@@ -425,9 +600,9 @@ function createStands(group) {
   materials.seats.map.repeat.set(1, 1);
   const seats = [];
   seats.palette = {
-    home: ["#1d3f9a", "#2a56c8", "#ffffff", "#1a2f6e"],
-    away: ["#c8202b", "#e2333c", "#ffffff", "#8f1219"],
-    neutral: ["#2b2f36", "#d9d9d9", "#4b5563", "#f0c419", "#1f6f50", "#6b7280"],
+    home: ["#1d3f9a", "#2a56c8", "#1a2f6e", "#1d3f9a", "#f2f2f2"],
+    away: ["#c8202b", "#e2333c", "#8f1219", "#c8202b", "#f2f2f2"],
+    neutral: ["#2b2f36", "#3b4250", "#4b5563", "#c9a227", "#1f6f50", "#6b7280", "#5a3b2e", "#1d2a44"],
   };
   const tiersMain = [
     { d0: 0, depth: 14, h0: 0.9, rise: 9.2, rows: 18 },
@@ -438,29 +613,65 @@ function createStands(group) {
   north.position.set(0, 0, 17.5);
   north.rotation.y = Math.PI;
   group.add(north);
-  buildStand({ length: 96, tiers: tiersMain, yaw: Math.PI, team: seats.palette.home, place: (g) => north.add(g) }, seats, group, materials);
+  buildStand({ length: 86, tiers: tiersMain, yaw: Math.PI, team: seats.palette.home, place: (g) => north.add(g) }, seats, group, materials);
   // Far end (seen in the keeper's view): faces +Z.
   const south = new THREE.Group();
   south.position.set(0, 0, FAR_LINE_Z - 9);
   group.add(south);
-  buildStand({ length: 96, tiers: tiersMain, yaw: 0, team: seats.palette.away, place: (g) => south.add(g) }, seats, group, materials);
-  // Sides.
+  buildStand({ length: 86, tiers: tiersMain, yaw: 0, team: seats.palette.away, place: (g) => south.add(g) }, seats, group, materials);
+  // Sides, running exactly between the two end stands' front lines.
+  const NEAR_FRONT = 17.5;
+  const FAR_FRONT = FAR_LINE_Z - 9;
   for (const side of [-1, 1]) {
     const g = new THREE.Group();
-    g.position.set(side * 43, 0, (GOAL_LINE_Z + 13 + FAR_LINE_Z - 9) / 2);
+    g.position.set(side * 43, 0, (NEAR_FRONT + FAR_FRONT) / 2);
     g.rotation.y = -side * Math.PI / 2;
     group.add(g);
     buildStand({
-      length: 132,
+      length: NEAR_FRONT - FAR_FRONT,
       tiers: [
         { d0: 0, depth: 13, h0: 0.9, rise: 8.6, rows: 16 },
-        { d0: 16, depth: 12, h0: 12.4, rise: 9, rows: 14, fill: 0.78 },
+        { d0: 17, depth: 12, h0: 12.6, rise: 9, rows: 14, fill: 0.78 },
       ],
       yaw: -side * Math.PI / 2,
       team: side < 0 ? seats.palette.home : seats.palette.away,
       place: (h) => g.add(h),
     }, seats, group, materials);
   }
+  // Curved corner stands close the bowl: fans of short straight sections
+  // turning from each end stand into the side stand, with crowd all the way.
+  const cornerTiers = [
+    { d0: 0, depth: 13.5, h0: 0.9, rise: 8.9, rows: 17 },
+    { d0: 16.5, depth: 12.5, h0: 12.8, rise: 9.2, rows: 14, fill: 0.8 },
+  ];
+  const fanFront = 0.5;
+  const SEGMENTS = 12;
+  const corners = [];
+  for (const sx of [-1, 1]) {
+    for (const [sz, zFront, team] of [[1, NEAR_FRONT, seats.palette.home], [-1, FAR_FRONT, seats.palette.away]]) {
+      for (let i = 0; i < SEGMENTS; i++) {
+        const phi = ((i + 0.5) / SEGMENTS) * (Math.PI / 2);
+        const dPhi = Math.PI / 2 / SEGMENTS;
+        const yaw = Math.atan2(-sx * Math.sin(phi), -sz * Math.cos(phi));
+        const g = new THREE.Group();
+        g.position.set(sx * 43, 0, zFront);
+        g.rotation.y = yaw;
+        group.add(g);
+        for (const tier of cornerTiers) {
+          const radius = fanFront + tier.d0 + tier.depth / 2;
+          buildStand({
+            length: radius * dPhi * 1.12,
+            tiers: [{ ...tier, d0: tier.d0 + fanFront }],
+            yaw,
+            team: sx > 0 === sz > 0 ? seats.palette.away : team,
+            place: (h) => g.add(h),
+          }, seats, group, materials);
+        }
+      }
+      corners.push({ sx, sz, zFront });
+    }
+  }
+  group.add(createRibbon(NEAR_FRONT, FAR_FRONT));
   group.updateMatrixWorld(true);
   // Rebuild crowd positions now that every holder has its final transform.
   const crowd = createCrowd(seats);
@@ -495,6 +706,15 @@ function createStands(group) {
     group.add(edge);
     for (let i = 0; i < 52; i++) lights.push([side * 44.5, 29.1, GOAL_LINE_Z + 10 - (i + 0.5) * (130 / 52), Math.PI / 2]);
   }
+  // Corner roofs: quarter discs joining the end and side roofs.
+  for (const { sx, sz, zFront } of corners) {
+    // RingGeometry angle θ lands at (cos θ, 0, -sin θ) once laid flat.
+    const start = sz > 0 ? (sx > 0 ? -Math.PI / 2 : Math.PI) : (sx > 0 ? 0 : Math.PI / 2);
+    const sector = new THREE.Mesh(new THREE.RingGeometry(12, 40, 24, 1, start, Math.PI / 2), materials.roof);
+    sector.rotation.x = -Math.PI / 2;
+    sector.position.set(sx * 43, 30.4, zFront);
+    group.add(sector);
+  }
   const lightMesh = new THREE.InstancedMesh(lightGeo, lightMat, lights.length);
   const m = new THREE.Matrix4();
   const q = new THREE.Quaternion();
@@ -526,31 +746,115 @@ function createStands(group) {
 // ---------------------------------------------------------------------------
 // LED boards
 
+// Four pages of six panels. Every brand here is invented for the game.
+const BOARD_PAGES = [
+  [
+    ["#06122e", "#33c7ff", "NOVA·SPORT", "wave", "#ffffff"],
+    ["#101010", "#ffd53d", "点球之夜  PENALTY NIGHT", "bars", "#ffffff"],
+    ["#c8202b", "#ffffff", "极光能量饮  AURORA", "sun", "#ffe2a8"],
+    ["#0d3b2a", "#c9f03b", "SAVE · READ · REACT", "chev", "#ffffff"],
+    ["#1b1240", "#b38cff", "星河银行  GALAXY BANK", "ring", "#ffffff"],
+    ["#f2f2f2", "#d4142a", "FLEETRUN", "swoosh", "#1a1a1a"],
+  ],
+  [
+    ["#0a0a0a", "#6ff7d4", "守门挑战  GK CHALLENGE", "glove", "#ffffff"],
+    ["#ff7a1a", "#ffffff", "橙子出行  ORANGO", "dot", "#3a1600"],
+    ["#002e6d", "#ffffff", "HELIX MOBILE  5G", "wave", "#7fd6ff"],
+    ["#ffd53d", "#121212", "金麦啤酒  GOLDEN WHEAT", "bars", "#7a4a00"],
+    ["#1d1d1d", "#ff4f8b", "PULSE  耳机", "ring", "#ffffff"],
+    ["#14532d", "#ffffff", "绿野保险  GREENFIELD", "chev", "#b7f7c9"],
+  ],
+  [
+    ["#3b0d0d", "#ffcc66", "主场 HOME  ·  客场 AWAY", "bars", "#ffffff"],
+    ["#0e1a33", "#ffffff", "VERTEX TYRES", "chev", "#33c7ff"],
+    ["#ececec", "#0b4fd6", "蓝湾航空  BLUEBAY AIR", "swoosh", "#0b1a33"],
+    ["#101820", "#28e0b8", "KINETIC  智能手表", "dot", "#ffffff"],
+    ["#c8202b", "#ffd53d", "火焰炸鸡  BLAZE", "sun", "#ffffff"],
+    ["#06122e", "#ffffff", "FAIR PLAY  公平竞赛", "ring", "#33c7ff"],
+  ],
+  [
+    ["#000000", "#ffffff", "GOAL?  进还是扑", "bars", "#6ff7d4"],
+    ["#2a0d4a", "#ffd53d", "梦幻游戏  DREAMPLAY", "ring", "#ffffff"],
+    ["#0b3d91", "#ffffff", "OCEANIC WATER", "wave", "#9be7ff"],
+    ["#1a1a1a", "#c9f03b", "极速物流  SWIFT", "chev", "#ffffff"],
+    ["#e9e4d8", "#7a1020", "老城咖啡  OLD TOWN", "dot", "#3a2a1a"],
+    ["#0d2b1d", "#ffffff", "RESPECT  尊重", "glove", "#c9f03b"],
+  ],
+];
+
 function boardTexture() {
-  const tex = canvasTex(2048, 64, (ctx, w, h) => {
-    const segments = [
-      ["#0a1a3c", "#6ff7d4", "守门挑战  ·  GK CHALLENGE"],
-      ["#111111", "#ffd53d", "PENALTY NIGHT  点球之夜"],
-      ["#c8202b", "#ffffff", "主场  HOME  ·  客场  AWAY"],
-      ["#14361f", "#c9f03b", "SAVE  ·  READ  ·  REACT"],
-    ];
-    const segW = w / segments.length;
-    segments.forEach(([bg, fg, text], i) => {
-      const grd = ctx.createLinearGradient(i * segW, 0, (i + 1) * segW, 0);
-      grd.addColorStop(0, bg);
-      grd.addColorStop(1, shadeHex(bg, 0.12));
-      ctx.fillStyle = grd;
-      ctx.fillRect(i * segW, 0, segW, h);
-      ctx.fillStyle = fg;
-      ctx.font = "900 34px 'Arial Black', 'PingFang SC', sans-serif";
-      ctx.textBaseline = "middle";
-      ctx.textAlign = "center";
-      ctx.fillText(text, i * segW + segW / 2, h / 2 + 1);
-      ctx.fillStyle = "rgba(255,255,255,0.08)";
-      for (let x = i * segW; x < (i + 1) * segW; x += 4) ctx.fillRect(x, 0, 1, h);
+  const pageH = 128;
+  return canvasTex(2048, pageH * BOARD_PAGES.length, (ctx, w) => {
+    BOARD_PAGES.forEach((page, p) => {
+      const y0 = p * pageH;
+      const segW = w / page.length;
+      page.forEach(([bg, fg, text, mark, accent], i) => {
+        const x0 = i * segW;
+        const grd = ctx.createLinearGradient(x0, y0, x0 + segW, y0 + pageH);
+        grd.addColorStop(0, bg);
+        grd.addColorStop(1, shadeHex(bg, 0.1));
+        ctx.fillStyle = grd;
+        ctx.fillRect(x0, y0, segW, pageH);
+        // Brand mark.
+        const mx = x0 + 48;
+        const my = y0 + pageH / 2;
+        ctx.fillStyle = accent;
+        ctx.strokeStyle = accent;
+        ctx.lineWidth = 7;
+        ctx.beginPath();
+        if (mark === "wave") {
+          ctx.moveTo(mx - 26, my + 6);
+          ctx.bezierCurveTo(mx - 12, my - 22, mx + 2, my + 26, mx + 26, my - 8);
+          ctx.stroke();
+        } else if (mark === "bars") {
+          for (let b = 0; b < 4; b++) ctx.fillRect(mx - 24 + b * 13, my + 18 - b * 10, 9, b * 10 + 8);
+        } else if (mark === "sun") {
+          ctx.arc(mx, my, 16, 0, Math.PI * 2);
+          ctx.fill();
+        } else if (mark === "chev") {
+          ctx.moveTo(mx - 24, my - 18);
+          ctx.lineTo(mx, my + 2);
+          ctx.lineTo(mx + 24, my - 18);
+          ctx.moveTo(mx - 24, my);
+          ctx.lineTo(mx, my + 20);
+          ctx.lineTo(mx + 24, my);
+          ctx.stroke();
+        } else if (mark === "ring") {
+          ctx.arc(mx, my, 20, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.beginPath();
+          ctx.arc(mx + 8, my - 8, 6, 0, Math.PI * 2);
+          ctx.fill();
+        } else if (mark === "swoosh") {
+          ctx.moveTo(mx - 28, my + 10);
+          ctx.quadraticCurveTo(mx + 4, my + 22, mx + 30, my - 20);
+          ctx.quadraticCurveTo(mx + 2, my + 6, mx - 28, my + 10);
+          ctx.fill();
+        } else if (mark === "glove") {
+          ctx.fillRect(mx - 16, my - 4, 32, 26);
+          for (let f = 0; f < 4; f++) ctx.fillRect(mx - 16 + f * 8.5, my - 24, 6.5, 22);
+        } else {
+          ctx.arc(mx, my, 11, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.fillStyle = fg;
+        ctx.font = "900 50px 'Arial Black', 'PingFang SC', 'Microsoft YaHei', sans-serif";
+        ctx.textBaseline = "middle";
+        ctx.textAlign = "left";
+        const maxW = segW - 110;
+        const textW = ctx.measureText(text).width;
+        ctx.save();
+        ctx.translate(x0 + 92, my + 2);
+        ctx.scale(Math.min(1, maxW / textW), 1);
+        ctx.fillText(text, 0, 0);
+        ctx.restore();
+      });
     });
+    // LED pixel grid.
+    ctx.fillStyle = "rgba(0,0,0,0.28)";
+    for (let x = 0; x < w; x += 4) ctx.fillRect(x, 0, 1, pageH * BOARD_PAGES.length);
+    for (let y = 0; y < pageH * BOARD_PAGES.length; y += 4) ctx.fillRect(0, y, w, 1);
   }, { repeat: true });
-  return tex;
 }
 
 function shadeHex(hex, amount) {
@@ -565,16 +869,19 @@ function createBoards(group) {
     color: "#000000",
     emissive: "#ffffff",
     emissiveMap: tex,
-    emissiveIntensity: 1.05,
-    roughness: 0.4,
+    emissiveIntensity: 1.0,
+    roughness: 0.35,
   });
   const backMat = new THREE.MeshStandardMaterial({ color: "#0c0f15", roughness: 0.7 });
   const boards = [];
-  function board(x, z, length, rotY, repeat) {
+  const random = rand(23);
+  const pages = BOARD_PAGES.length;
+  function board(x, z, length, rotY) {
     const geo = new THREE.BoxGeometry(length, 0.92, 0.16);
     const t = tex.clone();
     t.needsUpdate = true;
-    t.repeat.set(repeat, 1);
+    // One 6-panel page spans ~ 6 x 8.5 m of board.
+    t.repeat.set(length / 51, 1 / pages);
     const m = mat.clone();
     m.emissiveMap = t;
     const mesh = new THREE.Mesh(geo, [backMat, backMat, backMat, backMat, m, backMat]);
@@ -583,14 +890,32 @@ function createBoards(group) {
     mesh.castShadow = true;
     mesh.receiveShadow = true;
     group.add(mesh);
+    t.userData = { phase: random() * 40, shift: Math.floor(random() * 6) / 6, material: m };
+    t.offset.x = t.userData.shift;
     boards.push(t);
   }
-  board(0, GOAL_LINE_Z + 7.4, 44, Math.PI, 2.2);
-  board(-30, GOAL_LINE_Z + 6.4, 16, Math.PI - 0.25, 0.8);
-  board(30, GOAL_LINE_Z + 6.4, 16, Math.PI + 0.25, 0.8);
-  board(0, FAR_LINE_Z - 4.5, 60, 0, 3);
-  for (const s of [-1, 1]) board(s * 37.5, (GOAL_LINE_Z + FAR_LINE_Z) / 2, 108, -s * Math.PI / 2, 5.4);
+  board(0, GOAL_LINE_Z + 7.4, 44, Math.PI);
+  board(-30, GOAL_LINE_Z + 6.4, 16, Math.PI - 0.25);
+  board(30, GOAL_LINE_Z + 6.4, 16, Math.PI + 0.25);
+  board(0, FAR_LINE_Z - 4.5, 60, 0);
+  for (const s of [-1, 1]) {
+    // The long sides run as separate boards so their pages flip out of step.
+    for (let k = 0; k < 4; k++) board(s * 37.5, GOAL_LINE_Z - 13.5 - k * 27, 26.6, -s * Math.PI / 2);
+  }
   return boards;
+}
+
+// Page flips with a quick vertical wipe, like real LED perimeter boards.
+function updateBoards(boards, time, excite) {
+  const pages = BOARD_PAGES.length;
+  for (const t of boards) {
+    const cycle = (time + t.userData.phase) / 7;
+    const page = Math.floor(cycle) % pages;
+    const wipe = Math.min(1, (cycle % 1) * 7 / 0.35);
+    const shown = page - 1 + (wipe < 1 ? wipe * wipe * (3 - 2 * wipe) : 1);
+    t.offset.y = 1 - (((shown % pages) + pages) % pages + 1) / pages;
+    t.userData.material.emissiveIntensity = 1.0 + 0.6 * excite * (0.5 + 0.5 * Math.sin(time * 14));
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -685,12 +1010,13 @@ export function createStadium(renderer, scene) {
   surround.receiveShadow = true;
   group.add(surround);
   const { crowd } = createStands(group);
+  const ribbon = group.getObjectByName("stadium-led-ribbon");
   const boards = createBoards(group);
   const sky = createSky();
   group.add(sky);
 
   // Lighting rig: one shadow-casting key from the roof plus cool/warm fills.
-  const key = new THREE.DirectionalLight("#fff4e2", 2.6);
+  const key = new THREE.DirectionalLight("#fff4e2", 3.0);
   key.position.set(-18, 34, 22);
   key.target.position.set(0, 0, -1.5);
   key.castShadow = true;
@@ -718,11 +1044,11 @@ export function createStadium(renderer, scene) {
   counter.shadow.camera.far = 95;
   counter.shadow.bias = -0.0005;
   counter.shadow.normalBias = 0.03;
-  counter.shadow.intensity = 0.55;
+  counter.shadow.intensity = 0.65;
   const rim = new THREE.DirectionalLight("#ffe7cc", 0.7);
   rim.position.set(6, 22, 40);
   rim.target.position.set(0, 1, 0);
-  const hemi = new THREE.HemisphereLight("#9fb4e6", "#21301c", 0.55);
+  const hemi = new THREE.HemisphereLight("#9fb4e6", "#21301c", 0.42);
   group.add(key, key.target, counter, counter.target, rim, rim.target, hemi);
 
   let envTarget = null;
@@ -748,7 +1074,8 @@ export function createStadium(renderer, scene) {
       excite = Math.max(0, excite - dt * 0.45);
       crowd.material.uniforms.uTime.value = time;
       crowd.material.uniforms.uExcite.value = Math.min(1, excite);
-      for (const t of boards) t.offset.x = (t.offset.x + dt * 0.035) % 1;
+      updateBoards(boards, time, Math.min(1, excite));
+      if (ribbon) ribbon.userData.scroll.offset.x = (time * 0.05) % 1;
     },
     cheer(amount = 1) {
       excite = Math.max(excite, amount);

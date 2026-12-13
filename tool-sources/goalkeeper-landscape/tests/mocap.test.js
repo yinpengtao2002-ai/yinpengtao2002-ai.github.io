@@ -103,3 +103,31 @@ describe("replay depth for the player's saves", () => {
     }
   });
 });
+
+describe("readable feints", () => {
+  const athlete = createAthlete({ kit: KITS.awayShooter, height: 1.81, skeletonOnly: true });
+  const headX = (plan, t) => {
+    athlete.pose(poseKicker(athlete.lengths, plan, t));
+    return athlete.joints.head.getWorldPosition(new Vector3());
+  };
+  const base = { ball: SPOT, foot: 1, shotDir: { x: 0.25, y: 0.05, z: 1 }, power: 0.7, shotType: "drive", setTime: 0.7, approachAngle: 0.4, runDistance: 4.2 };
+
+  it("sways the head and shoulders well off the running line in a body feint", () => {
+    const plain = buildKickerPlan({ ...base });
+    const feint = buildKickerPlan({ ...base, feints: [{ type: "shimmy", at: 0.4, dir: 1 }] });
+    let widest = 0;
+    for (let k = 0; k <= 40; k++) {
+      const t = feint.setTime + feint.runTime * (0.3 + 0.35 * (k / 40));
+      const lateral = new Vector3(feint.dirRun.z, 0, -feint.dirRun.x);
+      widest = Math.max(widest, headX(feint, t).sub(headX(plain, t)).dot(lateral));
+    }
+    expect(widest).toBeGreaterThan(0.3);
+  });
+
+  it("dips the runner into a paradinha and pops him up in a stutter", () => {
+    const plain = buildKickerPlan({ ...base });
+    const stop = buildKickerPlan({ ...base, feints: [{ type: "paradinha", at: 0.85, duration: 0.45 }] });
+    const holdT = stop.setTime + stop.table.find(([, s]) => s >= stop.runDistance * 0.86)[0] + 0.2;
+    expect(headX(stop, holdT).y).toBeLessThan(headX(plain, plain.setTime + plain.runTime * 0.5).y - 0.03);
+  });
+});

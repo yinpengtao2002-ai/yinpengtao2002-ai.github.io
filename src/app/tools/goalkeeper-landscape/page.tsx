@@ -6,6 +6,7 @@ const GOALKEEPER_STYLESHEET_HREF = "/tools/goalkeeper-landscape/assets/index-DhR
 export const metadata: Metadata = {
   title: "守门挑战",
   description: "横屏 3D 守门游戏，支持经典模式和点球大战。",
+  alternates: { canonical: "/tools/goalkeeper-landscape" },
   manifest: "/tools/goalkeeper-landscape/manifest.webmanifest",
   appleWebApp: {
     capable: true,

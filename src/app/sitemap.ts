@@ -1,18 +1,23 @@
 import type { MetadataRoute } from "next";
 import { financeContent, thinkingContent } from "../lib/data/generated/content.ts";
-import { hostedToolContent } from "../lib/data/thinkingLabContent.ts";
-import { siteUrl } from "../lib/site/config.ts";
+import { hostedToolContent, subtitleWorkbenchContent } from "../lib/data/thinkingLabContent.ts";
+import { sitePageUrl } from "../lib/site/config.ts";
 
 export const dynamic = "force-static";
 
+/** Tool routes that only redirect off-site; a sitemap must list pages this origin serves itself. */
+const OFFSITE_TOOL_HREFS = new Set([subtitleWorkbenchContent.href]);
+
 export default function sitemap(): MetadataRoute.Sitemap {
   const staticPages: MetadataRoute.Sitemap = [
-    { url: siteUrl("/"), priority: 1.0 },
-    { url: siteUrl("/finance"), priority: 0.9 },
-    { url: siteUrl("/thinking-lab"), priority: 0.8 },
-    ...hostedToolContent.map((tool) => ({ url: siteUrl(tool.href), priority: 0.7 })),
+    { url: sitePageUrl("/"), priority: 1.0 },
+    { url: sitePageUrl("/finance"), priority: 0.9 },
+    { url: sitePageUrl("/thinking-lab"), priority: 0.8 },
+    ...hostedToolContent
+      .filter((tool) => !OFFSITE_TOOL_HREFS.has(tool.href))
+      .map((tool) => ({ url: sitePageUrl(tool.href), priority: 0.7 })),
     {
-      url: siteUrl("/finance/finance-ai-assistant/demo"),
+      url: sitePageUrl("/finance/finance-ai-assistant/demo"),
       changeFrequency: "monthly",
       priority: 0.72,
     },
@@ -23,7 +28,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
     ...financeContent,
     ...thinkingContent,
   ].map((item) => ({
-    url: siteUrl(item.href),
+    url: sitePageUrl(item.href),
     ...(item.date ? { lastModified: new Date(item.date) } : {}),
     priority: item.href.startsWith("/finance/") ? 0.85 : 0.75,
   }));
