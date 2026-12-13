@@ -31,12 +31,12 @@ test("page metadata relies on the root brand suffix and publishes one explicit s
     const source = await readFile(file, "utf8");
     const titleLiterals = [...source.matchAll(/title:\s*["'`](.*?)["'`]/g)].map((match) => match[1]);
     for (const title of titleLiterals) {
-      assert.doesNotMatch(title, /\| Lucas/, `${path.relative(root, file)} duplicates the root title suffix`);
+      assert.doesNotMatch(title, /Lucas Yin/, `${path.relative(root, file)} duplicates the root title suffix`);
     }
   }
 
   const layout = await readFile(path.join(root, "src/app/layout.tsx"), "utf8");
-  assert.match(layout, /template:\s*"%s \| Lucas"/);
+  assert.match(layout, /template:\s*"%s \| Lucas Yin"/);
   assert.match(layout, /url:\s*"\/images\/og\/lucas-yin-financial-modeling-ai\.png"/);
   assert.match(layout, /width:\s*1200/);
   assert.match(layout, /height:\s*630/);

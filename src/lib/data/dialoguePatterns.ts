@@ -170,7 +170,7 @@ export const identityPatterns: DialoguePattern[] = [
     {
         keywords: ["你是谁", "who are you", "你叫什么", "你的名字", "介绍一下自己"],
         responses: [
-            "我是 Lucas 个人网站的 AI 助手，主要帮你查找本站文章、财务模型和工具入口。",
+            "我是 Lucas Yin 个人网站的 AI 助手，主要帮你查找本站文章、财务模型和工具入口。",
             "我是本站导览助手。你可以问我 Lucas 是谁、有哪些文章、单车指标归因模型在哪里。",
             "我是 Lucas 网站里的内容助手，负责把【工具与思考】和【财务模型】里的内容快速带给你。"
         ]
@@ -190,7 +190,7 @@ export const ownerPatterns: DialoguePattern[] = [
     {
         keywords: ["lucas", "卢卡斯", "站长", "博主", "作者"],
         responses: [
-            "Lucas 关注财务建模、数据分析和 AI 工具应用。",
+            "Lucas Yin 关注财务建模、数据分析和 AI 工具应用。",
             "Lucas 是这个网站的主人。你可以从【财务建模】看他的工具和模型，也可以从【工具与思考】看他的技术思考。",
             "如果想了解 Lucas，可以先看首页介绍，再看【财务建模】和【工具与思考】两个板块。"
         ]

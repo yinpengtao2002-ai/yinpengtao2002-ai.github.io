@@ -10,7 +10,7 @@ export default function HomeContactSection() {
       <div className="home-shell home-contact-shell">
         <div className="home-contact-intro">
           <p className="home-contact-eyebrow">Contact</p>
-          <h2 id="home-contact-title" className="home-contact-title">Lucas</h2>
+          <h2 id="home-contact-title" className="home-contact-title">Lucas Yin</h2>
           <p className="home-contact-tagline">经营分析 · 财务模型 · AI 实践</p>
           <p className="home-contact-note">欢迎交流财务模型、经营分析和 AI 工具的想法与用法。</p>
         </div>
@@ -44,7 +44,7 @@ export default function HomeContactSection() {
       </div>
 
       <div className="home-shell home-contact-bottom">
-        <span>© Lucas</span>
+        <span>© Lucas Yin</span>
         <nav className="home-contact-links" aria-label="页脚导航">
           <Link href="/finance">财务模型</Link>
           <Link href="/thinking-lab">工具与思考</Link>

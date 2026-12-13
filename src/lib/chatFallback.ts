@@ -80,7 +80,7 @@ export function getLocalFallbackResponse(
 
     if (includesAny(lower, ["lucas", "卢卡斯", "站长", "博主", "作者"])) {
         return withOfflineNotice({
-            response: "Lucas 关注经营分析、财务模型和 AI 工作流。你可以先看 [财务模型](/finance)，也可以进入 [工具与思考](/thinking-lab)。",
+            response: "Lucas Yin 关注经营分析、财务模型和 AI 工作流。你可以先看 [财务模型](/finance)，也可以进入 [工具与思考](/thinking-lab)。",
         }, options.includeOfflineNotice);
     }
 
