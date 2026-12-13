@@ -2,9 +2,9 @@ import type { MetadataRoute } from "next";
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: "Lucas Yin (殷鹏焘)",
-    short_name: "Lucas Yin",
-    description: "殷鹏焘 (Lucas Yin) — Financial Modeling & AI.",
+    name: "Lucas",
+    short_name: "Lucas",
+    description: "Lucas — Financial Modeling & AI.",
     start_url: "/",
     scope: "/",
     display: "standalone",

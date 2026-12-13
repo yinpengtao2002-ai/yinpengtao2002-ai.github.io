@@ -27,16 +27,12 @@ export interface SiteConfig {
     name: string;
     title: string;
     description: string;
-    subtitle: string;
     author: {
         name: string;
-        chineseName: string;
-        pinyinName: string;
     };
     links?: {
         github?: string;
         email?: string;
-        phone?: string;
         linkedin?: string;
     };
 }

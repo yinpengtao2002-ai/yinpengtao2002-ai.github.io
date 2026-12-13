@@ -78,9 +78,9 @@ export function getLocalFallbackResponse(
         }, options.includeOfflineNotice);
     }
 
-    if (includesAny(lower, ["lucas", "卢卡斯", "站长", "博主", "作者", "yinpengtao", "殷鹏焘", "殷鹏涛"])) {
+    if (includesAny(lower, ["lucas", "卢卡斯", "站长", "博主", "作者"])) {
         return withOfflineNotice({
-            response: "Lucas Yin（殷鹏焘）关注经营分析、财务模型和 AI 工作流。你可以先看 [财务模型](/finance)，也可以进入 [工具与思考](/thinking-lab)。",
+            response: "Lucas 关注经营分析、财务模型和 AI 工作流。你可以先看 [财务模型](/finance)，也可以进入 [工具与思考](/thinking-lab)。",
         }, options.includeOfflineNotice);
     }
 

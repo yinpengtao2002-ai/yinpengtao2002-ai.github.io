@@ -65,9 +65,9 @@ export default function CapabilityHero() {
             className="home-hero-left"
           >
             <FloatingMiniWidgets />
-            <p className="home-hero-eyebrow">Lucas Yin · 财务 BP</p>
+            <p className="home-hero-eyebrow">Lucas · 财务 BP</p>
             <h1 className="home-hero-title">
-              <span className="gradient-text">Lucas<br />Yin</span>
+              <span className="gradient-text">Lucas</span>
             </h1>
             <p className="home-hero-slogan">
               用模型穿透业务，用工具精简判断

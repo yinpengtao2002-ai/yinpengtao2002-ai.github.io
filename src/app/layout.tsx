@@ -7,14 +7,14 @@ import { SITE_URL } from "@/lib/site/config";
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
-  applicationName: "Lucas Yin",
+  applicationName: "Lucas",
   title: {
-    default: "Lucas Yin (殷鹏焘) | Financial Modeling & AI",
-    template: "%s | Lucas Yin (殷鹏焘)",
+    default: "Lucas | Financial Modeling & AI",
+    template: "%s | Lucas",
   },
-  description: "殷鹏焘 (Lucas Yin) — Financial Modeling & AI. Driven by a passion for solving real-world problems with technology.",
-  keywords: ["Lucas Yin", "殷鹏焘", "殷鹏焘个人网站", "financial modeling", "财务建模", "AI", "data analysis", "full-stack development"],
-  authors: [{ name: "Lucas Yin (殷鹏焘)" }],
+  description: "Lucas — Financial Modeling & AI. Driven by a passion for solving real-world problems with technology.",
+  keywords: ["Lucas", "financial modeling", "财务建模", "AI", "data analysis", "full-stack development"],
+  authors: [{ name: "Lucas" }],
   manifest: "/manifest.webmanifest",
   icons: {
     icon: [
@@ -26,14 +26,14 @@ export const metadata: Metadata = {
   },
   appleWebApp: {
     capable: true,
-    title: "Lucas Yin",
+    title: "Lucas",
     statusBarStyle: "default",
   },
   openGraph: {
-    title: "Lucas Yin (殷鹏焘) | Financial Modeling & AI",
-    description: "殷鹏焘 (Lucas Yin) — Financial Modeling & AI. Driven by a passion for solving real-world problems with technology.",
+    title: "Lucas | Financial Modeling & AI",
+    description: "Lucas — Financial Modeling & AI. Driven by a passion for solving real-world problems with technology.",
     url: SITE_URL,
-    siteName: "Lucas Yin",
+    siteName: "Lucas",
     locale: "zh_CN",
     type: "website",
     images: [
@@ -41,14 +41,14 @@ export const metadata: Metadata = {
         url: "/images/og/lucas-yin-financial-modeling-ai.png",
         width: 1200,
         height: 630,
-        alt: "Lucas Yin — Financial Modeling & AI",
+        alt: "Lucas — Financial Modeling & AI",
       },
     ],
   },
   twitter: {
     card: "summary_large_image",
-    title: "Lucas Yin (殷鹏焘) | Financial Modeling & AI",
-    description: "殷鹏焘 (Lucas Yin) — Financial Modeling & AI. Driven by a passion for solving real-world problems with technology.",
+    title: "Lucas | Financial Modeling & AI",
+    description: "Lucas — Financial Modeling & AI. Driven by a passion for solving real-world problems with technology.",
     images: ["/images/og/lucas-yin-financial-modeling-ai.png"],
   },
   verification: {

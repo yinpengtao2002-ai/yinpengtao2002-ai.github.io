@@ -1,9 +1,7 @@
 import Link from "next/link";
-import { ArrowUpRight, Linkedin, Mail, MessageCircle, Phone } from "lucide-react";
-import CopyValueButton from "@/components/home/CopyValueButton";
+import { ArrowUpRight, Linkedin, Mail } from "lucide-react";
 import { siteConfig } from "@/lib/config/site";
 
-const WECHAT_ID = "YPT1479239526";
 const LINKEDIN_URL = "https://www.linkedin.com/in/lucasyin2002/";
 
 export default function HomeContactSection() {
@@ -12,7 +10,7 @@ export default function HomeContactSection() {
       <div className="home-shell home-contact-shell">
         <div className="home-contact-intro">
           <p className="home-contact-eyebrow">Contact</p>
-          <h2 id="home-contact-title" className="home-contact-title">Lucas Yin</h2>
+          <h2 id="home-contact-title" className="home-contact-title">Lucas</h2>
           <p className="home-contact-tagline">经营分析 · 财务模型 · AI 实践</p>
           <p className="home-contact-note">欢迎交流财务模型、经营分析和 AI 工具的想法与用法。</p>
         </div>
@@ -26,30 +24,6 @@ export default function HomeContactSection() {
               <span className="home-contact-text">
                 <span className="home-contact-label">邮箱</span>
                 <strong className="home-contact-value">{siteConfig.links?.email}</strong>
-              </span>
-              <ArrowUpRight className="home-contact-arrow" aria-hidden="true" />
-            </a>
-          </li>
-          <li>
-            <div className="home-contact-item is-wechat">
-              <span className="home-contact-icon" aria-hidden="true">
-                <MessageCircle />
-              </span>
-              <span className="home-contact-text">
-                <span className="home-contact-label">微信</span>
-                <strong className="home-contact-value">{WECHAT_ID}</strong>
-              </span>
-              <CopyValueButton value={WECHAT_ID} label="微信号" />
-            </div>
-          </li>
-          <li>
-            <a className="home-contact-item is-phone" href={`tel:${siteConfig.links?.phone}`}>
-              <span className="home-contact-icon" aria-hidden="true">
-                <Phone />
-              </span>
-              <span className="home-contact-text">
-                <span className="home-contact-label">电话</span>
-                <strong className="home-contact-value">{siteConfig.links?.phone}</strong>
               </span>
               <ArrowUpRight className="home-contact-arrow" aria-hidden="true" />
             </a>
@@ -70,7 +44,7 @@ export default function HomeContactSection() {
       </div>
 
       <div className="home-shell home-contact-bottom">
-        <span>© Lucas Yin · 殷鹏焘</span>
+        <span>© Lucas</span>
         <nav className="home-contact-links" aria-label="页脚导航">
           <Link href="/finance">财务模型</Link>
           <Link href="/thinking-lab">工具与思考</Link>
