@@ -35,8 +35,8 @@ test("AI vocabulary card tool is exposed as an independent tool route", async ()
   assert.doesNotMatch(content, /逐张翻看的 AI 问答闪卡/);
   const { default: buildSitemap } = await import("../src/app/sitemap.ts");
   const { getRouteChrome } = await import("../src/lib/site/route-chrome.ts");
-  const { siteUrl } = await import("../src/lib/site/config.ts");
-  assert.ok(buildSitemap().some((entry) => entry.url === siteUrl("/tools/study-cards")));
+  const { sitePageUrl } = await import("../src/lib/site/config.ts");
+  assert.ok(buildSitemap().some((entry) => entry.url === sitePageUrl("/tools/study-cards")));
   assert.deepEqual({ ...getRouteChrome("/tools/study-cards/") }, { navigation: false, assistant: true, decorations: false });
 });
 

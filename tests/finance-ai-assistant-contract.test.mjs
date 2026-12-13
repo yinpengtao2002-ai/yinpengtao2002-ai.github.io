@@ -1439,7 +1439,7 @@ test("finance AI assistant is styled and isolated from global assistant", async 
   const shell = await readProjectFile("src/components/ClientShell.tsx");
   const { default: sitemap } = await import("../src/app/sitemap.ts");
   const { getRouteChrome } = await import("../src/lib/site/route-chrome.ts");
-  const { siteUrl } = await import("../src/lib/site/config.ts");
+  const { sitePageUrl } = await import("../src/lib/site/config.ts");
   const content = await readProjectFile("src/lib/data/thinkingLabContent.ts");
 
   assert.match(styles, /\.finance-ai-page/);
@@ -1453,9 +1453,9 @@ test("finance AI assistant is styled and isolated from global assistant", async 
     assert.equal(getRouteChrome(pathname).assistant, false, `${pathname} should not stack the site assistant`);
   }
   const sitemapUrls = sitemap().map((entry) => entry.url);
-  assert.ok(sitemapUrls.includes(siteUrl("/finance/finance-ai-assistant")));
-  assert.ok(sitemapUrls.includes(siteUrl("/finance/finance-ai-assistant/demo")));
-  assert.equal(sitemapUrls.includes(siteUrl("/tools/finance-ai-assistant")), false);
+  assert.ok(sitemapUrls.includes(sitePageUrl("/finance/finance-ai-assistant")));
+  assert.ok(sitemapUrls.includes(sitePageUrl("/finance/finance-ai-assistant/demo")));
+  assert.equal(sitemapUrls.includes(sitePageUrl("/tools/finance-ai-assistant")), false);
   assert.doesNotMatch(content, /finance-ai-assistant/);
 });
 

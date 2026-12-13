@@ -3,17 +3,19 @@ import { MotionConfig } from "framer-motion";
 import "./globals.css";
 import ClientShell from "@/components/ClientShell";
 import PageTransition from "@/components/layout/PageTransition";
-import { SITE_URL } from "@/lib/site/config";
+import { SITE_DESCRIPTION, SITE_NAME_WITH_ZH, SITE_NAME_ZH, SITE_URL } from "@/lib/site/config";
+
+const HOME_TITLE = `${SITE_NAME_WITH_ZH} | Financial Modeling & AI`;
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
   applicationName: "Lucas Yin",
   title: {
-    default: "Lucas Yin | Financial Modeling & AI",
+    default: HOME_TITLE,
     template: "%s | Lucas Yin",
   },
-  description: "Lucas Yin — Financial Modeling & AI. Driven by a passion for solving real-world problems with technology.",
-  keywords: ["Lucas Yin", "financial modeling", "财务建模", "AI", "data analysis", "full-stack development"],
+  description: SITE_DESCRIPTION,
+  keywords: ["Lucas Yin", SITE_NAME_ZH, "财务模型", "财务建模", "经营分析", "财务 BP", "预算分析", "AI 工具", "financial modeling", "AI"],
   authors: [{ name: "Lucas Yin" }],
   manifest: "/manifest.webmanifest",
   icons: {
@@ -30,8 +32,8 @@ export const metadata: Metadata = {
     statusBarStyle: "default",
   },
   openGraph: {
-    title: "Lucas Yin | Financial Modeling & AI",
-    description: "Lucas Yin — Financial Modeling & AI. Driven by a passion for solving real-world problems with technology.",
+    title: HOME_TITLE,
+    description: SITE_DESCRIPTION,
     url: SITE_URL,
     siteName: "Lucas Yin",
     locale: "zh_CN",
@@ -47,8 +49,8 @@ export const metadata: Metadata = {
   },
   twitter: {
     card: "summary_large_image",
-    title: "Lucas Yin | Financial Modeling & AI",
-    description: "Lucas Yin — Financial Modeling & AI. Driven by a passion for solving real-world problems with technology.",
+    title: HOME_TITLE,
+    description: SITE_DESCRIPTION,
     images: ["/images/og/lucas-yin-financial-modeling-ai.png"],
   },
   verification: {

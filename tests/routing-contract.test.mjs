@@ -16,7 +16,7 @@ const subtitleWorkbenchPage = await readFile(
 );
 const { default: buildSitemap } = await import("../src/app/sitemap.ts");
 const { getRouteChrome } = await import("../src/lib/site/route-chrome.ts");
-const { siteUrl } = await import("../src/lib/site/config.ts");
+const { siteUrl, sitePageUrl } = await import("../src/lib/site/config.ts");
 const sitemapUrls = buildSitemap().map((entry) => entry.url);
 const marginAnalysisPage = await readFile(
   new URL("../src/app/finance/margin-analysis/page.tsx", import.meta.url),
@@ -63,7 +63,8 @@ test("subtitle workbench route opens the hosted app directly instead of embeddin
   assert.doesNotMatch(globals, /\.subtitle-workbench-back-link\s*\{/);
   assert.doesNotMatch(globals, /\.subtitle-workbench-open-link\s*\{/);
   assert.doesNotMatch(globals, /\.subtitle-workbench-frame-shell\s*\{/);
-  assert.ok(sitemapUrls.includes(siteUrl("/tools/subtitle-workbench")));
+  // The route only redirects off-site, so it stays out of the sitemap.
+  assert.equal(sitemapUrls.includes(sitePageUrl("/tools/subtitle-workbench")), false);
   assert.match(thinkingLabContent, /href:\s*"\/tools\/subtitle-workbench"/);
   assert.match(thinkingLabContent, /title:\s*"视频字幕与总结工作台"/);
   assert.doesNotMatch(thinkingClient, /thinking-tool-entry/);
@@ -239,7 +240,7 @@ test("goalkeeper landscape game is exposed as a thinking lab tool", async () => 
   assert.match(thinkingClient, /\"goalkeeper-landscape\":\s*Gamepad2/);
   assert.match(thinkingClient, /横屏守门挑战/);
   assert.deepEqual({ ...getRouteChrome("/tools/goalkeeper-landscape/") }, { navigation: false, assistant: false, decorations: false });
-  assert.ok(sitemapUrls.includes(siteUrl("/tools/goalkeeper-landscape")));
+  assert.ok(sitemapUrls.includes(sitePageUrl("/tools/goalkeeper-landscape")));
   assert.match(gameIndex, /\/tools\/goalkeeper-landscape\/assets\/index-CtuArH4h\.js/);
   assert.match(gameIndex, /\/tools\/goalkeeper-landscape\/assets\/index-DhRuZvfa\.css/);
   assert.match(gameIndex, /\/tools\/goalkeeper-landscape\/manifest\.webmanifest/);

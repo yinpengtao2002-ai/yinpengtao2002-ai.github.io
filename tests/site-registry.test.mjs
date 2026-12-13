@@ -9,7 +9,7 @@ const {
   getRouteChrome,
   getRouteChromeRule,
 } = await import("../src/lib/site/route-chrome.ts");
-const { SITE_URL, siteUrl } = await import("../src/lib/site/config.ts");
+const { SITE_URL, siteUrl, sitePageUrl } = await import("../src/lib/site/config.ts");
 const { withoutTrailingSlash } = await import("../src/lib/site/paths.ts");
 const { default: sitemap } = await import("../src/app/sitemap.ts");
 const { financeModels } = await import("../src/lib/finance/modelRegistry.ts");
@@ -123,18 +123,22 @@ test("sitemap is derived from the model registry, the tool catalog and published
   assert.equal(new Set(urls).size, urls.length, "sitemap URLs should be unique");
   assert.equal(urls[0], SITE_URL);
   for (const pathname of ["/finance", "/thinking-lab", "/finance/finance-ai-assistant/demo"]) {
-    assert.ok(urls.includes(`${SITE_URL}${pathname}`), `${pathname} should be listed`);
+    assert.ok(urls.includes(`${SITE_URL}${pathname}/`), `${pathname} should be listed`);
   }
   for (const model of financeModels) {
-    assert.ok(urls.includes(`${SITE_URL}${model.href}`), `${model.slug} should be listed`);
+    assert.ok(urls.includes(`${SITE_URL}${model.href}/`), `${model.slug} should be listed`);
   }
   for (const tool of hostedToolContent) {
-    const entry = entries.find((candidate) => candidate.url === `${SITE_URL}${tool.href}`);
+    const entry = entries.find((candidate) => candidate.url === `${SITE_URL}${tool.href}/`);
+    if (tool.slug === "subtitle-workbench") {
+      assert.equal(entry, undefined, "the subtitle workbench route only redirects off-site");
+      continue;
+    }
     assert.ok(entry, `${tool.slug} should be listed`);
     assert.equal(entry.priority, 0.7);
   }
   for (const article of thinkingLabContent.filter((item) => item.href.startsWith("/thinking-lab/"))) {
-    assert.ok(urls.includes(`${SITE_URL}${article.href}`), `${article.slug} should be listed`);
+    assert.ok(urls.includes(`${SITE_URL}${article.href}/`), `${article.slug} should be listed`);
   }
   for (const entry of entries) {
     assert.ok(!("lastModified" in entry) || entry.lastModified instanceof Date, `${entry.url} should not stamp build time`);
@@ -145,6 +149,9 @@ test("the production origin is defined once", async () => {
   assert.equal(siteUrl("/"), SITE_URL);
   assert.equal(siteUrl("/finance"), `${SITE_URL}/finance`);
   assert.equal(siteUrl("finance"), `${SITE_URL}/finance`);
+  assert.equal(sitePageUrl("/"), SITE_URL);
+  assert.equal(sitePageUrl("/finance"), `${SITE_URL}/finance/`);
+  assert.equal(sitePageUrl("/finance/"), `${SITE_URL}/finance/`);
 
   const files = await listSourceFiles(path.join(root, "src"));
   const offenders = [];

@@ -68,3 +68,59 @@ test("manifest uses dedicated safe-area maskable icons", async () => {
   assert.deepEqual(await readPngSize("public/site-icon-maskable-192.png"), { width: 192, height: 192 });
   assert.deepEqual(await readPngSize("public/site-icon-maskable-512.png"), { width: 512, height: 512 });
 });
+
+test("sitemap lists the trailing-slash URLs the site serves, so crawlers never hit a redirect", async () => {
+  const { default: sitemap } = await import("../src/app/sitemap.ts");
+  const { SITE_URL } = await import("../src/lib/site/config.ts");
+  const nextConfig = await readFile(path.join(root, "next.config.ts"), "utf8");
+  assert.match(nextConfig, /trailingSlash:\s*true/);
+  for (const { url } of sitemap()) {
+    assert.ok(url === SITE_URL || url.endsWith("/"), `${url} would 308-redirect`);
+  }
+});
+
+test("every indexable page declares a canonical URL", async () => {
+  const appFiles = await listFiles(path.join(root, "src/app"));
+  for (const file of appFiles.filter((candidate) => candidate.endsWith("/page.tsx"))) {
+    const source = await readFile(file, "utf8");
+    const relative = path.relative(root, file);
+    const noindex = /index:\s*false/.test(source);
+    const redirects = /\bredirect\(/.test(source);
+    if (noindex || redirects) continue;
+    assert.match(source, /canonical:/, `${relative} needs alternates.canonical`);
+  }
+});
+
+test("structured data describes the site, its author and each article", async () => {
+  const { homeJsonLd, articleJsonLd, serializeJsonLd } = await import("../src/lib/site/structuredData.ts");
+  const home = homeJsonLd();
+  const types = home["@graph"].map((node) => node["@type"]);
+  assert.deepEqual(types.sort(), ["Person", "WebSite"]);
+  const person = home["@graph"].find((node) => node["@type"] === "Person");
+  assert.equal(person.name, "Lucas Yin");
+  assert.equal(person.alternateName, "殷鹏焘");
+
+  const article = articleJsonLd({ title: "标题", description: "</script><b>", href: "/thinking-lab/demo", date: "2026-01-02" });
+  assert.equal(article["@type"], "BlogPosting");
+  assert.match(article.url, /\/thinking-lab\/demo\/$/);
+  assert.equal(article.datePublished, "2026-01-02");
+  assert.doesNotMatch(serializeJsonLd(article), /<\/script>/i, "JSON-LD must not be able to close its script tag");
+
+  const homePage = await readFile(path.join(root, "src/app/page.tsx"), "utf8");
+  const articlePage = await readFile(path.join(root, "src/app/thinking-lab/[slug]/page.tsx"), "utf8");
+  assert.match(homePage, /<JsonLd data=\{homeJsonLd\(\)\}/);
+  assert.match(articlePage, /<JsonLd data=\{articleJsonLd\(article\)\}/);
+});
+
+test("llms.txt maps every finance model and article for AI answer engines", async () => {
+  const { buildLlmsTxt } = await import("../src/lib/site/llmsTxt.ts");
+  const { financeContent, thinkingContent } = await import("../src/lib/data/generated/content.ts");
+  const { sitePageUrl } = await import("../src/lib/site/config.ts");
+  const text = buildLlmsTxt();
+  assert.match(text, /^# Lucas Yin\n\n> /);
+  for (const item of [...financeContent, ...thinkingContent]) {
+    assert.ok(text.includes(`(${sitePageUrl(item.href)})`), `${item.slug} should be in llms.txt`);
+  }
+  const route = await readFile(path.join(root, "src/app/llms.txt/route.ts"), "utf8");
+  assert.match(route, /dynamic\s*=\s*"force-static"/);
+});

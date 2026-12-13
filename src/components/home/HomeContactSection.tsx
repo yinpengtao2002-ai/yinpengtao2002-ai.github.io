@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { ArrowUpRight, Linkedin, Mail } from "lucide-react";
 import { siteConfig } from "@/lib/config/site";
+import { SITE_NAME_WITH_ZH } from "@/lib/site/config";
 
 const LINKEDIN_URL = "https://www.linkedin.com/in/lucasyin2002/";
 
@@ -44,7 +45,7 @@ export default function HomeContactSection() {
       </div>
 
       <div className="home-shell home-contact-bottom">
-        <span>© Lucas Yin</span>
+        <span>© {SITE_NAME_WITH_ZH}</span>
         <nav className="home-contact-links" aria-label="页脚导航">
           <Link href="/finance">财务模型</Link>
           <Link href="/thinking-lab">工具与思考</Link>
