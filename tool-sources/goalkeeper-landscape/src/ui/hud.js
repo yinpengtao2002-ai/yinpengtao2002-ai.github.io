@@ -904,8 +904,8 @@ export function createHud(documentRef) {
       if (refs.startKicker) refs.startKicker.textContent = penaltyMode ? "点球模式" : "经典模式";
       if (refs.startTitle) refs.startTitle.textContent = penaltyMode ? "点球大战" : "守住球门";
       if (refs.startRuleA) refs.startRuleA.textContent = penaltyMode ? "五轮对决" : "限时 60 秒";
-      if (refs.startRuleB) refs.startRuleB.textContent = penaltyMode ? "轮流罚球" : "失 5 球结束";
-      if (refs.startRuleC) refs.startRuleC.textContent = penaltyMode ? "平局决胜" : "连扑加分";
+      if (refs.startRuleB) refs.startRuleB.textContent = penaltyMode ? "方向+力度射门" : "失 5 球结束";
+      if (refs.startRuleC) refs.startRuleC.textContent = penaltyMode ? "多机位回放" : "连扑加分";
       if (refs.startButtonLabel) refs.startButtonLabel.textContent = "开始比赛";
       if (refs.startButton) refs.startButton.setAttribute("aria-label", "开始比赛");
     },

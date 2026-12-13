@@ -1,7 +1,10 @@
 import { Quaternion, Vector3 } from "three";
 import { setDatasetValue } from "../ui/dataset.js";
 import { createAudioEngine } from "../audio/audio-engine.js";
-import { MAX_STRIKE_CHARGE, PENALTY_SPOT, penaltyAim, playerShot, readyKeeper, chooseDive, canShowKickScore } from "./player-penalty.js";
+import { KEEPER_Z, SPOT, chooseAiDive, playerStrike, timingGrade, aimToIntent } from "./penalty-kick.js";
+import { buildKickerPlan } from "./athlete-motion.js";
+import { createShotControls } from "../ui/shot-controls.js";
+import { createReplayOverlay } from "../ui/replay-overlay.js";
 import { MAX_CONCEDED } from "../config/game-config.js";
 import { getContactEventSignature } from "./contact-event.js";
 import { readGamePreferences, saveGamePreferences } from "./game-preferences.js";
@@ -674,16 +677,9 @@ export async function createThreeGameRuntime(options) {
   var audio = createAudioEngine(windowRef);
   if (!preferences.sound) audio.toggle();
   windowRef.goalkeeperBootStatus = "input";
-  var input = createPointerInput(stage, {
-    press() {
-      if (playerKick?.phase !== "aim" || !state.running || state.paused || state.ended) return false;
-      playerKick.held=true;
-      playerKick.charge=0;
-      return true;
-    },
-    release: kickFromPointer,
-    cancel() { if(playerKick){ playerKick.held=false; playerKick.charge=0; } },
-  });
+  var input = createPointerInput(stage, {});
+  var shotControls = createShotControls(stage, documentRef, windowRef);
+  var replayOverlay = createReplayOverlay(stage, documentRef);
   var scene, contextRecovery, physics;
   try {
     windowRef.goalkeeperBootStatus = "three-scene";
@@ -715,6 +711,8 @@ export async function createThreeGameRuntime(options) {
     contextRecovery?.dispose();
     scene?.dispose();
     input.dispose();
+    shotControls.dispose();
+    replayOverlay.dispose();
     hud.dispose?.();
     audio.dispose();
     throw error;
@@ -723,7 +721,7 @@ export async function createThreeGameRuntime(options) {
 
   var bounds = { width: 1280, height: 720 };
   var state = createGameState({ mode: selectedMode });
-  var director = createShot3DDirector({ seed: Date.now() % 100000, difficulty: selectedDifficulty });
+  var director = createShot3DDirector({ seed: Date.now() % 100000, difficulty: selectedDifficulty, quick: selectedMode !== "penalty" });
   var gloveController = createGloveController();
   var launchedShotId = null;
   var handledOutcome = null;
@@ -741,6 +739,10 @@ export async function createThreeGameRuntime(options) {
   var roundIntroTimer = 0;
   var penaltyTeamResolved = false;
   var playerKick = null;
+  var keeperKickOutcome = null;
+  var replay = { active: false, auto: false, after: null };
+  var autoReplayed = new Set();
+  var kickSerial = 0;
   var penaltyAnnouncement = "";
   var penaltyRoundBreak = null;
   var penaltyRoundBreakTimer = 0;
@@ -818,6 +820,13 @@ export async function createThreeGameRuntime(options) {
 
   function resetRound() {
     clearPlayerKick();
+    if (replay.active) {
+      scene.stopReplay();
+      replay = { active: false, auto: false, after: null };
+      replayOverlay.hide();
+    }
+    autoReplayed = new Set();
+    keeperKickOutcome = null;
     selectedDifficulty = getModeDifficulty(
       selectedMode,
       selectedMode === "penalty" ? selectedPenaltyDifficulty : selectedTimedDifficulty,
@@ -827,7 +836,7 @@ export async function createThreeGameRuntime(options) {
     audio.startMusic?.();
     audio.setMusicPaused?.(false);
     state = startRound(createGameState({ mode: selectedMode }), { mode: selectedMode });
-    director = createShot3DDirector({ seed: Date.now() % 100000, elapsed: 0, difficulty: selectedDifficulty, keeperX: 0 });
+    director = createShot3DDirector({ seed: Date.now() % 100000, elapsed: 0, difficulty: selectedDifficulty, keeperX: 0, quick: selectedMode !== "penalty" });
     gloveController = createGloveController();
     physics.resetBall();
     launchedShotId = null;
@@ -920,14 +929,15 @@ export async function createThreeGameRuntime(options) {
     if (!handledOutcome) return;
     outcomeTimer += dt;
     if (state.mode === "penalty") {
+      var replayKey = "defend-" + (director.currentShot?.__kickSerial ?? director.currentShot?.shotId ?? "");
+      if (!penaltyTeamResolved && !state.ended && !autoReplayed.has(replayKey)) {
+        if (outcomeTimer < 1.35) return;
+        autoReplayed.add(replayKey);
+        if (startReplay(false, true, null)) return;
+      }
       var action = getPenaltySequenceAction(state, outcomeTimer, penaltyTeamResolved);
       if (action === "player-kick") {
-        physics.resetBall();
-        lingeringBalls=[];
-        publishedGloveImpactReview=null;
-        playerKick={phase:"countdown", elapsed:0, clock:0, charge:0, held:false,
-          aim:penaltyAim({x:0,y:1.2}),pointerAtStart:input.getPointer(bounds),pose:readyKeeper(0)};
-        physics.setPenaltyKeeper(playerKick.pose);
+        beginPlayerKick();
         return;
       }
       if (action !== "next-shot") return;
@@ -962,28 +972,113 @@ export async function createThreeGameRuntime(options) {
   function clearPlayerKick() {
     if (!playerKick) return;
     input.cancelGesture();
+    shotControls.setPhase("hidden");
     physics.setPenaltyKeeper(null);
     playerKick=null;
   }
 
-  function aimFromPointer() {
-    const point=scene.projectPointerToGlovePlane(input.getPointer(bounds),bounds,PENALTY_SPOT.z+11);
-    if(point) playerKick.aim=penaltyAim(point);
+  function buildUserKickerPlan(aim, power, setTime) {
+    var intent = aimToIntent(aim);
+    var dir = { x: intent.x - SPOT.x, y: (intent.y - SPOT.y) * 0.25, z: 11 };
+    var l = Math.hypot(dir.x, dir.y, dir.z);
+    var yaw = Math.atan2(intent.x - SPOT.x, 11);
+    return buildKickerPlan({
+      ball: SPOT,
+      foot: 1,
+      shotDir: new Vector3(dir.x / l, dir.y / l, dir.z / l),
+      power,
+      shotType: power < 0.3 && aim.loft > 0.55 ? "chip" : power < 0.6 ? "side-foot" : "drive",
+      plantYaw: yaw * 0.9,
+      hipYaw: yaw * 0.7,
+      lean: aim.loft > 0.7 ? -0.08 : 0.06,
+      approachAngle: 0.5,
+      runDistance: 2.6,
+      runSpeed: 3.0 + power * 0.9,
+      setTime,
+      feints: power > 0.8 ? [{ type: "burst", at: 0.55 }] : [],
+    });
   }
 
-  function kickFromPointer() {
-    if(playerKick?.phase!=="aim" || state.paused || state.ended) return;
-    aimFromPointer();
-    const shot=playerShot(playerKick.aim,playerKick.charge);
-    playerKick.dive=chooseDive(shot,playerKick.pose,selectedDifficulty);
-    physics.drivePenaltyDive(playerKick.dive);
-    playerKick.diveTime=0;
-    playerKick.phase="flight";
-    playerKick.elapsed=0;
-    playerKick.held=false;
-    physics.launchShot(shot);
-    handledContactAudio=null;
+  function beginPlayerKick() {
+    physics.resetBall();
+    lingeringBalls=[];
+    publishedGloveImpactReview=null;
+    physics.setPenaltyKeeper({ x0: 0, z0: KEEPER_Z });
+    shotControls.resetAim();
+    var aim = shotControls.getAim();
+    playerKick = {
+      key: "team-" + (state.shootout?.teamKicks?.length ?? 0) + "-" + Math.round(state.elapsed * 1000),
+      phase: "setup",
+      elapsed: 0,
+      kickTime: 0,
+      power: 0,
+      charging: false,
+      aim,
+      plan: buildUserKickerPlan(aim, 0.6, 1e6),
+      timingOffset: null,
+      timingTapped: false,
+      kickOutcome: null,
+      result: null,
+      settle: 0,
+      contact: null,
+    };
+    shotControls.setPhase("setup");
+    shotControls.setPower(0, false);
+    shotControls.setTiming(null);
+  }
+
+  function onShotPress() {
+    var kick = playerKick;
+    if (!kick || state.paused || state.ended || replay.active) return;
+    if (kick.phase === "aim" && !kick.charging) {
+      kick.charging = true;
+      kick.power = 0;
+      audio.prime?.();
+    } else if (kick.phase === "runup" && !kick.timingTapped) {
+      kick.timingTapped = true;
+      kick.timingOffset = kick.kickTime - kick.plan.contactTime;
+      var grade = timingGrade(kick.timingOffset);
+      shotControls.flash(grade.label, grade.grade === "perfect" ? "great" : grade.grade === "good" ? "good" : "bad", 0.9);
+    }
+  }
+
+  function onShotRelease() {
+    var kick = playerKick;
+    if (!kick || kick.phase !== "aim" || !kick.charging) return;
+    kick.charging = false;
+    if (kick.power < 0.04) {
+      kick.power = 0;
+      shotControls.setPower(0, false);
+      return;
+    }
+    kick.phase = "runup";
+    physics.setPenaltyKeeperTaunt?.(false);
+    kick.aim = shotControls.getAim();
+    kick.plan = buildUserKickerPlan(kick.aim, kick.power, kick.kickTime + 0.05);
+    shotControls.setPhase("runup");
+    shotControls.setPower(kick.power, true);
+    if (kick.power > 0.86) shotControls.flash("力量过大", "bad", 0.9);
+    else if (kick.power < 0.32) shotControls.flash("力量偏小", "warn", 0.9);
+  }
+  shotControls.onPress(onShotPress);
+  shotControls.onRelease(onShotRelease);
+
+  function strikePlayerKick() {
+    var kick = playerKick;
+    var result = playerStrike(kick.aim, kick.power, kick.timingOffset, Math.random);
+    kick.strike = result;
+    var keeperPose = physics.getPenaltyPose();
+    var dive = chooseAiDive(result, selectedDifficulty, Math.random);
+    kick.dive = dive;
+    physics.drivePenaltyDive(dive.target, (keeperPose?.clock || 0) + dive.delay, { arrival: dive.arrival });
+    physics.launchShot(result.strike);
+    handledContactAudio = null;
     audio.play("shot");
+    kick.phase = "flight";
+    kick.flight = 0;
+    shotControls.setPhase("flight");
+    shotControls.setTiming(null);
+    if (!kick.timingTapped) shotControls.flash(result.power > 0.86 ? "力量过大" : "未按时机键", "warn", 0.8);
   }
 
   function scorePlayerKick(result) {
@@ -991,7 +1086,7 @@ export async function createThreeGameRuntime(options) {
     const previous=state;
     state=recordPenaltyTeamKick(state,result);
     penaltyTeamResolved=true;
-    if(playerKick) { playerKick.phase="result"; playerKick.held=false; }
+    if(playerKick) { playerKick.phase="result"; }
     penaltyAnnouncement=getPenaltyTeamAnnouncement(state);
     penaltyRoundBreak=getPenaltyRoundBreak(state);
     penaltyRoundBreakTimer=PENALTY_ROUND_SCORE_HOLD_SECONDS;
@@ -1008,25 +1103,44 @@ export async function createThreeGameRuntime(options) {
   function updatePlayerKick(dt) {
     const kick=playerKick;
     kick.elapsed+=dt;
-    kick.clock+=dt;
-    if(kick.phase==="countdown" || kick.phase==="aim"){
-      kick.pose=readyKeeper(kick.clock);
-      physics.setPenaltyKeeper(kick.pose);
-      physics.step(dt);
-      if(kick.phase==="countdown" && kick.elapsed>=PENALTY_KICK_COUNTDOWN_SECONDS){
-        kick.phase="aim"; kick.elapsed=0;
-      }
-      if(kick.phase==="aim"){
-        const pointer=input.getPointer(bounds);
-        const moved=Math.hypot(pointer.x-kick.pointerAtStart.x,pointer.y-kick.pointerAtStart.y)>2;
-        if((input.getMode()==="mouse" && moved) || kick.held) aimFromPointer();
-        if(kick.held) kick.charge=Math.min(MAX_STRIKE_CHARGE,kick.charge+dt);
+    kick.kickTime+=dt;
+    shotControls.tick(dt);
+    physics.step(dt);
+    if (kick.phase === "setup") {
+      if (kick.elapsed >= 1.15) {
+        kick.phase = "aim";
+        kick.elapsed = 0;
+        shotControls.setPhase("aim");
       }
       return;
     }
-    continuePlayerDive(kick,dt);
+    if (kick.phase === "aim") {
+      kick.aim = shotControls.getAim();
+      if (kick.charging) kick.power = Math.min(1, kick.power + dt / 1.05);
+      shotControls.setPower(kick.power, false);
+      kick.plan.shotDir = shotDirFromAim(kick.aim);
+      return;
+    }
+    if (kick.phase === "runup") {
+      var untilContact = kick.plan.contactTime - kick.kickTime;
+      if (untilContact > 0.22) {
+        kick.aim = shotControls.getAim();
+        var yaw = aimToIntent(kick.aim).yaw;
+        kick.plan.shotDir = shotDirFromAim(kick.aim);
+        kick.plan.plantYaw = yaw * 0.9;
+        kick.plan.hipYaw = yaw * 0.7;
+      }
+      shotControls.setTiming(untilContact, kick.plan.contactTime - kick.plan.setTime);
+      if (!kick.splitStepSet && untilContact < 0.32) {
+        kick.splitStepSet = true;
+        physics.setPenaltyKeeperSplitStep?.((physics.getPenaltyPose()?.clock || 0) + untilContact - 0.04);
+      }
+      if (untilContact <= 0) strikePlayerKick();
+      return;
+    }
+    const ball=physics.getBallState();
     if(kick.phase==="flight"){
-      const ball=physics.getBallState();
+      kick.flight += dt;
       if(ball.lastContact?.type==="frame" || ball.lastContact?.type==="keeper-body") {
         const id=ball.lastContact.eventId;
         if(kick.contact!==id) audio.play(ball.lastContact.type==="frame"?"frame":"save");
@@ -1034,28 +1148,113 @@ export async function createThreeGameRuntime(options) {
       }
       if(["goal","saved","missed"].includes(ball.outcome)){
         kick.result=ball.outcome==="goal"?"goal":"miss";
-        kick.phase="settle"; kick.elapsed=0;
+        kick.kickOutcome = { result: kick.result, time: kick.kickTime };
+        var keeperClock = physics.getPenaltyPose()?.clock || 0;
+        physics.setPenaltyKeeperOutcome({ result: ball.outcome === "goal" ? "goal" : "save", time: keeperClock });
+        kick.recordOutcome = ball.outcome === "goal" ? "goal" : ball.outcome === "saved" ? "save" : "miss";
+        kick.phase="settle"; kick.settle=0;
+        shotControls.setPhase("settle");
+        shotControls.flash(ball.outcome === "goal" ? "球进了！" : ball.outcome === "saved" ? "被扑出" : ball.lastContact?.type === "frame" ? "击中门框" : "打偏了", ball.outcome === "goal" ? "great" : "bad", 1.4);
+      } else if (kick.flight > 6) {
+        kick.result = "miss";
+        kick.kickOutcome = { result: "miss", time: kick.kickTime };
+        kick.recordOutcome = "miss";
+        kick.phase = "settle";
+        kick.settle = 0;
       }
-    } else if(kick.phase==="settle" && canShowKickScore(kick)){
-      scorePlayerKick(kick.result);
-    } else if(kick.phase==="result" && penaltyRoundBreakTimer<=0){
+      return;
+    }
+    if(kick.phase==="settle"){
+      kick.settle += dt;
+      if (kick.settle >= 1.2) {
+        scorePlayerKick(kick.result);
+        var key = kick.key;
+        if (!state.ended && !autoReplayed.has(key)) {
+          autoReplayed.add(key);
+          startReplay(false, true, null);
+        }
+      }
+      return;
+    }
+    if(kick.phase==="result" && penaltyRoundBreakTimer<=0){
       clearPlayerKick();
       outcomeTimer=PENALTY_NEXT_SHOT_DELAY;
       finishCurrentShotAfterReplay(0);
     }
   }
 
-  function continuePlayerDive(kick,dt) {
-    kick.diveTime+=dt;
-    physics.step(dt);
-    kick.pose=physics.getPenaltyPose();
+  function shotDirFromAim(aim) {
+    var intent = aimToIntent(aim);
+    var v = new Vector3(intent.x - SPOT.x, (intent.y - SPOT.y) * 0.25, 11);
+    return v.normalize();
   }
+
+  function finalDiveInMotion() {
+    return state.ended && !state.paused && playerKick && ["result", "settle"].includes(playerKick.phase) && playerKick.kickTime - (playerKick.kickOutcome?.time || 0) < 3.2;
+  }
+
+  function continueFinalKick(dt) {
+    playerKick.kickTime += dt;
+    physics.step(dt);
+  }
+
+  // ---- replays ---------------------------------------------------------------
+  function startReplay(full, auto, after) {
+    var info = scene.startReplay?.(full);
+    if (!info) {
+      after?.();
+      return false;
+    }
+    replay = { active: true, auto, after, full };
+    input.cancelGesture();
+    shotControls.setPhase("hidden");
+    replayOverlay.setAgainVisible(false);
+    replayOverlay.show(info);
+    lifecycle?.invalidate();
+    return true;
+  }
+
+  function finishReplay() {
+    if (!replay.active) return;
+    var after = replay.after;
+    replay = { active: false, auto: false, after: null };
+    scene.stopReplay?.();
+    replayOverlay.hide();
+    if (playerKick) shotControls.setPhase(playerKick.phase);
+    after?.();
+    lifecycle?.invalidate();
+  }
+
+  function canWatchReplay() {
+    if (replay.active || !scene.hasReplay?.()) return false;
+    if (state.ended) return true;
+    if (!state.running) return false;
+    if (playerKick && ["aim", "runup", "flight", "setup", "settle"].includes(playerKick.phase)) return false;
+    if (!playerKick && director.phase === "live" && !handledOutcome) return false;
+    if (!playerKick && director.phase === "cue" && state.mode === "penalty") return false;
+    return true;
+  }
+
+  replayOverlay.onSkip(() => finishReplay());
+  replayOverlay.onAgain(() => {
+    if (!canWatchReplay()) return;
+    audio.prime?.();
+    startReplay(true, false, null);
+  });
 
   function handleBallOutcome(ball) {
     if (!ball || handledOutcome) return;
     if (["goal", "saved", "missed"].includes(ball.outcome)) {
       publishedGloveImpactReview = publishGloveImpactReview(currentGloveImpactCandidate, ball);
     }
+    if (!["goal", "saved", "missed"].includes(ball.outcome)) return;
+    var kickClockNow = getKeeperKickTime();
+    keeperKickOutcome = {
+      result: ball.outcome === "goal" ? "goal" : "miss",
+      time: kickClockNow,
+      record: ball.outcome === "goal" ? "goal" : ball.outcome === "saved" ? "save" : "miss",
+      shotId: director.currentShot?.shotId,
+    };
     if (ball.outcome === "goal") {
       var previousState = state;
       state = recordGoal(state);
@@ -1111,9 +1310,17 @@ export async function createThreeGameRuntime(options) {
     return state.ended && !state.paused && playerKick?.phase==="result" && playerKick.diveTime<2.6;
   }
 
+  function getKeeperKickTime() {
+    if (!director?.currentShot) return 0;
+    if (director.phase === "cue") return director.phaseTime;
+    if (director.phase === "live") return director.currentShot.cueDuration + director.phaseTime;
+    return director.currentShot.cueDuration + 3;
+  }
+
   function update(dt) {
+    if (replay.active) return;
     if(finalDiveInMotion()) {
-      continuePlayerDive(playerKick,dt);
+      continueFinalKick(dt);
       return;
     }
     if (!state.running || state.paused || state.ended) return;
@@ -1132,6 +1339,7 @@ export async function createThreeGameRuntime(options) {
           elapsed: state.elapsed,
           difficulty: selectedDifficulty,
           keeperX: gloveController.center.x,
+          quick: state.mode !== "penalty",
         });
       }
       return;
@@ -1189,6 +1397,41 @@ export async function createThreeGameRuntime(options) {
       gloves: physics.getGloveState(),
       gloveController,
       playerKick,
+      match: buildMatchSnapshot(),
+    };
+  }
+
+  function buildMatchSnapshot() {
+    if (playerKick) {
+      var aimVisible = ["setup", "aim", "runup"].includes(playerKick.phase);
+      return {
+        role: "shooter",
+        kick: {
+          key: playerKick.key,
+          plan: playerKick.plan,
+          time: playerKick.kickTime,
+          outcome: playerKick.kickOutcome,
+        },
+        outcome: playerKick.recordOutcome || null,
+        aiKeeper: physics.getPenaltyPose(),
+        aim: aimVisible
+          ? { yaw: playerKick.aim.yaw, loft: playerKick.aim.loft, power: playerKick.power, phase: playerKick.phase }
+          : null,
+      };
+    }
+    var shot = director?.currentShot;
+    if (!shot?.kicker || !state.running && !state.ended) return null;
+    if (director.phase !== "cue" && director.phase !== "live") return null;
+    var sameShot = keeperKickOutcome && keeperKickOutcome.shotId === shot.shotId;
+    return {
+      role: "keeper",
+      kick: {
+        key: "shot-" + (shot.__kickSerial || (shot.__kickSerial = ++kickSerial)),
+        plan: shot.kicker,
+        time: getKeeperKickTime(),
+        outcome: sameShot ? keeperKickOutcome : null,
+      },
+      outcome: sameShot ? keeperKickOutcome.record : null,
     };
   }
 
@@ -1220,7 +1463,7 @@ export async function createThreeGameRuntime(options) {
     setDatasetValue(stage.dataset, "penaltyFlow", penaltyRoundBreakTimer > 0 ? "score-break" : roundIntroTimer > 0 ? "countdown" : "play");
     setDatasetValue(stage.dataset, "playerKick", playerKick?.phase || "");
     if(playerKick?.phase==="aim"){
-      stage.style.setProperty("--kick-charge",String(Math.min(1,playerKick.charge/MAX_STRIKE_CHARGE)));
+      stage.style.setProperty("--kick-charge",String(Math.min(1,playerKick.power || 0)));
     }
     setDatasetValue(stage.dataset, "penaltyRoundBreak", penaltyRoundBreakTimer > 0 ? "true" : "false");
     setDatasetValue(stage.dataset, "gloveX", String(Math.round((gloveController.center?.x || 0) * 100) / 100));
@@ -1237,17 +1480,24 @@ export async function createThreeGameRuntime(options) {
     setDatasetValue(stage.dataset, "gloveImpactEventId", String(publishedGloveImpactReview?.impact?.eventId ?? ""));
   }
 
+  function getTakerCaption() {
+    if (playerKick || state.mode !== "penalty" || !state.running || state.ended || state.paused || director.phase !== "cue") return "";
+    var shot = director.currentShot;
+    if (!shot?.kicker || director.phaseTime > shot.kicker.setTime + 0.6) return "";
+    var number = scene.getTakerNumber?.("keeper") || "";
+    return "对手主罚 " + number + "号 · 惯用" + (shot.kicker.footSide > 0 ? "右脚" : "左脚");
+  }
+
   function getHudContext() {
     return {
       audioStatus: audio.getStatus?.() || (audio.isEnabled() ? "locked" : "muted"),
-      roundIntroCue: playerKick?.phase==="countdown"
-        ? {visible:true, label:String(Math.max(1,Math.ceil(PENALTY_KICK_COUNTDOWN_SECONDS-playerKick.elapsed))),
-          kicker:"我方主罚", ariaLabel:"我方主罚倒计时"}
+      roundIntroCue: replay.active ? { visible: false, label: "", kicker: "", ariaLabel: "" } : playerKick?.phase==="setup"
+        ? {visible:true, label:(scene.getTakerNumber?.("shooter") || "10") + "号", kicker:"我方主罚", ariaLabel:"我方主罚"}
         : state.mode === "penalty"
         ? getPenaltyCountdownCue(roundIntroTimer, state)
         : getRoundIntroCue(roundIntroTimer),
-      penaltyAnnouncement: !state.paused && playerKick?.phase==="aim" ? "轻点稳射 · 长按大力射门" : penaltyAnnouncement,
-      penaltyRoundBreak: penaltyRoundBreak
+      penaltyAnnouncement: replay.active ? "" : getTakerCaption() || (!state.paused && playerKick?.phase==="aim" ? (playerKick.charging ? "松开起跑 · 跑动中再按一次把握时机" : "拨方向定角度 · 按住射门键蓄力") : penaltyAnnouncement),
+      penaltyRoundBreak: penaltyRoundBreak && !replay.active
         ? { ...penaltyRoundBreak, visible: penaltyRoundBreak.visible && penaltyRoundBreakTimer > 0 && !state.ended }
         : { visible: false },
       gloveImpactReview: publishedGloveImpactReview,
@@ -1266,6 +1516,19 @@ export async function createThreeGameRuntime(options) {
 
   function frame(dt) {
     updateHud(false);
+    if (replay.active) {
+      render(dt);
+      var status = scene.getReplayStatus?.();
+      if (!status || status.done) finishReplay();
+      else {
+        replayOverlay.update(status);
+        for (var cue of status.events || []) {
+          audio.play(cue === "kick" ? "shot" : cue === "goal" ? "goal" : cue === "save" ? "save" : "frame", { haptic: false });
+        }
+      }
+      return;
+    }
+    replayOverlay.setAgainVisible(canWatchReplay());
     render((state.running && !state.paused && !state.ended) || finalDiveInMotion() ? dt : 0);
   }
 
@@ -1275,7 +1538,7 @@ export async function createThreeGameRuntime(options) {
     onStep: update,
     onFrame: frame,
     onInterrupt: pauseForInterruption,
-    needsContinuousFrames: () => (state.running && !state.paused && !state.ended) || finalDiveInMotion(),
+    needsContinuousFrames: () => replay.active || (state.running && !state.paused && !state.ended) || finalDiveInMotion(),
   });
 
   function forcePlan(plan, gloveTarget) {
@@ -1496,6 +1759,15 @@ export async function createThreeGameRuntime(options) {
     forceFrame() {
       forcePlan(createDebugFramePlan(), { x: 0, y: 3, z: 3.15 });
     },
+    debugReplay(full = false) {
+      return startReplay(full, false, null);
+    },
+    debugReplaySeek(elapsed, hold = true) {
+      return { ok: scene.seekReplay?.(elapsed, hold), info: scene.getReplayInfo?.() };
+    },
+    getReplayDebug() {
+      return { active: replay.active, has: scene.hasReplay?.(), status: scene.getReplayStatus?.(), autoReplayed: [...autoReplayed], playerKick: playerKick?.phase || null };
+    },
     forceGrazeGoal() {
       forcePlan(createDebugGrazeGoalPlan(), { x: 0.74, y: 1.25, z: 3.15 });
     },
@@ -1505,6 +1777,8 @@ export async function createThreeGameRuntime(options) {
       this.stop();
       roundStartController.dispose();
       input.dispose();
+      shotControls.dispose();
+      replayOverlay.dispose();
       hud.dispose?.();
       contextRecovery.dispose();
       physics.dispose();

@@ -415,8 +415,8 @@ describe("hud", () => {
     expect(documentRef.elements.startKicker.textContent).toBe("点球模式");
     expect(documentRef.elements.startTitle.textContent).toBe("点球大战");
     expect(documentRef.elements.startRuleA.textContent).toBe("五轮对决");
-    expect(documentRef.elements.startRuleB.textContent).toBe("轮流罚球");
-    expect(documentRef.elements.startRuleC.textContent).toBe("平局决胜");
+    expect(documentRef.elements.startRuleB.textContent).toBe("方向+力度射门");
+    expect(documentRef.elements.startRuleC.textContent).toBe("多机位回放");
     expect(documentRef.elements.startButtonLabel.textContent).toBe("开始比赛");
     expect(documentRef.elements.startButton.getAttribute("aria-label")).toBe("开始比赛");
     expect(documentRef.elements.stage.dataset.mode).toBe("penalty");

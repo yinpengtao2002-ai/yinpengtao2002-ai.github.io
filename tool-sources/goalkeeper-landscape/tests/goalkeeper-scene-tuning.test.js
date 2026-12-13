@@ -22,7 +22,7 @@ describe("goalkeeper 3D scene tuning", () => {
     };
     const reference=snapshot(60);
     for(const hz of [30,120])snapshot(hz).forEach((n,i)=>expect(n).toBeCloseTo(reference[i],8));
-    expect(m.getPostprocessingBloomStatePlan(null).strength).toBe(0);
+    expect(m.getPostprocessingBloomStatePlan(null).strength).toBe(SCENE_TUNING.postprocessing.baseStrength);
   });
   it("round-trips a screen pointer through the camera onto the glove plane without visual offset", async () => {
     const sceneModule = await import("../src/three/goalkeeper-scene.js");
@@ -111,11 +111,15 @@ describe("goalkeeper 3D scene tuning", () => {
     expect(sceneModule.getSaveContactFeedbackState({ message: "save", streak: 3 })).toMatchObject({ streak: 3 });
   });
 
-  it("keeps the goal framed with smaller ball and glove visuals", () => {
-    expect(SCENE_TUNING.camera.fov).toBeGreaterThanOrEqual(64);
-    expect(SCENE_TUNING.camera.position.z).toBeGreaterThanOrEqual(8);
+  it("frames the whole goal and the penalty taker through a long behind-the-goal lens", () => {
+    expect(SCENE_TUNING.camera.fov).toBeGreaterThanOrEqual(20);
+    expect(SCENE_TUNING.camera.fov).toBeLessThanOrEqual(40);
+    // Far enough back that the taker reads at a useful size, in front of the stand.
+    expect(SCENE_TUNING.camera.position.z).toBeGreaterThanOrEqual(14);
+    expect(SCENE_TUNING.camera.position.z).toBeLessThan(17.5);
+    expect(SCENE_TUNING.camera.position.y).toBeGreaterThan(2.2);
     expect(SCENE_TUNING.camera.lookAt.z).toBeGreaterThanOrEqual(-16);
-    expect(SCENE_TUNING.ball.radius).toBeLessThanOrEqual(0.12);
+    expect(SCENE_TUNING.ball.radius).toBeCloseTo(0.11, 5);
     expect(SCENE_TUNING.ball.haloRadius).toBeLessThanOrEqual(0.25);
     expect(SCENE_TUNING.ball.nearScale).toBeLessThanOrEqual(1.42);
     expect(SCENE_TUNING.ball.showShotTrail).toBe(false);
@@ -217,8 +221,10 @@ describe("goalkeeper 3D scene tuning", () => {
     expect(SCENE_TUNING.ball.haloGeometrySystem).toBe("thin-ring-no-ball-shell");
     expect(SCENE_TUNING.ball.haloInnerRadius).toBeGreaterThan(SCENE_TUNING.ball.haloRadius * 0.85);
     expect(SCENE_TUNING.ball.haloInnerRadius).toBeLessThan(SCENE_TUNING.ball.haloRadius);
-    expect(SCENE_TUNING.ball.haloColor).toBe("#ff633e");
-    expect(SCENE_TUNING.ball.liveHaloOpacity).toBeGreaterThanOrEqual(0.1);
+    // A neutral, faint rim: readable against the crowd without an arcade glow.
+    expect(SCENE_TUNING.ball.haloColor).toBe("#f4f8ff");
+    expect(SCENE_TUNING.ball.liveHaloOpacity).toBeGreaterThanOrEqual(0.05);
+    expect(SCENE_TUNING.ball.liveHaloOpacity).toBeLessThanOrEqual(0.1);
     expect(SCENE_TUNING.ball.nearNetHaloBoost).toBeLessThanOrEqual(0.08);
     expect(SCENE_TUNING.ball.nearNetHaloMaxOpacity).toBeLessThanOrEqual(0.2);
   });
@@ -227,7 +233,7 @@ describe("goalkeeper 3D scene tuning", () => {
     const sceneModule = await import("../src/three/goalkeeper-scene.js");
 
     expect(sceneModule.getBallHaloAppearancePlan).toBeTypeOf("function");
-    expect(SCENE_TUNING.ball.haloColor).toBe("#ff633e");
+    expect(SCENE_TUNING.ball.haloColor).toBe("#f4f8ff");
     expect(SCENE_TUNING.ball.goalHaloOpacity).toBe(0);
     expect(SCENE_TUNING.ball.settledHaloOpacity).toBe(0);
 
@@ -240,11 +246,11 @@ describe("goalkeeper 3D scene tuning", () => {
       { x: 0, y: 1.2, z: SHOT_3D.netPlaneZ - 0.2 },
     );
 
-    expect(goal).toMatchObject({ visible: false, opacity: 0, color: "#ff633e" });
+    expect(goal).toMatchObject({ visible: false, opacity: 0, color: "#f4f8ff" });
     expect(live.visible).toBe(true);
     expect(live.opacity).toBeGreaterThan(0);
     expect(live.opacity).toBeLessThanOrEqual(0.2);
-    expect(live.color).toBe("#ff633e");
+    expect(live.color).toBe("#f4f8ff");
   });
 
   it("uses ring-only goal feedback so no warm contact disc sits behind the scored ball", async () => {
@@ -874,9 +880,10 @@ describe("goalkeeper 3D scene tuning", () => {
 
     expect(normalSave.presentation.screenWashOpacity).toBeLessThanOrEqual(0.035);
     expect(streakSave.presentation.screenWashOpacity).toBeLessThanOrEqual(0.065);
-    expect(SCENE_TUNING.postprocessing.maxStrength).toBeLessThanOrEqual(0.065);
-    expect(SCENE_TUNING.postprocessing.threshold).toBeGreaterThanOrEqual(0.88);
-    expect(SCENE_TUNING.postprocessing.maxRadius).toBeLessThanOrEqual(0.24);
+    // Bloom only catches emissive floodlights and LED boards, never lit kit or grass.
+    expect(SCENE_TUNING.postprocessing.threshold).toBeGreaterThanOrEqual(1);
+    expect(SCENE_TUNING.postprocessing.maxStrength).toBeLessThanOrEqual(0.5);
+    expect(SCENE_TUNING.postprocessing.maxRadius).toBeLessThanOrEqual(0.65);
     expect(SCENE_TUNING.feedback.saveSparkCount).toBeLessThanOrEqual(8);
     expect(SCENE_TUNING.feedback.saveAfterimageCount).toBeLessThanOrEqual(3);
   });
@@ -914,11 +921,12 @@ describe("goalkeeper 3D scene tuning", () => {
     expect(saveOverlay.active).toBe(true);
     expect(saveOverlay.screenWashOpacity).toBeGreaterThan(0);
     expect(saveOverlay.screenWashOpacity).toBeLessThanOrEqual(SCENE_TUNING.presentation.maxScreenWashOpacity);
-    expect(saveOverlay.focusRingOpacity).toBeGreaterThan(0);
+    // No floating ring in the middle of the picture.
+    expect(saveOverlay.focusRingOpacity).toBe(0);
     expect(saveOverlay.vignetteOpacity).toBeGreaterThan(SCENE_TUNING.presentation.vignetteBaseOpacity);
 
     expect(dangerOverlay.screenWashOpacity).toBeGreaterThan(saveOverlay.screenWashOpacity);
-    expect(dangerOverlay.focusRingOpacity).toBeGreaterThan(saveOverlay.focusRingOpacity);
+    expect(dangerOverlay.focusRingOpacity).toBe(0);
     expect(dangerOverlay.tier).toBe("critical");
     expect(dangerOverlay.color).toBe(SCENE_TUNING.feedback.dangerGoalFlashColor);
 
@@ -930,7 +938,8 @@ describe("goalkeeper 3D scene tuning", () => {
     sceneModule.triggerCameraPresentationState(state, dangerGoal);
     const livePlan = sceneModule.getCameraPresentationStatePlan(state);
     expect(livePlan.active).toBe(true);
-    expect(livePlan.screenWashOpacity).toBeGreaterThan(0.07);
+    expect(livePlan.screenWashOpacity).toBeGreaterThan(0.03);
+    expect(livePlan.screenWashOpacity).toBeLessThanOrEqual(SCENE_TUNING.presentation.maxScreenWashOpacity);
 
     sceneModule.advanceCameraPresentationState(state);
     const fadedPlan = sceneModule.getCameraPresentationStatePlan(state);
@@ -1438,10 +1447,10 @@ describe("goalkeeper 3D scene tuning", () => {
     expect(SCENE_TUNING.postprocessing.addonSources).toContain("three/addons/postprocessing/EffectComposer");
     expect(SCENE_TUNING.postprocessing.addonSources).toContain("three/addons/postprocessing/UnrealBloomPass");
     expect(SCENE_TUNING.postprocessing.addonSources).toContain("three/addons/postprocessing/SMAAPass");
-    expect(SCENE_TUNING.postprocessing.baseStrength).toBeLessThanOrEqual(0.02);
-    expect(SCENE_TUNING.postprocessing.maxStrength).toBeLessThanOrEqual(0.065);
-    expect(SCENE_TUNING.postprocessing.threshold).toBeGreaterThanOrEqual(0.88);
-    expect(SCENE_TUNING.postprocessing.maxRadius).toBeLessThanOrEqual(0.24);
+    expect(SCENE_TUNING.postprocessing.baseStrength).toBeLessThanOrEqual(0.35);
+    expect(SCENE_TUNING.postprocessing.maxStrength).toBeLessThanOrEqual(0.5);
+    expect(SCENE_TUNING.postprocessing.threshold).toBeGreaterThanOrEqual(1);
+    expect(SCENE_TUNING.postprocessing.maxRadius).toBeLessThanOrEqual(0.65);
     expect(SCENE_TUNING.postprocessing.eventDecay).toBeLessThanOrEqual(0.045);
     expect(SCENE_TUNING.postprocessing.pixelRatioCap).toBeGreaterThanOrEqual(2.5);
     expect(SCENE_TUNING.postprocessing.maxPixelCount).toBeGreaterThanOrEqual(7_000_000);
@@ -1522,14 +1531,14 @@ describe("goalkeeper 3D scene tuning", () => {
     expect(rig.targets.every((target) => target.position.z > -3 && target.position.z < 3.8)).toBe(true);
   });
 
-  it("integrates the local CC0 HDR and court PBR pipeline without replacing the authored sky", async () => {
+  it("lights the match from the stadium's own floodlit environment", async () => {
     const sceneSource = await readFile(new URL("../src/three/goalkeeper-scene.js", import.meta.url), "utf8");
+    const stadiumSource = await readFile(new URL("../src/three/stadium.js", import.meta.url), "utf8");
 
-    expect(SCENE_TUNING.environment.reusableAssetSystem).toBe("poly-haven-cc0-matchday-pbr");
-    expect(SCENE_TUNING.environment.backgroundReplacement).toBe(false);
-    expect(sceneSource).toMatch(/createReusableEnvironmentAssetPipeline/);
-    expect(sceneSource).toMatch(/fieldGroup:\s*field/);
-    expect(sceneSource).toMatch(/environmentAssetPipeline\.dispose\(\)/);
+    expect(sceneSource).toMatch(/createStadium\(renderer, scene\)/);
+    expect(sceneSource).toMatch(/stadium\.dispose\(\)/);
+    expect(stadiumSource).toMatch(/PMREMGenerator/);
+    expect(stadiumSource).toMatch(/castShadow = true/);
   });
 
   it("keeps one canonical framing instead of composition demo presets", async () => {

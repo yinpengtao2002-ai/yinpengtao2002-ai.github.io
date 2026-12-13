@@ -239,7 +239,8 @@ describe("three game runtime timing", () => {
     expect(next.shotIndex).toBe(1);
     expect(next.currentShot.shotId).toBe(1);
     expect(next.currentShot.difficulty).toBe("extreme");
-    expect(Math.abs(next.currentShot.target.x)).toBeGreaterThanOrEqual(2.7);
+    expect(next.currentShot.kicker.contactTime).toBeGreaterThan(1.2);
+    expect(next.currentShot.cueDuration).toBeCloseTo(next.currentShot.kicker.contactTime, 6);
   });
 
   it("announces the automatic team penalty result and current score", () => {

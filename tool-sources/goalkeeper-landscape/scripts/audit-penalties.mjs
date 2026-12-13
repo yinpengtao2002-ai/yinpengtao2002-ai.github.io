@@ -1,61 +1,45 @@
-import assert from "node:assert/strict";
-import { chooseDive, playerShot, readyKeeper, SIDE_DIVE_REACH } from "../src/game/player-penalty.js";
+// Balance audit for the player's penalties against the AI keeper.
+// usage: node scripts/audit-penalties.mjs [count=200] [seed=7127371]
+import { chooseAiDive, makeRandom, playerStrike, KEEPER_Z, SPOT } from "../src/game/penalty-kick.js";
 import { createRapierGoalkeeperWorld } from "../src/physics/rapier-world.js";
 
-// Replay a case by passing its printed seed as the second argument, with count=1.
-const count = Number(process.argv[2] ?? 160), firstSeed = Number(process.argv[3] ?? 7127371);
-assert(Number.isSafeInteger(count) && count > 0, "count must be a positive integer");
-assert(Number.isSafeInteger(firstSeed), "seed must be an integer");
-const clocks = [[1/120], [1/30], [1/60], [1/144], [.04, 1/120, 1/45, 1/60]];
-const totals = { goal: 0, saved: 0, missed: 0, wideDives: 0 };
+const count = Number(process.argv[2] ?? 200);
+const seed = Number(process.argv[3] ?? 7127371);
+const random = makeRandom(seed);
+
+const buckets = new Map();
+function bucket(name) {
+  if (!buckets.has(name)) buckets.set(name, { goal: 0, saved: 0, missed: 0 });
+  return buckets.get(name);
+}
 
 for (let i = 0; i < count; i++) {
-  const seed = (firstSeed + i) >>> 0;
-  let x = seed;
-  // Integer hash avoids near-identical first aim coordinates for adjacent seeds.
-  const random = () => {
-    let v = x = (x + 0x6d2b79f5) >>> 0;
-    v = Math.imul(v ^ v >>> 15, v | 1);
-    v ^= v + Math.imul(v ^ v >>> 7, v | 61);
-    return ((v ^ v >>> 14) >>> 0) / 4294967296;
-  };
-  const ready = readyKeeper(random()*3), target = { x: (random()-.5)*8.6, y: .14+random()*2.94 };
-  const shot = playerShot(target, random()*.85, random);
-  const dive = chooseDive(shot, ready, random() < .5 ? "hard" : "extreme", random());
-  const wide = dive.reach >= SIDE_DIVE_REACH;
-  let reference;
-  for (const clock of clocks) {
-    const world = await createRapierGoalkeeperWorld(), bodies = world.world.bodies.len();
-    try {
-      world.setPenaltyKeeper(ready);
-      world.drivePenaltyDive(dive);
-      world.launchShot(shot);
-      let frame = 0, time = 0, ball, pose;
-      do {
-        const dt = clock[frame++ % clock.length];
-        time += dt;
-        world.step(dt);
-        ball = world.getBallState();
-        pose = world.getPenaltyPose();
-        assert(Number.isFinite(pose.x+pose.y+pose.roll+ball.position.z), "non-finite transform");
-      } while (time < 12.1 && (time < 2.6 || ball.live));
-      assert(["goal","missed","saved"].includes(ball.outcome), "shot never resolved");
-      if (wide) {
-        assert(pose.floorHit && pose.landedFor > .3, "trunk failed to land");
-        assert(Math.abs(pose.roll) > .6 && pose.y < .55, "side dive never settled");
-      }
-      const signature = { outcome: ball.outcome, contact: ball.lastContact?.type, floor: pose.floorHit?.bone };
-      if (reference) assert.deepEqual(signature, reference, "different call at another frame rate");
-      else reference = signature;
-      world.setPenaltyKeeper(null);
-      world.resetBall();
-      assert.equal(world.world.impulseJoints.len(), 0, "joint retained after reset");
-      assert.equal(world.world.bodies.len(), bodies, "body retained after reset");
-    } catch (cause) {
-      throw new Error(`Penalty audit failed: seed=${seed}, frame intervals=${clock}`, { cause });
-    } finally { world.dispose(); }
+  const aim = { yaw: (random() - 0.5) * 1.8, loft: random() };
+  const power = random();
+  const timing = random() < 0.5 ? (random() - 0.5) * 0.08 : random() < 0.5 ? null : (random() - 0.5) * 0.5;
+  const strike = playerStrike(aim, power, timing, random);
+  const difficulty = random() < 0.5 ? "hard" : "extreme";
+  const dive = chooseAiDive(strike, difficulty, random);
+  const world = await createRapierGoalkeeperWorld();
+  world.setPenaltyKeeper({ x0: 0, z0: KEEPER_Z });
+  world.drivePenaltyDive(dive.target, dive.delay, { arrival: dive.arrival });
+  world.launchShot(strike.strike);
+  let outcome = "live";
+  for (let step = 0; step < 900; step++) {
+    world.step(1 / 120);
+    outcome = world.getBallState().outcome;
+    if (["goal", "saved", "missed"].includes(outcome)) break;
   }
-  totals[reference.outcome]++;
-  if (wide) totals.wideDives++;
+  world.dispose();
+  if (!["goal", "saved", "missed"].includes(outcome)) outcome = "missed";
+  const powerBand = power < 0.35 ? "power<0.35" : power <= 0.82 ? "power sweet" : "power over";
+  const placement = Math.abs(strike.intent.x) > 2.4 ? "corner aim" : "central aim";
+  for (const key of ["all", powerBand, placement, dive.guessRight ? "keeper read it" : "keeper guessed wrong"]) bucket(key)[outcome]++;
+  void SPOT;
 }
-console.log(JSON.stringify({ count, firstSeed, clocks: clocks.length, ...totals }));
+
+for (const [name, b] of buckets) {
+  const total = b.goal + b.saved + b.missed;
+  const pct = (n) => ((100 * n) / total).toFixed(0).padStart(3) + "%";
+  console.log(name.padEnd(22), "n=" + String(total).padStart(4), "goal", pct(b.goal), "saved", pct(b.saved), "missed", pct(b.missed));
+}

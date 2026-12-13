@@ -1,0 +1,276 @@
+// Penalty planning: what the AI taker does (run-up, feints, real shot), how
+// the player's direction + power + timing turns into a strike, and how the AI
+// keeper commits against the player's kick.
+
+export const SPOT = Object.freeze({ x: 0, y: 0.11, z: -6.35 });
+export const GOAL_LINE_Z = 4.65;
+export const GOAL_HALF_WIDTH = 3.66;
+export const GOAL_HEIGHT = 2.44;
+export const KEEPER_Z = GOAL_LINE_Z - 0.42;
+const GRAVITY = -9.81;
+
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const lerp = (a, b, t) => a + (b - a) * t;
+
+export function makeRandom(seed) {
+  let value = (seed || 1) >>> 0;
+  return function random() {
+    value = (value * 1664525 + 1013904223) >>> 0;
+    return value / 4294967296;
+  };
+}
+
+function gaussian(random) {
+  const u = Math.max(1e-6, random());
+  const v = random();
+  return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v);
+}
+
+function pickWeighted(random, entries) {
+  const total = entries.reduce((sum, [, w]) => sum + w, 0);
+  let roll = random() * total;
+  for (const [value, weight] of entries) {
+    roll -= weight;
+    if (roll <= 0) return value;
+  }
+  return entries[entries.length - 1][0];
+}
+
+// Ballistic launch from the spot to a goal-line point, with a lateral curl.
+export function planStrike(target, speed, options = {}) {
+  const origin = options.origin || SPOT;
+  const dz = GOAL_LINE_Z - origin.z;
+  const dx = target.x - origin.x;
+  const horizontal = Math.hypot(dx, dz);
+  const flightTime = clamp(horizontal / Math.max(6, speed), 0.32, 1.6);
+  const curve = options.curve || 0;
+  const dip = options.dip || 0;
+  const acceleration = { x: curve, y: GRAVITY + dip, z: 0 };
+  // Compensate the small linear damping applied by the physics ball.
+  const drag = 0.035;
+  const travel = -Math.expm1(-drag * flightTime) / drag;
+  const velocity = {
+    x: (dx - 0.5 * acceleration.x * flightTime * flightTime) / travel,
+    y: (target.y - origin.y - 0.5 * acceleration.y * flightTime * flightTime) / travel,
+    z: dz / travel,
+  };
+  return {
+    origin: { ...origin },
+    target: { x: target.x, y: target.y, z: GOAL_LINE_Z },
+    velocity,
+    curveForce: { x: curve, y: dip, z: 0 },
+    angularVelocity: options.spin || { x: -8 - speed * 0.3, y: Math.sign(curve || dx) * 6, z: 0 },
+    radius: 0.11,
+    flightTime,
+    speed,
+  };
+}
+
+export const SHOT_TYPES = {
+  "low-corner": { label: "贴地死角", x: [2.5, 3.35], y: [0.16, 0.42], speed: [17, 21.5], strike: "side-foot", curl: [0.4, 1.2] },
+  "half-height": { label: "半高球", x: [1.9, 3.1], y: [0.5, 1.15], speed: [18, 23], strike: "drive", curl: [0.2, 0.8] },
+  "top-corner": { label: "上角", x: [2.35, 3.3], y: [1.75, 2.24], speed: [20, 25.5], strike: "drive", curl: [0.3, 1.1] },
+  "driven-side": { label: "大力抽射", x: [1.2, 2.6], y: [0.35, 1.6], speed: [23.5, 28], strike: "drive", curl: [0, 0.4] },
+  middle: { label: "中路", x: [0, 0.65], y: [0.35, 1.75], speed: [21, 26], strike: "drive", curl: [0, 0.2] },
+  chip: { label: "勺子点球", x: [0, 0.55], y: [1.35, 1.9], speed: [10.6, 12.2], strike: "chip", curl: [0, 0] },
+};
+
+const DIFFICULTY_PROFILE = {
+  easy: { honesty: 0.82, speedScale: 0.86, feintRate: 0.55, cornerBias: 0.45, missChance: 0.07 },
+  medium: { honesty: 0.64, speedScale: 0.95, feintRate: 0.8, cornerBias: 0.6, missChance: 0.05 },
+  hard: { honesty: 0.5, speedScale: 1.02, feintRate: 1, cornerBias: 0.74, missChance: 0.035 },
+  extreme: { honesty: 0.42, speedScale: 1.06, feintRate: 1.15, cornerBias: 0.82, missChance: 0.025 },
+};
+
+export function difficultyProfile(id) {
+  return DIFFICULTY_PROFILE[id] || DIFFICULTY_PROFILE.medium;
+}
+
+// Build the AI taker's penalty: the real shot plus everything the keeper sees.
+export function createAiPenalty(random, options = {}) {
+  const profile = difficultyProfile(options.difficulty);
+  const pressure = clamp(options.pressure ?? 0.5, 0, 1);
+  const quick = Boolean(options.quick);
+  const foot = random() < 0.78 ? 1 : -1;
+  const type = pickWeighted(random, [
+    ["low-corner", 0.24 + 0.08 * profile.cornerBias],
+    ["half-height", 0.2],
+    ["top-corner", 0.1 + 0.14 * profile.cornerBias * pressure],
+    ["driven-side", 0.18],
+    ["middle", 0.12],
+    ["chip", options.difficulty === "easy" ? 0.025 : 0.05],
+  ]);
+  const shape = SHOT_TYPES[type];
+  // Natural side for a right-footer is his left = world +X.
+  let side = random() < 0.56 ? foot : -foot;
+  if (options.keeperX && Math.abs(options.keeperX) > 0.35 && random() < 0.6 * profile.cornerBias) side = -Math.sign(options.keeperX);
+  let x = side * lerp(shape.x[0], shape.x[1], random());
+  let y = lerp(shape.y[0], shape.y[1], random());
+  let speed = lerp(shape.speed[0], shape.speed[1], random()) * profile.speedScale * (quick ? 1.03 : 1);
+  let outcomeHint = "on-target";
+  const missRoll = random();
+  if (missRoll < profile.missChance) {
+    if (random() < 0.45) {
+      y = GOAL_HEIGHT + lerp(0.25, 0.9, random());
+      outcomeHint = "over";
+    } else {
+      x = side * (GOAL_HALF_WIDTH + lerp(0.25, 0.9, random()));
+      outcomeHint = "wide";
+    }
+  } else if (missRoll < profile.missChance + 0.018) {
+    x = side * (GOAL_HALF_WIDTH + 0.02);
+    y = clamp(y, 0.4, 2.1);
+    outcomeHint = "post";
+  }
+  const curl = side * lerp(shape.curl[0], shape.curl[1], random()) * (foot === side ? -1 : 1) * 0.6;
+  const strike = planStrike({ x, y }, speed, {
+    curve: curl,
+    dip: type === "top-corner" ? -0.8 : type === "chip" ? 0 : -0.25,
+    spin: type === "chip"
+      ? { x: 6, y: 0, z: 0 }
+      : { x: -10 - speed * 0.35, y: side * (shape.strike === "side-foot" ? 14 : 7), z: side * 4 },
+  });
+
+  // ---- what the keeper sees ------------------------------------------------
+  const honest = random() < profile.honesty;
+  const shotYaw = Math.atan2(x - SPOT.x, GOAL_LINE_Z - SPOT.z);
+  const fakeYaw = -Math.sign(shotYaw || side) * lerp(0.16, 0.34, random());
+  const plantYaw = honest ? shotYaw * lerp(0.7, 1.1, random()) : fakeYaw;
+  const hipYaw = honest ? shotYaw * lerp(0.5, 0.9, random()) : fakeYaw * 0.7 + shotYaw * 0.15;
+  const feints = [];
+  const rate = profile.feintRate * (quick ? 0.6 : 1);
+  if (random() < 0.32 * rate) feints.push({ type: "stutter", at: lerp(0.3, 0.55, random()), span: lerp(0.14, 0.24, random()) });
+  else if (!quick && random() < 0.26 * rate) feints.push({ type: "paradinha", at: lerp(0.84, 0.9, random()), duration: lerp(0.28, 0.5, random()) });
+  if (random() < 0.45 * rate) feints.push({ type: "shimmy", at: lerp(0.28, 0.62, random()), dir: random() < 0.5 ? 1 : -1 });
+  if (random() < 0.4 * rate) {
+    const lookHonest = random() < profile.honesty;
+    feints.push({ type: "look", at: lerp(0.1, 0.45, random()), dir: (lookHonest ? 1 : -1) * Math.sign(x || side) });
+  }
+  if (random() < 0.3 * rate) feints.push({ type: "burst", at: lerp(0.62, 0.8, random()) });
+  else if (random() < 0.2) feints.push({ type: "slow-approach" });
+  if (random() < 0.35 * rate) feints.push({ type: "shoulder-drop", dir: -Math.sign(x || side) * (random() < 0.7 ? 1 : -1) });
+
+  const kicker = {
+    foot,
+    shotType: shape.strike === "chip" ? "chip" : shape.strike,
+    power: clamp((speed - 10) / 18, 0.2, 1),
+    shotDir: normalize3({ x: x - SPOT.x, y: (y - SPOT.y) * 0.25, z: GOAL_LINE_Z - SPOT.z }),
+    plantYaw,
+    hipYaw,
+    lean: type === "chip" ? -0.12 : y > 1.6 ? -0.06 : 0.08,
+    approachAngle: lerp(0.28, 0.72, random()),
+    runDistance: quick ? lerp(2.4, 3.4, random()) : lerp(3.0, 5.4, random()),
+    runSpeed: lerp(2.7, 3.7, random()),
+    setTime: quick ? lerp(0.25, 0.45, random()) : lerp(0.65, 1.15, random()),
+    feints,
+  };
+  return {
+    type,
+    label: shape.label,
+    honest,
+    outcomeHint,
+    side: Math.sign(x) || side,
+    target: { x, y, z: GOAL_LINE_Z },
+    speed,
+    strike,
+    kicker,
+  };
+}
+
+function normalize3(v) {
+  const l = Math.hypot(v.x, v.y, v.z) || 1;
+  return { x: v.x / l, y: v.y / l, z: v.z / l };
+}
+
+// ---------------------------------------------------------------------------
+// Player strike: direction + power + timing, never a target point.
+
+export const AIM = Object.freeze({
+  maxYaw: 0.43, // radians at full stick deflection (~4.9 m wide at the goal line)
+  minHeight: 0.12,
+  maxHeight: 2.3,
+  sweetPower: [0.55, 0.82],
+});
+
+export function aimToIntent(aim) {
+  const yaw = clamp(aim.yaw, -1, 1) * AIM.maxYaw;
+  const dz = GOAL_LINE_Z - SPOT.z;
+  return {
+    x: Math.tan(yaw) * dz,
+    y: lerp(AIM.minHeight, AIM.maxHeight, clamp(aim.loft, 0, 1)),
+    yaw,
+  };
+}
+
+export function timingGrade(offset) {
+  if (offset == null) return { grade: "none", label: "", factor: 1 };
+  const a = Math.abs(offset);
+  if (a < 0.055) return { grade: "perfect", label: "完美时机", factor: 0.42 };
+  if (a < 0.12) return { grade: "good", label: "时机不错", factor: 0.72 };
+  return { grade: "poor", label: offset < 0 ? "按早了" : "按晚了", factor: 1.45 };
+}
+
+export function playerStrike(aim, power, timingOffset, random = Math.random) {
+  const intent = aimToIntent(aim);
+  const p = clamp(power, 0, 1);
+  const timing = timingGrade(timingOffset);
+  const speed = 12.5 + 15 * p;
+  const overHit = Math.max(0, p - 0.8);
+  const edge = clamp((Math.abs(intent.x) - 2.4) / 1.6, 0, 1);
+  const sigma = (0.09 + 0.16 * edge + 1.05 * overHit + 0.05 * Math.abs(aim.loft - 0.35)) * timing.factor;
+  const errX = gaussian(random) * sigma;
+  const errY = gaussian(random) * sigma * 0.7;
+  // Too much power lifts the ball; a weak strike sits up for the keeper.
+  const lift = overHit * 3.4 + (p < 0.3 ? -0.08 : 0);
+  const target = {
+    x: intent.x + errX,
+    y: Math.max(0.1, intent.y + lift + errY),
+  };
+  const side = Math.sign(target.x) || 1;
+  const curl = side * clamp(Math.abs(intent.x) / 3.5, 0, 1) * 0.5;
+  const strike = planStrike(target, speed, {
+    curve: curl,
+    dip: aim.loft > 0.7 ? -0.6 : -0.2,
+    spin: { x: -9 - speed * 0.32, y: side * 8, z: side * 3 },
+  });
+  return { intent, target, speed, power: p, sigma, timing, strike };
+}
+
+// ---------------------------------------------------------------------------
+// AI keeper against the player's strike.
+
+export function chooseAiDive(strikeResult, difficulty, random = Math.random, tells = {}) {
+  const read = difficulty === "extreme" ? 0.6 : difficulty === "hard" ? 0.55 : difficulty === "easy" ? 0.4 : 0.48;
+  const stays = random() < 0.12;
+  // Where the ball will cross the keeper's line.
+  const t = strikeResult.strike.flightTime * ((KEEPER_Z - SPOT.z) / (GOAL_LINE_Z - SPOT.z));
+  const v = strikeResult.strike.velocity;
+  const a = strikeResult.strike.curveForce;
+  const atKeeper = {
+    x: SPOT.x + v.x * t + 0.5 * a.x * t * t,
+    y: SPOT.y + v.y * t + 0.5 * (GRAVITY + a.y) * t * t,
+  };
+  // A slow ball gives the keeper time to react rather than guess.
+  const slowBonus = clamp((19.5 - strikeResult.speed) / 6, 0, 1) * 0.42;
+  let guessRight = random() < read + slowBonus + (tells.obvious ? 0.15 : 0);
+  let dive;
+  if (stays) {
+    dive = { x: clamp(atKeeper.x, -0.6, 0.6) * (guessRight ? 1 : 0.2), y: clamp(atKeeper.y, 0.3, 2.0) };
+  } else if (guessRight) {
+    // The slower the ball, the more precisely the keeper can adjust his dive.
+    const miss = 0.1 + 0.3 * clamp((strikeResult.speed - 15) / 11, 0, 1);
+    dive = {
+      x: atKeeper.x + gaussian(random) * miss,
+      y: clamp(atKeeper.y + gaussian(random) * miss * 0.8, 0.15, 2.35),
+    };
+    if (Math.abs(dive.x) < 0.9) dive.x = Math.sign(dive.x || 1) * 0.9 + gaussian(random) * 0.1;
+  } else {
+    const side = -(Math.sign(atKeeper.x) || (random() < 0.5 ? 1 : -1));
+    dive = { x: side * lerp(1.6, 3.0, random()), y: lerp(0.3, 1.9, random()) };
+  }
+  // Keepers commit at or just before contact; the best wait a touch longer.
+  const delay = lerp(-0.08, 0.06, random()) + (difficulty === "extreme" ? 0.03 : 0);
+  // Time from the dive's start until the ball reaches the keeper's line.
+  const arrival = Math.max(0.2, t - delay);
+  return { target: dive, delay, guessRight, stays, arrival: guessRight || stays ? arrival : undefined };
+}
