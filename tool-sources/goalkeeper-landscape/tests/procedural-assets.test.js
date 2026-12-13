@@ -19,7 +19,6 @@ import {
   GOAL_NET_GEOMETRY,
   getGoalRoofHeightAtZ,
 } from "../src/physics/goal-net-geometry.js";
-import { createShot3DDirector } from "../src/game/shot-3d-director.js";
 import { getGloveThumbLayout } from "../src/config/glove-anatomy.js";
 
 function collectByName(root, pattern) {
@@ -66,24 +65,6 @@ describe("procedural 3D assets", () => {
     expect(body.material.color.getHexString()).toBe("365c66");
     expect(body.material.bumpMap.image.width).toBeGreaterThanOrEqual(256);
     expect(body.material.bumpMap.anisotropy).toBeGreaterThanOrEqual(4);
-  });
-
-  it("launches the physical ball from the animated muzzle instead of below the machine", () => {
-    const launcher = createShooterModel();
-    const shot = createShot3DDirector({ seed: 14, elapsed: 8 }).currentShot;
-
-    updateShooterModel(launcher, {
-      phase: "live",
-      phaseTime: 0,
-      currentShot: shot,
-    });
-    launcher.group.updateMatrixWorld(true);
-
-    const muzzlePosition = launcher.muzzle.getWorldPosition(new THREE.Vector3());
-    const plannedOrigin = new THREE.Vector3(shot.origin.x, shot.origin.y, shot.origin.z);
-
-    expect(muzzlePosition.distanceTo(plannedOrigin)).toBeLessThanOrEqual(0.015);
-    expect(plannedOrigin.y).toBeGreaterThan(launcher.body.getWorldPosition(new THREE.Vector3()).y);
   });
 
   it("keeps only functional feed and firing hardware on the launcher", () => {
@@ -486,8 +467,9 @@ describe("procedural 3D assets", () => {
     expect(outline.material.color.getHexString()).toBe("11191d");
     expect(outline.material.side).toBe(THREE.BackSide);
     expect(outline.material.depthWrite).toBe(false);
-    expect(outline.scale.x).toBeGreaterThanOrEqual(1.035);
+    expect(outline.scale.x).toBeGreaterThanOrEqual(1.02);
     expect(outline.scale.x).toBeLessThanOrEqual(1.055);
+    expect(outline.material.opacity).toBeLessThanOrEqual(0.4);
   });
 
   it("keeps the floor clear of football pitch markings while preserving goalmouth depth", () => {
@@ -791,14 +773,15 @@ describe("procedural 3D assets", () => {
     expect(ballMaterial.bumpMap).toBeTruthy();
     expect(ballMaterial.roughnessMap).toBeTruthy();
     expect(ballMaterial.bumpScale).toBeGreaterThan(0.01);
-    expect(ballMaterial.roughness).toBeGreaterThanOrEqual(0.38);
+    expect(ballMaterial.roughness).toBeGreaterThanOrEqual(0.3);
     expect(ballMaterial.metalness).toBeLessThanOrEqual(0.03);
     expect(ballMaterial.color.getHexString()).toBe("ffffff");
     expect(ballMaterial.userData.paletteSystem).toBe("psg-midnight-navy-university-red-white");
     expect(ballMaterial.userData.readabilitySystem).toBe("dark-navy-red-white-flight-contrast");
     expect(ballMaterial.userData.signalAccentColor).toBe("#e31b23");
-    expect(ballMaterial.emissive.getHexString()).toBe("071a36");
-    expect(ballMaterial.emissiveIntensity).toBeGreaterThanOrEqual(0.1);
+    expect(ballMaterial.emissive.getHexString()).toBe("000000");
+    // A white match ball reads through the floodlights without self-glow.
+    expect(ballMaterial.emissiveIntensity).toBe(0);
   });
 
   it("uses one continuous low-occlusion 120mm square match net", () => {

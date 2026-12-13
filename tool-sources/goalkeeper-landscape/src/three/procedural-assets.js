@@ -760,71 +760,6 @@ export function getClassicFootballPanelLayout(width = 1024, height = 512) {
   };
 }
 
-function drawFootballPentagon(ctx, panel, width, allowWrap = true) {
-  var points = Array.from({ length: 5 }, (_, index) => {
-    var angle = panel.rotation + (index / 5) * Math.PI * 2;
-    return {
-      x: panel.x + Math.cos(angle) * panel.radius,
-      y: panel.y + Math.sin(angle) * panel.radius,
-    };
-  });
-
-  ctx.beginPath();
-  points.forEach((point, index) => {
-    if (index === 0) ctx.moveTo(point.x, point.y);
-    else ctx.lineTo(point.x, point.y);
-  });
-  ctx.closePath();
-  var panelGradient = ctx.createRadialGradient(
-    panel.x - panel.radius * 0.22,
-    panel.y - panel.radius * 0.28,
-    panel.radius * 0.08,
-    panel.x,
-    panel.y,
-    panel.radius,
-  );
-  if (panel.signalAccent) {
-    panelGradient.addColorStop(0, "#f14b55");
-    panelGradient.addColorStop(0.58, FOOTBALL_SIGNAL_COLOR);
-    panelGradient.addColorStop(1, "#970817");
-  } else {
-    panelGradient.addColorStop(0, "#1b4d86");
-    panelGradient.addColorStop(0.58, "#0d315f");
-    panelGradient.addColorStop(1, "#041127");
-  }
-  ctx.fillStyle = panelGradient;
-  ctx.fill();
-  ctx.strokeStyle = panel.signalAccent ? "rgba(255,255,255,0.96)" : "rgba(224,235,250,0.9)";
-  ctx.lineWidth = panel.signalAccent ? 6.4 : 5.2;
-  ctx.stroke();
-
-  points.forEach((point, index) => {
-    var angle = panel.rotation + (index / 5) * Math.PI * 2;
-    var outerRadius = panel.radius * 1.72;
-    var outerX = panel.x + Math.cos(angle) * outerRadius;
-    var outerY = panel.y + Math.sin(angle) * outerRadius;
-    ctx.beginPath();
-    ctx.moveTo(point.x, point.y);
-    ctx.quadraticCurveTo(
-      panel.x + Math.cos(angle + 0.16) * panel.radius * 1.32,
-      panel.y + Math.sin(angle + 0.16) * panel.radius * 1.32,
-      outerX,
-      outerY,
-    );
-    ctx.strokeStyle = panel.signalAccent && index % 2 === 0
-      ? "rgba(227, 27, 35, 0.96)"
-      : "rgba(230, 239, 252, 0.8)";
-    ctx.lineWidth = panel.signalAccent && index % 2 === 0 ? 5.2 : 3.8;
-    ctx.stroke();
-  });
-
-  if (allowWrap && panel.x < panel.radius * 1.8) {
-    drawFootballPentagon(ctx, { ...panel, x: panel.x + width }, width, false);
-  } else if (panel.x > width - panel.radius * 1.8) {
-    drawFootballPentagon(ctx, { ...panel, x: panel.x - width }, width, false);
-  }
-}
-
 export function createFootballTexture() {
   if (typeof document === "undefined" || !document.createElement) {
     return createFallbackFootballTexture();
@@ -835,43 +770,79 @@ export function createFootballTexture() {
   canvas.height = 512;
   var ctx = canvas.getContext("2d");
   var layout = getClassicFootballPanelLayout(canvas.width, canvas.height);
-  var baseGradient = ctx.createLinearGradient(0, 0, 0, canvas.height);
-  baseGradient.addColorStop(0, "#0d2c58");
-  baseGradient.addColorStop(0.24, "#081f3f");
-  baseGradient.addColorStop(0.7, FOOTBALL_PRIMARY_COLOR);
-  baseGradient.addColorStop(1, "#041127");
-  ctx.fillStyle = baseGradient;
-  ctx.fillRect(0, 0, canvas.width, canvas.height);
-
-  ctx.lineCap = "round";
-  ctx.lineJoin = "round";
-  layout.darkPanels.forEach((panel) => drawFootballPentagon(ctx, panel, canvas.width));
-
-  ctx.globalAlpha = 0.2;
-  ctx.strokeStyle = "#bfd6f4";
-  ctx.lineWidth = 1.5;
-  for (var scuff = 0; scuff < 28; scuff += 1) {
-    var sx = 44 + ((scuff * 83) % 930);
-    var sy = 38 + ((scuff * 97) % 430);
-    var length = 12 + (scuff % 5) * 6;
+  void layout;
+  var W = canvas.width;
+  var H = canvas.height;
+  // Modern thermo-bonded match ball: white shell, curved graphic bands.
+  var base = ctx.createLinearGradient(0, 0, 0, H);
+  base.addColorStop(0, "#f7f8fb");
+  base.addColorStop(0.5, "#ffffff");
+  base.addColorStop(1, "#e9ecf2");
+  ctx.fillStyle = base;
+  ctx.fillRect(0, 0, W, H);
+  function band(offset, amp, freq, thickness, color, alpha) {
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.fillStyle = color;
+    for (var copy = -1; copy <= 1; copy += 1) {
+      ctx.beginPath();
+      for (var x = 0; x <= W; x += 8) {
+        var y = H * 0.5 + Math.sin((x / W) * Math.PI * 2 * freq + offset) * amp;
+        if (x === 0) ctx.moveTo(x + copy * W, y - thickness);
+        else ctx.lineTo(x + copy * W, y - thickness * (0.55 + 0.45 * Math.sin((x / W) * Math.PI * 4 + offset)));
+      }
+      for (var x2 = W; x2 >= 0; x2 -= 8) {
+        var y2 = H * 0.5 + Math.sin((x2 / W) * Math.PI * 2 * freq + offset) * amp;
+        ctx.lineTo(x2 + copy * W, y2 + thickness * (0.55 + 0.45 * Math.sin((x2 / W) * Math.PI * 4 + offset)));
+      }
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+  band(0.3, H * 0.28, 3, 15, "#10204a", 0.95);
+  band(2.4, H * 0.3, 3, 9, "#e8412c", 0.95);
+  band(4.1, H * 0.22, 3, 6, "#f2b705", 0.9);
+  // Panel seams.
+  ctx.strokeStyle = "rgba(120,130,150,0.55)";
+  ctx.lineWidth = 2;
+  for (var seam = 0; seam < 4; seam += 1) {
     ctx.beginPath();
-    ctx.moveTo(sx, sy);
-    ctx.quadraticCurveTo(sx + length * 0.38, sy - 6 + (scuff % 4) * 4, sx + length, sy + (scuff % 3) * 3);
+    for (var sx2 = 0; sx2 <= W; sx2 += 6) {
+      var sy2 = H * (0.2 + seam * 0.2) + Math.sin((sx2 / W) * Math.PI * 4 + seam * 1.7) * H * 0.07;
+      if (sx2 === 0) ctx.moveTo(sx2, sy2);
+      else ctx.lineTo(sx2, sy2);
+    }
+    ctx.stroke();
+  }
+  for (var meridian = 0; meridian < 6; meridian += 1) {
+    var mx = (meridian / 6) * W;
+    ctx.beginPath();
+    ctx.moveTo(mx, H * 0.08);
+    ctx.bezierCurveTo(mx + 40, H * 0.35, mx - 40, H * 0.65, mx, H * 0.92);
+    ctx.stroke();
+  }
+  // Light scuffing.
+  ctx.globalAlpha = 0.12;
+  ctx.strokeStyle = "#7d8696";
+  ctx.lineWidth = 1.2;
+  for (var scuff = 0; scuff < 34; scuff += 1) {
+    var scx = 44 + ((scuff * 83) % 930);
+    var scy = 38 + ((scuff * 97) % 430);
+    var len = 10 + (scuff % 5) * 5;
+    ctx.beginPath();
+    ctx.moveTo(scx, scy);
+    ctx.quadraticCurveTo(scx + len * 0.38, scy - 5 + (scuff % 4) * 3, scx + len, scy + (scuff % 3) * 3);
     ctx.stroke();
   }
   ctx.globalAlpha = 1;
-
+  ctx.font = "900 28px 'Arial Black', Arial, sans-serif";
+  ctx.fillStyle = "#10204a";
+  ctx.fillText("MATCH", 600, 150);
   ctx.beginPath();
-  ctx.arc(574, 248, 9, 0, Math.PI * 2);
-  ctx.fillStyle = "#020711";
+  ctx.arc(300, 256, 7, 0, Math.PI * 2);
+  ctx.fillStyle = "#c9ced8";
   ctx.fill();
-  ctx.beginPath();
-  ctx.arc(574, 248, 4, 0, Math.PI * 2);
-  ctx.fillStyle = FOOTBALL_HIGHLIGHT_COLOR;
-  ctx.fill();
-  ctx.strokeStyle = "rgba(227,27,35,0.88)";
-  ctx.lineWidth = 2;
-  ctx.stroke();
 
   var texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
@@ -900,10 +871,10 @@ export function createFootballMaterial() {
     bumpMap: createFootballSurfaceMap("bump"),
     bumpScale: 0.018,
     roughnessMap: createFootballSurfaceMap("roughness"),
-    roughness: 0.4,
-    metalness: 0.015,
-    emissive: FOOTBALL_PRIMARY_COLOR,
-    emissiveIntensity: 0.12,
+    roughness: 0.34,
+    metalness: 0.0,
+    emissive: "#000000",
+    emissiveIntensity: 0,
   });
   material.userData.materialPipelineSystem = "procedural-match-ball-pbr";
   material.userData.paletteSystem = FOOTBALL_PALETTE_SYSTEM;
@@ -920,13 +891,13 @@ export function createFootballReadabilityOutline(geometry) {
     new THREE.MeshBasicMaterial({
       color: "#11191d",
       transparent: true,
-      opacity: 0.82,
+      opacity: 0.32,
       side: THREE.BackSide,
       depthWrite: false,
     }),
   );
   outline.name = "football-readability-outline";
-  outline.scale.setScalar(1.044);
+  outline.scale.setScalar(1.03);
   outline.renderOrder = 11;
   outline.userData.readabilitySystem = "thin-charcoal-ball-silhouette";
   outline.userData.visualPurpose = "separate-ball-from-light-net-sky-and-goal-frame";
@@ -1556,7 +1527,7 @@ export function createGoalAndNet() {
     return object;
   }
 
-  var frameMaterial = new THREE.MeshStandardMaterial({ color: "#f5fff7", roughness: 0.34, metalness: 0.04 });
+  var frameMaterial = new THREE.MeshPhysicalMaterial({ color: "#dfe3e1", roughness: 0.3, metalness: 0.0, clearcoat: 0.6, clearcoatRoughness: 0.2, envMapIntensity: 0.6 });
   function markGoalFrameSegment(object, segmentName) {
     var segment = GOAL_FRAME_SEGMENTS.find((item) => item.name === segmentName);
     object.userData.goalFrameSegment = segmentName;
@@ -3897,14 +3868,15 @@ const DEFAULT_GLOVE_VISUAL_PROFILE = {
   label: "Hybrid Claw",
   visualStyle: "authentic-negative-roll-hybrid-goalkeeper-glove",
   cutSystem: "negative-roll-hybrid",
-  backhandColor: "#424e52",
-  backhandSecondaryColor: "#586467",
-  latexColor: "#f3efe4",
-  gussetColor: "#24282a",
-  strikeColor: "#d84d36",
-  seamColor: "#717e7c",
-  cuffColor: "#38464a",
-  strapColor: "#252a2d",
+  // Matches the player's own keeper kit (lime and black) seen in replays.
+  backhandColor: "#191c22",
+  backhandSecondaryColor: "#2a2f37",
+  latexColor: "#f3f2ea",
+  gussetColor: "#14161b",
+  strikeColor: "#c9f03b",
+  seamColor: "#5d6570",
+  cuffColor: "#191c22",
+  strapColor: "#c9f03b",
   palmWidth: GLOVE_ANATOMY.palmWidth,
   palmHeight: GLOVE_ANATOMY.palmHeight,
   palmTopWidth: GLOVE_ANATOMY.palmTopWidth,

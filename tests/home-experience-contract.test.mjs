@@ -11,6 +11,7 @@ const thinkingSection = await readFile(new URL("../src/components/home/HomeThink
 const thinkingLab = await readFile(new URL("../src/components/thinking/ThinkingLabIndex.tsx", import.meta.url), "utf8");
 const thinkingLabContent = await readFile(new URL("../src/lib/data/thinkingLabContent.ts", import.meta.url), "utf8");
 const contactSection = await readFile(new URL("../src/components/home/HomeContactSection.tsx", import.meta.url), "utf8");
+const siteConfigSource = await readFile(new URL("../src/lib/config/site.ts", import.meta.url), "utf8");
 const globalStyles = await readStylesheet("globals");
 const homeStyles = await readStylesheet("home");
 // What the home route loads, in cascade order: globals.css, then home.css.
@@ -131,8 +132,9 @@ test("home hero returns to a split Lucas plus product-stage layout", () => {
   assert.match(hero, /经营问题[\s\S]*财务模型[\s\S]*可视化分析[\s\S]*分析判断[\s\S]*业务结论/);
   assert.doesNotMatch(hero, /把经营问题，变成可计算的判断/);
   assert.doesNotMatch(hero, /<span className="home-headline-mark">从问题进入模型<\/span>/);
-  assert.match(hero, /Lucas Yin/);
+  assert.match(hero, /Lucas<br \/>Yin/);
   assert.match(hero, /Lucas Yin · 财务 BP/);
+  assert.doesNotMatch(hero, /殷鹏焘/);
   assert.match(hero, /用模型穿透业务，用工具精简判断/);
   assert.doesNotMatch(hero, /用模型理解业务，用工具沉淀判断/);
   assert.match(hero, /这里收录我持续打磨的财务模型、分析方法和 AI 实践。/);
@@ -569,8 +571,6 @@ test("contact section reads Lucas contact details from site config", () => {
   assert.doesNotMatch(contactSection, new RegExp("\\u6c7d\\u8f66\\u51fa\\u6d77", "u"));
   assert.match(contactSection, /经营分析 · 财务模型 · AI 实践/);
   assert.match(contactSection, /siteConfig\.links\?\.email/);
-  assert.match(contactSection, /siteConfig\.links\?\.phone/);
-  assert.match(contactSection, /href=\{`tel:\$\{siteConfig\.links\?\.phone\}`\}/);
-  assert.doesNotMatch(contactSection, /15140319603/);
-  assert.match(contactSection, /电话/);
+  assert.doesNotMatch(contactSection, /tel:|电话|微信|WECHAT|殷鹏焘/);
+  assert.doesNotMatch(siteConfigSource, /phone|殷鹏焘|Yinpengtao/);
 });

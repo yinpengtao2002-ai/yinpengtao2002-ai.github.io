@@ -136,6 +136,76 @@ export function createAudioEngine(root = window) {
   var contextUnavailable = false;
   var pendingCues = new Set();
   var loads = new AbortController();
+  var crowd = null;
+  var CROWD_BASE_GAIN = 0.045;
+
+  // A synthesized stadium crowd bed: filtered noise that murmurs under play
+  // and swells on goals and saves. Optional: skipped if the API is missing.
+  function startCrowd(ctx) {
+    if (crowd || !ctx?.createBuffer || !ctx.createBufferSource || !ctx.createBiquadFilter || !ctx.createGain) return;
+    try {
+      var seconds = 3;
+      var rate = ctx.sampleRate || 44100;
+      var buffer = ctx.createBuffer(2, Math.floor(seconds * rate), rate);
+      for (var channel = 0; channel < 2; channel += 1) {
+        var data = buffer.getChannelData(channel);
+        var last = 0;
+        for (var i = 0; i < data.length; i += 1) {
+          // Brownish noise with slow swells reads as a distant crowd.
+          last = (last + 0.02 * (Math.random() * 2 - 1)) / 1.02;
+          var swell = 0.7 + 0.3 * Math.sin((i / rate) * Math.PI * 2 * (0.33 + channel * 0.07));
+          data[i] = last * 3.2 * swell;
+        }
+      }
+      var source = ctx.createBufferSource();
+      source.buffer = buffer;
+      source.loop = true;
+      var band = ctx.createBiquadFilter();
+      band.type = "bandpass";
+      band.frequency.value = 720;
+      band.Q.value = 0.55;
+      var gain = ctx.createGain();
+      gain.gain.value = 0;
+      source.connect(band);
+      band.connect(gain);
+      gain.connect(ctx.destination);
+      source.start(ctx.currentTime || 0);
+      crowd = { source, band, gain };
+      syncCrowdGain();
+    } catch {
+      crowd = null;
+    }
+  }
+
+  function syncCrowdGain(target) {
+    if (!crowd || !context) return;
+    var now = context.currentTime || 0;
+    var value = !enabled || musicPaused || !musicWanted ? 0 : target ?? CROWD_BASE_GAIN;
+    try {
+      crowd.gain.gain.cancelScheduledValues?.(now);
+      crowd.gain.gain.setTargetAtTime?.(value, now, 0.25);
+    } catch { /* Audio is optional. */ }
+  }
+
+  function swellCrowd(peak, hold = 1.6, pitch = 720) {
+    if (!crowd || !context || !enabled || musicPaused) return;
+    var now = context.currentTime || 0;
+    try {
+      var g = crowd.gain.gain;
+      g.cancelScheduledValues?.(now);
+      g.setTargetAtTime?.(peak, now, 0.08);
+      g.setTargetAtTime?.(CROWD_BASE_GAIN, now + hold, 0.9);
+      crowd.band.frequency.setTargetAtTime?.(pitch, now, 0.1);
+      crowd.band.frequency.setTargetAtTime?.(720, now + hold, 0.9);
+    } catch { /* Audio is optional. */ }
+  }
+
+  function stopCrowd() {
+    var current = crowd;
+    crowd = null;
+    if (!current) return;
+    try { current.source.stop(context?.currentTime || 0); } catch { /* already stopped */ }
+  }
 
   function getContext() {
     if (disposed || !enabled || !AudioContextCtor || contextUnavailable) return null;
@@ -293,6 +363,7 @@ export function createAudioEngine(root = window) {
       musicGain = gain;
       syncMusicGain();
       source.start(ctx.currentTime || 0, MUSIC_ASSET.loopStart);
+      startCrowd(ctx);
       source.onended = () => {
         if (musicSource !== source) return;
         musicSource = null;
@@ -307,10 +378,12 @@ export function createAudioEngine(root = window) {
     musicPaused = Boolean(paused);
     if (musicPaused) cancelCues();
     syncMusicGain();
+    syncCrowdGain();
   }
 
   function stopMusic() {
     musicWanted = false;
+    stopCrowd();
     var source = musicSource;
     musicSource = null;
     musicGain = null;
@@ -401,6 +474,9 @@ export function createAudioEngine(root = window) {
     var schedule = root.setTimeout || (typeof setTimeout !== "undefined" ? setTimeout : null);
 
     if (enabled) pulseHaptic(eventName);
+    if (/goal/.test(eventName) && !/miss/.test(eventName)) swellCrowd(0.3, 2.2, 900);
+    else if (/save/.test(eventName)) swellCrowd(0.22, 1.5, 820);
+    else if (/miss|frame/.test(eventName)) swellCrowd(0.16, 1.0, 430);
     plan.forEach((cue) => {
       var delayMs = Math.max(0, Math.round((cue.delay || 0) * 1000));
       if (delayMs > 0 && schedule) {
@@ -440,6 +516,7 @@ export function createAudioEngine(root = window) {
       if (musicWanted) startMusic();
     } else cancelCues();
     syncMusicGain();
+    syncCrowdGain();
     return enabled;
   }
 

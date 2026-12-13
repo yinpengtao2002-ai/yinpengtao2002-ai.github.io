@@ -9,12 +9,12 @@ export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
   applicationName: "Lucas Yin",
   title: {
-    default: "Lucas Yin (殷鹏焘) | Financial Modeling & AI",
-    template: "%s | Lucas Yin (殷鹏焘)",
+    default: "Lucas Yin | Financial Modeling & AI",
+    template: "%s | Lucas Yin",
   },
-  description: "殷鹏焘 (Lucas Yin) — Financial Modeling & AI. Driven by a passion for solving real-world problems with technology.",
-  keywords: ["Lucas Yin", "殷鹏焘", "殷鹏焘个人网站", "financial modeling", "财务建模", "AI", "data analysis", "full-stack development"],
-  authors: [{ name: "Lucas Yin (殷鹏焘)" }],
+  description: "Lucas Yin — Financial Modeling & AI. Driven by a passion for solving real-world problems with technology.",
+  keywords: ["Lucas Yin", "financial modeling", "财务建模", "AI", "data analysis", "full-stack development"],
+  authors: [{ name: "Lucas Yin" }],
   manifest: "/manifest.webmanifest",
   icons: {
     icon: [
@@ -30,8 +30,8 @@ export const metadata: Metadata = {
     statusBarStyle: "default",
   },
   openGraph: {
-    title: "Lucas Yin (殷鹏焘) | Financial Modeling & AI",
-    description: "殷鹏焘 (Lucas Yin) — Financial Modeling & AI. Driven by a passion for solving real-world problems with technology.",
+    title: "Lucas Yin | Financial Modeling & AI",
+    description: "Lucas Yin — Financial Modeling & AI. Driven by a passion for solving real-world problems with technology.",
     url: SITE_URL,
     siteName: "Lucas Yin",
     locale: "zh_CN",
@@ -47,8 +47,8 @@ export const metadata: Metadata = {
   },
   twitter: {
     card: "summary_large_image",
-    title: "Lucas Yin (殷鹏焘) | Financial Modeling & AI",
-    description: "殷鹏焘 (Lucas Yin) — Financial Modeling & AI. Driven by a passion for solving real-world problems with technology.",
+    title: "Lucas Yin | Financial Modeling & AI",
+    description: "Lucas Yin — Financial Modeling & AI. Driven by a passion for solving real-world problems with technology.",
     images: ["/images/og/lucas-yin-financial-modeling-ai.png"],
   },
   verification: {

@@ -36,7 +36,7 @@ test("page metadata relies on the root brand suffix and publishes one explicit s
   }
 
   const layout = await readFile(path.join(root, "src/app/layout.tsx"), "utf8");
-  assert.match(layout, /template:\s*"%s \| Lucas Yin \(殷鹏焘\)"/);
+  assert.match(layout, /template:\s*"%s \| Lucas Yin"/);
   assert.match(layout, /url:\s*"\/images\/og\/lucas-yin-financial-modeling-ai\.png"/);
   assert.match(layout, /width:\s*1200/);
   assert.match(layout, /height:\s*630/);

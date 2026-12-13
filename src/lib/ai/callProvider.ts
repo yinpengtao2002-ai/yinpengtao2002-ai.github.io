@@ -164,7 +164,7 @@ export function providerRequestInit(
     headers: {
       "Content-Type": "application/json",
       Authorization: `Bearer ${provider.apiKey}`,
-      "User-Agent": "Mozilla/5.0 (compatible; YinPengtaoWebsite/1.0)",
+      "User-Agent": "Mozilla/5.0 (compatible; LucasWebsite/1.0)",
       Accept: accept,
     },
     body: JSON.stringify({ model: provider.model, ...body }),

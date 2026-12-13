@@ -164,7 +164,9 @@ describe("Rapier goalkeeper world", () => {
 
     expect(ball.live).toBe(true);
     expect(ball.position.z).toBeGreaterThan(shot.origin.z);
-    expect(ball.velocity.z).toBeGreaterThan(30);
+    // A penalty from 11 m: real match pace, not a machine-gun launcher.
+    expect(ball.velocity.z).toBeGreaterThan(12);
+    expect(ball.velocity.z).toBeLessThan(32);
 
     world.dispose();
   });
@@ -871,10 +873,10 @@ describe("Rapier goalkeeper world", () => {
     const ball = world.getBallState();
 
     expect(shot.shotVariant).toBe("frame");
-    expect(shot.easterEggPart).toBe("left-post");
+    expect(["left-post", "right-post"]).toContain(shot.easterEggPart);
     expect(ball.outcome).toBe("missed");
     expect(ball.lastContact?.type).toBe("frame");
-    expect(ball.lastContact?.part).toBe("left-post");
+    expect(ball.lastContact?.part).toBe(shot.easterEggPart);
 
     world.dispose();
   });

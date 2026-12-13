@@ -166,7 +166,7 @@ async function proxyToPublicStudyCardsApi(body: {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
-      "User-Agent": "Mozilla/5.0 (compatible; YinPengtaoWebsiteLocalPreview/1.0)",
+      "User-Agent": "Mozilla/5.0 (compatible; LucasWebsiteLocalPreview/1.0)",
     },
     body: JSON.stringify(body),
     signal,

@@ -154,10 +154,10 @@ test("goalkeeper landscape game is exposed as a thinking lab tool", async () => 
     new URL("../public/tools/goalkeeper-landscape/manifest.webmanifest", import.meta.url),
     "utf8"
   ));
-  const gameScriptPath = new URL("../public/tools/goalkeeper-landscape/assets/index-Cv_0ntym.js", import.meta.url);
+  const gameScriptPath = new URL("../public/tools/goalkeeper-landscape/assets/index-CYyDieOy.js", import.meta.url);
   const gameScript = await stat(gameScriptPath);
   const gameScriptSource = await readFile(gameScriptPath, "utf8");
-  const gameStylePath = new URL("../public/tools/goalkeeper-landscape/assets/index-CxZx5ylU.css", import.meta.url);
+  const gameStylePath = new URL("../public/tools/goalkeeper-landscape/assets/index-DhRuZvfa.css", import.meta.url);
   const gameStyles = await stat(gameStylePath);
   const gameStyleSource = await readFile(gameStylePath, "utf8");
   const gameDir = new URL("../public/tools/goalkeeper-landscape/", import.meta.url);
@@ -166,19 +166,6 @@ test("goalkeeper landscape game is exposed as a thinking lab tool", async () => 
   assert.equal(new URL(release.file, gameDir).href, gameScriptPath.href);
   assert.equal(new URL(release.css[0], gameDir).href, gameStylePath.href);
   const gameWasm = await stat(new URL("../public/tools/goalkeeper-landscape/vendor/rapier_wasm3d_bg.wasm", import.meta.url));
-  const environmentManifest = await readFile(
-    new URL("../public/tools/goalkeeper-landscape/assets/environment/SOURCES.md", import.meta.url),
-    "utf8"
-  );
-  const environmentHdr = await stat(
-    new URL("../public/tools/goalkeeper-landscape/assets/environment/autumn-field-puresky-1k.hdr", import.meta.url)
-  );
-  const courtNormal = await stat(
-    new URL("../public/tools/goalkeeper-landscape/assets/environment/clean-asphalt-normal-gl-1k.jpg", import.meta.url)
-  );
-  const courtRoughness = await stat(
-    new URL("../public/tools/goalkeeper-landscape/assets/environment/clean-asphalt-roughness-1k.jpg", import.meta.url)
-  );
   const musicTrack = await stat(
     new URL("../public/tools/goalkeeper-landscape/audio/mixkit-sports-rock-78.mp3", import.meta.url)
   );
@@ -192,7 +179,7 @@ test("goalkeeper landscape game is exposed as a thinking lab tool", async () => 
   assert.match(goalkeeperPage, /GOALKEEPER_SCRIPT_SRC/);
   assert.match(goalkeeperPage, /GOALKEEPER_STYLESHEET_HREF/);
   assert.match(goalkeeperPage, /manifest:\s*"\/tools\/goalkeeper-landscape\/manifest\.webmanifest"/);
-  assert.match(goalkeeperRuntime, /index-Cv_0ntym\.js/);
+  assert.match(goalkeeperRuntime, /index-CYyDieOy\.js/);
   assert.match(goalkeeperRuntime, /goalkeeperRuntime/);
   assert.match(goalkeeperRuntime, /dispose\?\.\(\)/);
   assert.match(goalkeeperRuntime, /goalkeeperActiveMountId/);
@@ -201,7 +188,7 @@ test("goalkeeper landscape game is exposed as a thinking lab tool", async () => 
   assert.match(gameScriptSource, /goalkeeperRuntimeMountId/);
   assert.match(gameScriptSource, /hardware-msaa-plus-smaa/);
   assert.match(gameScriptSource, /adaptive-retina-render-target/);
-  assert.match(goalkeeperPage, /index-CxZx5ylU\.css/);
+  assert.match(goalkeeperPage, /index-DhRuZvfa\.css/);
   assert.match(goalkeeperPage, /开始后自动横屏/);
   assert.match(goalkeeperPage, /screen-orientation/);
   assert.match(goalkeeperPage, /x5-orientation/);
@@ -262,8 +249,8 @@ test("goalkeeper landscape game is exposed as a thinking lab tool", async () => 
   assert.match(thinkingClient, /横屏守门挑战/);
   assert.deepEqual({ ...getRouteChrome("/tools/goalkeeper-landscape/") }, { navigation: false, assistant: false, decorations: false });
   assert.ok(sitemapUrls.includes(siteUrl("/tools/goalkeeper-landscape")));
-  assert.match(gameIndex, /\/tools\/goalkeeper-landscape\/assets\/index-Cv_0ntym\.js/);
-  assert.match(gameIndex, /\/tools\/goalkeeper-landscape\/assets\/index-CxZx5ylU\.css/);
+  assert.match(gameIndex, /\/tools\/goalkeeper-landscape\/assets\/index-CYyDieOy\.js/);
+  assert.match(gameIndex, /\/tools\/goalkeeper-landscape\/assets\/index-DhRuZvfa\.css/);
   assert.match(gameIndex, /\/tools\/goalkeeper-landscape\/manifest\.webmanifest/);
   assert.equal(gameManifest.display, "fullscreen");
   assert.equal(gameManifest.orientation, "landscape");
@@ -307,15 +294,10 @@ test("goalkeeper landscape game is exposed as a thinking lab tool", async () => 
   assert.match(gameScriptSource, /professional-goalkeeper-academy-court/);
   assert.match(gameScriptSource, /micro-speckled-polymer-floor-goalmouth-shadows/);
   assert.match(gameScriptSource, /academy-polymer-training-surface-pbr/);
-  assert.match(gameScriptSource, /poly-haven-cc0-matchday-pbr/);
-  assert.match(gameScriptSource, /autumn-field-puresky-1k\.hdr/);
-  assert.match(gameScriptSource, /clean-asphalt-normal-gl-1k\.jpg/);
-  assert.match(gameScriptSource, /clean-asphalt-roughness-1k\.jpg/);
-  assert.match(environmentManifest, /Poly Haven/);
-  assert.match(environmentManifest, /CC0 1\.0/);
-  assert.ok(environmentHdr.size > 1_000_000);
-  assert.ok(courtNormal.size > 700_000);
-  assert.ok(courtRoughness.size > 600_000);
+  assert.doesNotMatch(gameScriptSource, /poly-haven-cc0-matchday-pbr/);
+  assert.doesNotMatch(gameScriptSource, /autumn-field-puresky-1k\.hdr/);
+  assert.doesNotMatch(gameScriptSource, /clean-asphalt-normal-gl-1k\.jpg/);
+  assert.doesNotMatch(gameScriptSource, /clean-asphalt-roughness-1k\.jpg/);
   assert.ok(musicTrack.size > 1_000_000);
   assert.match(audioSources, /Sports Rock/);
   assert.match(audioSources, /Ahjay Stelino/);
@@ -338,8 +320,8 @@ test("goalkeeper landscape game is exposed as a thinking lab tool", async () => 
   assert.match(gameScriptSource, /purpose-built-launcher-service-zone/);
   assert.match(gameScriptSource, /training-lane-ball-rack/);
   assert.match(gameScriptSource, /training-lane-control-cabinet/);
-  assert.match(gameScriptSource, /cohesive-autonomous-ball-launcher/);
-  assert.match(gameScriptSource, /feed-aim-launch-without-operator-clutter/);
+  assert.doesNotMatch(gameScriptSource, /cohesive-autonomous-ball-launcher/);
+  assert.doesNotMatch(gameScriptSource, /feed-aim-launch-without-operator-clutter/);
   assert.match(gameScriptSource, /rounded-posts-with-tensioned-net/);
   assert.match(gameScriptSource, /warm-stadium-three-point/);
   assert.match(gameScriptSource, /three-sky-atmospheric-training-ground/);
@@ -420,12 +402,12 @@ test("goalkeeper landscape game is exposed as a thinking lab tool", async () => 
   assert.doesNotMatch(gameScriptSource, /field-keeper-stance-scuff/);
   assert.doesNotMatch(gameScriptSource, /field-boot-scuff/);
   assert.doesNotMatch(gameScriptSource, /field-line-chalk-dust/);
-  const terrace = await stat(new URL("./environment/floodlit-terrace.webp", gameScriptPath));
-  assert.ok(terrace.size > 0 && terrace.size < 300_000);
-  assert.match(gameScriptSource, /floodlit-terrace\.webp/);
+  // The old photo terrace and Poly Haven textures are no longer shipped.
+  await assert.rejects(stat(new URL("./environment/floodlit-terrace.webp", gameScriptPath)));
+  assert.doesNotMatch(gameScriptSource, /floodlit-terrace\.webp/);
   assert.doesNotMatch(gameScriptSource, /stadium-crowd-row/);
   assert.match(gameScriptSource, /stadium-scoreboard/);
-  assert.match(gameScriptSource, /launcher-protective-roll-frame/);
+  assert.doesNotMatch(gameScriptSource, /launcher-protective-roll-frame/);
   assert.match(gameScriptSource, /professional-freestanding-training-goal-kit/);
   assert.match(gameScriptSource, /integrated-white-tube-return-frame/);
   assert.match(gameScriptSource, /integrated-white-return-frame/);
@@ -471,13 +453,13 @@ test("goalkeeper landscape game is exposed as a thinking lab tool", async () => 
   assert.match(gameScriptSource, /glove-fingerback-protection-ridge/);
   assert.match(gameScriptSource, /glove-latex-grip-ridge/);
   assert.match(gameScriptSource, /glove-stitch-bead/);
-  assert.match(gameScriptSource, /pbr-painted-metal-rubber-launcher-materials/);
-  assert.match(gameScriptSource, /three-decalgeometry-launcher-label-wear-kit/);
-  assert.match(gameScriptSource, /procedural-painted-metal-launcher-texture/);
-  assert.match(gameScriptSource, /procedural-gunmetal-launcher-texture/);
-  assert.match(gameScriptSource, /procedural-rubber-tire-launcher-texture/);
-  assert.match(gameScriptSource, /launcher-decal-/);
-  assert.match(gameScriptSource, /three\/addons\/geometries\/DecalGeometry/);
+  assert.doesNotMatch(gameScriptSource, /pbr-painted-metal-rubber-launcher-materials/);
+  assert.doesNotMatch(gameScriptSource, /three-decalgeometry-launcher-label-wear-kit/);
+  assert.doesNotMatch(gameScriptSource, /procedural-painted-metal-launcher-texture/);
+  assert.doesNotMatch(gameScriptSource, /procedural-gunmetal-launcher-texture/);
+  assert.doesNotMatch(gameScriptSource, /procedural-rubber-tire-launcher-texture/);
+  assert.doesNotMatch(gameScriptSource, /launcher-decal-/);
+  assert.doesNotMatch(gameScriptSource, /three\/addons\/geometries\/DecalGeometry/);
   assert.match(gameScriptSource, /glove-ball-contact-pressure-kit/);
   assert.match(gameScriptSource, /feedback-save-pressure-arc/);
   assert.match(gameScriptSource, /close-contact-glove-ball-shockwave/);
@@ -502,15 +484,15 @@ test("goalkeeper landscape game is exposed as a thinking lab tool", async () => 
   assert.match(gameScriptSource, /round-end-audio-cue/);
   assert.match(gameScriptSource, /round-result-summary/);
   assert.match(gameScriptSource, /round-result-performance-tags/);
-  assert.match(gameScriptSource, /animated-launch-bay-with-ball-feed/);
-  assert.match(gameScriptSource, /indexed-rotary-ball-feed-servo/);
-  assert.match(gameScriptSource, /launcher-feed-carousel/);
-  assert.match(gameScriptSource, /launcher-feed-servo-arm/);
-  assert.match(gameScriptSource, /launcher-feed-guide-chute/);
-  assert.match(gameScriptSource, /hydraulic-recoil-aiming-cradle/);
-  assert.match(gameScriptSource, /launcher-recoil-sled/);
-  assert.match(gameScriptSource, /launcher-hydraulic-piston/);
-  assert.match(gameScriptSource, /launcher-muzzle-flash/);
+  assert.doesNotMatch(gameScriptSource, /animated-launch-bay-with-ball-feed/);
+  assert.doesNotMatch(gameScriptSource, /indexed-rotary-ball-feed-servo/);
+  assert.doesNotMatch(gameScriptSource, /launcher-feed-carousel/);
+  assert.doesNotMatch(gameScriptSource, /launcher-feed-servo-arm/);
+  assert.doesNotMatch(gameScriptSource, /launcher-feed-guide-chute/);
+  assert.doesNotMatch(gameScriptSource, /hydraulic-recoil-aiming-cradle/);
+  assert.doesNotMatch(gameScriptSource, /launcher-recoil-sled/);
+  assert.doesNotMatch(gameScriptSource, /launcher-hydraulic-piston/);
+  assert.doesNotMatch(gameScriptSource, /launcher-muzzle-flash/);
   assert.match(gameScriptSource, /match-hud-flow-polish/);
   assert.match(gameScriptSource, /match-state-scorebug-skin/);
   assert.match(gameScriptSource, /match-pressure-hud/);
@@ -547,6 +529,17 @@ test("goalkeeper landscape game is exposed as a thinking lab tool", async () => 
   assert.doesNotMatch(gameScriptSource, /url:\s*"\/audio\//);
   assert.doesNotMatch(gameScriptSource, /arcade/);
   assert.doesNotMatch(gameScriptSource, /compositionPreset/);
+  // Penalty takers, broadcast replays, direction + power shooting and the stadium.
+  assert.match(gameScriptSource, /away-shooter/);
+  assert.match(gameScriptSource, /ai-keeper/);
+  assert.match(gameScriptSource, /shot-direction-arrow/);
+  assert.match(gameScriptSource, /shot-power-button/);
+  assert.match(gameScriptSource, /replay-overlay/);
+  assert.match(gameScriptSource, /taker-cam-frame/);
+  assert.match(gameScriptSource, /matchday-stadium/);
+  assert.match(gameScriptSource, /stadium-crowd/);
+  assert.match(gameStyleSource, /\.shot-controls/);
+  assert.match(gameStyleSource, /\.replay-letterbox/);
   assert.ok(gameScript.size > 1024, "game script should be copied from the Vite dist output");
   assert.ok(gameStyles.size > 1024, "game styles should be copied from the Vite dist output");
   assert.ok(gameWasm.size > 1024, "Rapier wasm should be available to the game runtime");

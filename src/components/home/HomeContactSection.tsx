@@ -1,9 +1,7 @@
 import Link from "next/link";
-import { ArrowUpRight, Linkedin, Mail, MessageCircle, Phone } from "lucide-react";
-import CopyValueButton from "@/components/home/CopyValueButton";
+import { ArrowUpRight, Linkedin, Mail } from "lucide-react";
 import { siteConfig } from "@/lib/config/site";
 
-const WECHAT_ID = "YPT1479239526";
 const LINKEDIN_URL = "https://www.linkedin.com/in/lucasyin2002/";
 
 export default function HomeContactSection() {
@@ -31,30 +29,6 @@ export default function HomeContactSection() {
             </a>
           </li>
           <li>
-            <div className="home-contact-item is-wechat">
-              <span className="home-contact-icon" aria-hidden="true">
-                <MessageCircle />
-              </span>
-              <span className="home-contact-text">
-                <span className="home-contact-label">微信</span>
-                <strong className="home-contact-value">{WECHAT_ID}</strong>
-              </span>
-              <CopyValueButton value={WECHAT_ID} label="微信号" />
-            </div>
-          </li>
-          <li>
-            <a className="home-contact-item is-phone" href={`tel:${siteConfig.links?.phone}`}>
-              <span className="home-contact-icon" aria-hidden="true">
-                <Phone />
-              </span>
-              <span className="home-contact-text">
-                <span className="home-contact-label">电话</span>
-                <strong className="home-contact-value">{siteConfig.links?.phone}</strong>
-              </span>
-              <ArrowUpRight className="home-contact-arrow" aria-hidden="true" />
-            </a>
-          </li>
-          <li>
             <a className="home-contact-item is-linkedin" href={LINKEDIN_URL} target="_blank" rel="noopener noreferrer">
               <span className="home-contact-icon" aria-hidden="true">
                 <Linkedin />
@@ -70,7 +44,7 @@ export default function HomeContactSection() {
       </div>
 
       <div className="home-shell home-contact-bottom">
-        <span>© Lucas Yin · 殷鹏焘</span>
+        <span>© Lucas Yin</span>
         <nav className="home-contact-links" aria-label="页脚导航">
           <Link href="/finance">财务模型</Link>
           <Link href="/thinking-lab">工具与思考</Link>

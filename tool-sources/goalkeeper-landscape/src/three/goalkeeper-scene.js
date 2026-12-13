@@ -1,28 +1,25 @@
 import { setDatasetValue } from "../ui/dataset.js";
 import * as THREE from "three";
-import { createPenaltyEnd } from "./penalty-end.js";
+import { createMatchActors } from "./match-actors.js";
+import { createStadium } from "./stadium.js";
+import { KEEPER_Z as KEEPER_LINE_Z } from "../game/penalty-kick.js";
 import { PENALTY_SPOT } from "../game/player-penalty.js";
-import { createContactShadowGeometry, installTerrace } from "./training-ground.js";
+import { createContactShadowGeometry } from "./training-ground.js";
 import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
 import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
 import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
 import { SMAAPass } from "three/addons/postprocessing/SMAAPass.js";
 import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
+import { ShaderPass } from "three/addons/postprocessing/ShaderPass.js";
 import { Sky } from "three/addons/objects/Sky.js";
-import {
-  REUSABLE_ENVIRONMENT_ASSET_SYSTEM,
-  createReusableEnvironmentAssetPipeline,
-} from "./reusable-environment-assets.js";
 import {
   createFieldGroup,
   createFootballMaterial,
   createFootballReadabilityOutline,
   createGloveMesh,
   createGoalAndNet,
-  createShooterModel,
   getStadiumScoreboardPlan,
   updateStadiumScoreboardTexture,
-  updateShooterModel,
 } from "./procedural-assets.js";
 import { MAX_CONCEDED } from "../config/game-config.js";
 import { GLOVE_MODEL_SCALE } from "../config/glove-anatomy.js";
@@ -121,17 +118,18 @@ export function getRenderQualityPlan(
 
 export const SCENE_TUNING = {
   camera: {
-    fov: 68,
-    position: { x: 0, y: 1.42, z: 9.35 },
-    lookAt: { x: 0, y: 1.16, z: -12 },
+    fov: 26,
+    position: { x: 0, y: 2.6, z: 16.4 },
+    lookAt: { x: 0, y: 1.0, z: -4 },
   },
   portraitCamera: {
-    fov: 74,
-    position: { x: 0, y: 1.34, z: 17.2 },
-    lookAt: { x: 0, y: 1.12, z: -9 },
+    // Narrow screens need a wider lens, but the camera stays in front of the stand.
+    fov: 50,
+    position: { x: 0, y: 2.7, z: 17.0 },
+    lookAt: { x: 0, y: 1.0, z: -4 },
   },
   ball: {
-    radius: 0.12,
+    radius: 0.11,
     haloRadius: 0.24,
     haloInnerRadius: 0.218,
     haloGeometrySystem: "thin-ring-no-ball-shell",
@@ -143,15 +141,15 @@ export const SCENE_TUNING = {
     shadowAirScale: 2.25,
     shadowHeightFade: 1.55,
     shadowStretch: 0.87,
-    baseScale: 0.72,
-    nearScale: 1.32,
-    goalScale: 1.12,
-    deflectedScale: 1.06,
+    baseScale: 1.0,
+    nearScale: 1.12,
+    goalScale: 1.04,
+    deflectedScale: 1.02,
     netReadabilitySystem: "near-net-ball-priority-halo",
     renderOrder: 12,
     haloRenderOrder: 13,
-    haloColor: "#ff633e",
-    liveHaloOpacity: 0.11,
+    haloColor: "#f4f8ff",
+    liveHaloOpacity: 0.07,
     goalHaloOpacity: 0,
     settledHaloOpacity: 0,
     nearNetHaloBoost: 0.055,
@@ -166,7 +164,7 @@ export const SCENE_TUNING = {
     flightSpeedRibbonCount: 3,
     flightSpeedRibbonMinSpeed: 11,
     flightSpeedRibbonFullSpeed: 28,
-    flightSpeedRibbonMaxOpacity: 0.26,
+    flightSpeedRibbonMaxOpacity: 0.13,
     flightSpeedRibbonMaxLength: 0.4,
     maxLingeringBalls: 6,
     retiredReplayAirHideHeight: 0.24,
@@ -204,7 +202,7 @@ export const SCENE_TUNING = {
     system: "three-sky-atmospheric-training-ground",
     technique: "three-official-sky-shader",
     addonSource: SKY_ENVIRONMENT_ADDON_SOURCE,
-    reusableAssetSystem: REUSABLE_ENVIRONMENT_ASSET_SYSTEM,
+    reusableAssetSystem: "matchday-stadium-floodlit-ibl",
     backgroundReplacement: false,
     enabled: true,
     scale: 80,
@@ -222,10 +220,10 @@ export const SCENE_TUNING = {
     system: "camera-attached-broadcast-presentation-layer",
     technique: "three-camera-transparent-overlay-kit",
     overlayDistance: 0.18,
-    maxScreenWashOpacity: 0.09,
+    maxScreenWashOpacity: 0.05,
     vignetteBaseOpacity: 0,
     maxVignetteBoost: 0.08,
-    focusRingMaxOpacity: 0.05,
+    focusRingMaxOpacity: 0,
     decay: 0.058,
     focusRingBaseScale: 0.28,
   },
@@ -234,11 +232,11 @@ export const SCENE_TUNING = {
     technique: "three-official-postprocessing-addons",
     addonSources: POSTPROCESSING_ADDON_SOURCES,
     enabled: true,
-    baseStrength: 0,
-    maxStrength: 0.06,
-    threshold: 0.9,
-    baseRadius: 0.08,
-    maxRadius: 0.22,
+    baseStrength: 0.3,
+    maxStrength: 0.48,
+    threshold: 1.02,
+    baseRadius: 0.42,
+    maxRadius: 0.62,
     eventDecay: 0.04,
     pixelRatioCap: 2.5,
     maxPixelCount: 7_000_000,
@@ -1615,10 +1613,25 @@ function createPostprocessingPipeline(renderer, scene, camera, tuning = SCENE_TU
   );
   var smaaPass = new SMAAPass();
   var outputPass = new OutputPass();
+  // Broadcast grade: gentle vignette and lifted blacks, applied in linear space.
+  var gradePass = new ShaderPass({
+    uniforms: { tDiffuse: { value: null }, uVignette: { value: 0.32 }, uLift: { value: 0.012 } },
+    vertexShader: "varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }",
+    fragmentShader: `uniform sampler2D tDiffuse; uniform float uVignette; uniform float uLift; varying vec2 vUv;
+      void main(){
+        vec4 c = texture2D(tDiffuse, vUv);
+        vec2 d = vUv - 0.5; d.x *= 1.25;
+        float v = 1.0 - uVignette * smoothstep(0.25, 0.95, dot(d, d) * 2.4);
+        vec3 col = c.rgb * v;
+        col = col + uLift * (1.0 - col);
+        gl_FragColor = vec4(col, c.a);
+      }`,
+  });
 
   composer.addPass(renderPass);
-  bloomPass.enabled = false;
+  bloomPass.enabled = tuning.baseStrength > 0;
   composer.addPass(bloomPass);
+  composer.addPass(gradePass);
   composer.addPass(smaaPass);
   composer.addPass(outputPass);
 
@@ -1635,7 +1648,7 @@ function createPostprocessingPipeline(renderer, scene, camera, tuning = SCENE_TU
       composer.setSize(width, height);
     },
     apply(plan) {
-      bloomPass.enabled = plan.active;
+      bloomPass.enabled = plan.active || plan.strength > 0.01;
       bloomPass.strength = plan.strength;
       bloomPass.radius = plan.radius;
       bloomPass.threshold = plan.threshold;
@@ -2004,11 +2017,12 @@ export function createGoalkeeperScene(canvas, onAssetsChanged) {
     alpha: false,
     powerPreference: "high-performance",
   });
-  renderer.setClearColor(tuning.environment.fogColor, 1);
+  renderer.setClearColor("#070b14", 1);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.04;
+  renderer.toneMappingExposure = 1.05;
   renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFShadowMap;
 
   var scene = new THREE.Scene();
   scene.userData.feedbackAssetSystem = tuning.feedback.assetSystem;
@@ -2035,16 +2049,15 @@ export function createGoalkeeperScene(canvas, onAssetsChanged) {
   scene.userData.environmentAddonSource = tuning.environment.addonSource;
   scene.fog = new THREE.Fog(tuning.environment.fogColor, tuning.environment.fogNear, tuning.environment.fogFar);
 
-  var camera = new THREE.PerspectiveCamera(tuning.camera.fov, 16 / 9, 0.05, 90);
+  var camera = new THREE.PerspectiveCamera(tuning.camera.fov, 16 / 9, 0.1, 650);
   var worldHeightPerPixel = 0;
   var viewportHeight = 720;
   var cameraFraming = applyCameraTuning(camera, 16 / 9, tuning);
   var attacking = false;
-  var penaltyEnd = null;
   var postprocessingPipeline = createPostprocessingPipeline(renderer, scene, camera, tuning.postprocessing);
-  scene.add(skyEnvironment.sky, camera);
-  var terrace = installTerrace(scene, undefined, onAssetsChanged);
-  terrace.resize(camera);
+  scene.add(camera);
+  var stadium = createStadium(renderer, scene);
+  scene.add(stadium.group);
 
   scene.userData.lightingAssetSystem = tuning.lighting.assetSystem;
   var hemi = new THREE.HemisphereLight(
@@ -2060,7 +2073,10 @@ export function createGoalkeeperScene(canvas, onAssetsChanged) {
   fill.position.set(3.4, 2.2, 4.6);
   var stadiumLighting = createStadiumLightingRig(tuning.lighting);
   scene.userData.stadiumLightingSystem = stadiumLighting.system;
-  scene.add(hemi, sun, rim, fill, stadiumLighting.group);
+  // The stadium owns the night lighting rig; keep a faint fill for the gloves.
+  hemi.intensity = 0.0;
+  fill.intensity = 0.35;
+  scene.add(fill);
 
   var presentationWash = new THREE.Mesh(
     new THREE.PlaneGeometry(1, 1),
@@ -2127,7 +2143,6 @@ export function createGoalkeeperScene(canvas, onAssetsChanged) {
   }, []);
   var netLayerBasePosition = goal.net.position.clone();
   var gridLayerBasePosition = goal.grid.position.clone();
-  var shooter = createShooterModel();
   var ballMaterial = createFootballMaterial();
   var ballGeometry = new THREE.SphereGeometry(tuning.ball.radius, 32, 24);
   var haloGeometry = new THREE.RingGeometry(
@@ -2192,7 +2207,7 @@ export function createGoalkeeperScene(canvas, onAssetsChanged) {
     var ribbon = new THREE.Mesh(
       ballSpeedRibbonGeometry,
       new THREE.MeshBasicMaterial({
-        color: index === 0 ? "#61f0ff" : index === 1 ? "#fff1a8" : "#ff8b3d",
+        color: index === 0 ? "#ffffff" : index === 1 ? "#e8f1ff" : "#d6e4ff",
         transparent: true,
         opacity: 0,
         depthTest: false,
@@ -2492,9 +2507,7 @@ export function createGoalkeeperScene(canvas, onAssetsChanged) {
   });
 
   scene.add(
-    field,
     goal.group,
-    shooter.group,
     activeBall.halo,
     activeBall.mesh,
     activeBall.shadow,
@@ -2522,11 +2535,24 @@ export function createGoalkeeperScene(canvas, onAssetsChanged) {
     ...goalWaves,
     ...streakPulses,
   );
-  var environmentAssetPipeline = createReusableEnvironmentAssetPipeline({
-    renderer,
-    scene,
-    fieldGroup: field,
-  });
+  var actors = createMatchActors(scene);
+  if (typeof window !== "undefined" && /^(localhost|127\.0\.0\.1)$/.test(window.location?.hostname || "")) {
+    window.__goalkeeperScene = {
+      scene,
+      camera,
+      actors,
+      // Close-up inspection camera for local development: { pos: [x,y,z], target: [x,y,z], fov }.
+      setDebugView(view) {
+        debugView = view || null;
+      },
+    };
+  }
+  var debugView = null;
+  var replayStatus = null;
+  var recordingKey = "";
+  // Image-based lighting now comes from the stadium's own floodlit environment.
+  var environmentAssetPipeline = { ready: Promise.resolve(), dispose() {} };
+  scene.userData.reusableEnvironmentAssetStatus = "stadium";
 
   var netPulse = 0;
   var netPulseContactPoint = null;
@@ -3330,6 +3356,37 @@ export function createGoalkeeperScene(canvas, onAssetsChanged) {
     advanceGloveImpactState(gloveImpactState, tuning.gloves, visualFrames);
   }
 
+  // After the player's strike the camera eases forward and follows the ball.
+  var followCam = { amount: 0, pos: new THREE.Vector3(), look: new THREE.Vector3(), lastKey: "" };
+  function updateShooterFollowCamera(snapshot, dt) {
+    var kick = snapshot.playerKick;
+    var following = attacking && kick && ["flight", "settle", "result"].includes(kick.phase);
+    if (kick?.key !== followCam.lastKey) {
+      followCam.lastKey = kick?.key || "";
+      followCam.amount = 0;
+    }
+    var target = following ? 1 : 0;
+    followCam.amount += (target - followCam.amount) * (1 - Math.exp(-(following ? 2.2 : 6) * Math.max(0, dt)));
+    if (!attacking || followCam.amount < 0.001) return false;
+    var ball = snapshot.ball?.position;
+    var bx = ball ? ball.x : 0;
+    var by = ball ? ball.y : 0.4;
+    var a = followCam.amount;
+    followCam.pos.set(
+      cameraFraming.position.x + (bx * 0.22 - cameraFraming.position.x) * a,
+      cameraFraming.position.y + (1.75 - cameraFraming.position.y) * a,
+      cameraFraming.position.z + 3.2 * a,
+    );
+    followCam.look.set(
+      cameraFraming.lookAt.x + (bx * 0.55 - cameraFraming.lookAt.x) * a,
+      cameraFraming.lookAt.y + (Math.min(1.6, 0.9 + by * 0.25) - cameraFraming.lookAt.y) * a,
+      cameraFraming.lookAt.z,
+    );
+    camera.position.copy(followCam.pos);
+    camera.lookAt(followCam.look);
+    return true;
+  }
+
   function applyFeedbackCamera() {
     feedbackFrame += visualFrames;
     var impulse = getCameraImpulseOffsetPlan(cameraImpulseState, feedbackFrame, tuning.feedback);
@@ -3386,20 +3443,171 @@ export function createGoalkeeperScene(canvas, onAssetsChanged) {
 
   if (onAssetsChanged) void environmentAssetPipeline.ready.then(onAssetsChanged);
 
+  // Picture-in-picture close-up of the penalty taker during his run-up, seen
+  // from the keeper's eye line, so feints and the plant foot can be read.
+  var takerCam = new THREE.PerspectiveCamera(13, 16 / 9, 0.1, 400);
+  var takerCamLook = new THREE.Vector3();
+  var takerFrame = null;
+  var takerCamActive = false;
+  function ensureTakerFrame() {
+    if (takerFrame || !canvas.parentElement || !canvas.ownerDocument) return takerFrame;
+    takerFrame = canvas.ownerDocument.createElement("div");
+    takerFrame.className = "taker-cam-frame";
+    takerFrame.innerHTML = '<span class="taker-cam-label">主罚特写</span>';
+    canvas.parentElement.appendChild(takerFrame);
+    return takerFrame;
+  }
+  function getTakerCamRect() {
+    var width = canvas.clientWidth || 1280;
+    var height = canvas.clientHeight || 720;
+    var w = Math.round(Math.min(360, width * 0.24));
+    var h = Math.round(w * 9 / 16);
+    return { x: width - w - Math.round(width * 0.02), y: Math.round(height * 0.2), w, h, width, height };
+  }
+  function updateTakerCam(snapshot) {
+    var match = snapshot.match;
+    var plan = match?.kick?.plan;
+    var t = match?.kick?.time ?? 0;
+    var wide = (canvas.clientWidth || 0) >= 700;
+    takerCamActive = Boolean(wide && match?.role === "keeper" && plan && t > plan.setTime - 0.3 && t < plan.contactTime - 0.05 && !actors.isReplaying());
+    var frame = ensureTakerFrame();
+    if (frame) {
+      frame.classList.toggle("is-visible", takerCamActive);
+      if (takerCamActive) {
+        var r = getTakerCamRect();
+        frame.style.left = r.x + "px";
+        frame.style.top = r.y + "px";
+        frame.style.width = r.w + "px";
+        frame.style.height = r.h + "px";
+      }
+    }
+    if (!takerCamActive) return;
+    var shooterAthlete = actors.athletes.awayShooter;
+    var pelvis = shooterAthlete.joints.pelvis.position;
+    takerCamLook.set(pelvis.x, 0.92, pelvis.z);
+    takerCam.position.set(0, 1.72, KEEPER_LINE_Z);
+    var distance = takerCam.position.distanceTo(takerCamLook);
+    // Frame head to boots plus a little turf, whatever the run-up distance.
+    takerCam.fov = THREE.MathUtils.radToDeg(2 * Math.atan(1.12 / Math.max(4, distance)));
+    takerCam.lookAt(takerCamLook);
+  }
+  function renderTakerCam() {
+    if (!takerCamActive) return;
+    var r = getTakerCamRect();
+    var gloveState = [leftGlove.visible, rightGlove.visible];
+    leftGlove.visible = rightGlove.visible = false;
+    takerCam.aspect = r.w / r.h;
+    takerCam.updateProjectionMatrix();
+    var previousAutoClear = renderer.autoClear;
+    renderer.autoClear = false;
+    renderer.setScissorTest(true);
+    renderer.setScissor(r.x, r.height - r.y - r.h, r.w, r.h);
+    renderer.setViewport(r.x, r.height - r.y - r.h, r.w, r.h);
+    renderer.clear(true, true, false);
+    renderer.render(scene, takerCam);
+    renderer.setScissorTest(false);
+    renderer.setViewport(0, 0, r.width, r.height);
+    renderer.autoClear = previousAutoClear;
+    leftGlove.visible = gloveState[0];
+    rightGlove.visible = gloveState[1];
+  }
+
+  function renderFrame() {
+    var restore = null;
+    if (debugView) {
+      restore = { pos: camera.position.clone(), quat: camera.quaternion.clone(), fov: camera.fov };
+      var follow = debugView.athlete ? actors.athletes[debugView.athlete]?.joints.pelvis.position : null;
+      var fx = follow ? follow.x : 0;
+      var fz = follow ? follow.z : 0;
+      camera.position.set(debugView.pos[0] + fx, debugView.pos[1], debugView.pos[2] + fz);
+      camera.lookAt(debugView.target[0] + fx, debugView.target[1], debugView.target[2] + fz);
+      camera.fov = debugView.fov || 30;
+      camera.updateProjectionMatrix();
+    }
+    if (postprocessingPipeline) {
+      postprocessingPipeline.render();
+    } else {
+      renderer.render(scene, camera);
+    }
+    if (restore) {
+      camera.position.copy(restore.pos);
+      camera.quaternion.copy(restore.quat);
+      camera.fov = restore.fov;
+      camera.updateProjectionMatrix();
+    } else renderTakerCam();
+  }
+
+  function renderReplay(dt) {
+    takerCamActive = false;
+    takerFrame?.classList.remove("is-visible");
+    var status = actors.updateReplay(dt, camera);
+    if (!status || status.done) {
+      replayStatus = { done: true };
+      applyRoleFraming();
+      return;
+    }
+    replayStatus = status;
+    leftGlove.visible = rightGlove.visible = false;
+    lingeringBallViews.forEach((view) => setBallViewVisible(view, false));
+    updateBallSpinGlints(null, null);
+    updateBallSpeedRibbons(null, null);
+    setBallViewVisible(activeBall, true);
+    activeBall.mesh.position.set(status.ball.position.x, status.ball.position.y, status.ball.position.z);
+    activeBall.mesh.quaternion.copy(status.ball.quaternion);
+    activeBall.mesh.scale.setScalar(0.11 / tuning.ball.radius);
+    activeBall.halo.visible = false;
+    activeBall.shadow.position.set(status.ball.position.x, 0.012, status.ball.position.z);
+    var air = clamp01(Math.max(0, status.ball.position.y - 0.11) / tuning.ball.shadowHeightFade);
+    activeBall.shadow.scale.setScalar(lerpNumber(tuning.ball.shadowGroundScale, tuning.ball.shadowAirScale, air));
+    activeBall.shadow.material.opacity = lerpNumber(tuning.ball.shadowGroundOpacity, tuning.ball.shadowAirOpacity, air);
+    if (status.net) updatePhysicalNetContacts({ ball: { netContact: status.net } });
+    visualFrames = 60 * Math.max(0, Math.min(0.1, dt));
+    updateNetAndEffects();
+    updatePostprocessingLayer();
+    renderFrame();
+  }
+
+  function updateMatchActors(snapshot) {
+    var match = snapshot.match;
+    actors.update(match);
+    if (match?.kick?.key && match.kick.key !== recordingKey) {
+      actors.finishRecording();
+      recordingKey = match.kick.key;
+      actors.beginRecording({ role: match.role, contactTime: match.kick.plan.contactTime, key: recordingKey });
+    }
+    if (match?.kick && actors.isRecording()) {
+      actors.recordFrame(match.kick.time, snapshot.ball, {
+        glove: match.role === "keeper" ? snapshot.gloveController?.center || null : null,
+        outcome: match.outcome || null,
+        netContact: snapshot.ball?.netContact || null,
+        contact: snapshot.ball?.lastContact || null,
+        contactTime: match.kick.plan.contactTime,
+      });
+    }
+  }
+
+  var lastCheerKey = "";
   function updateVisuals(snapshot, dt = 1 / 60) {
+    stadium.update(Math.min(0.1, dt || 0));
+    var outcomeKey = (snapshot.match?.kick?.key || "") + ":" + (snapshot.match?.outcome || "");
+    if (snapshot.match?.outcome && outcomeKey !== lastCheerKey) {
+      lastCheerKey = outcomeKey;
+      stadium.cheer(snapshot.match.outcome === "goal" ? 1 : 0.65);
+    }
+    if (actors.isReplaying()) {
+      renderReplay(dt);
+      return;
+    }
     visualFrames = 60 * Math.max(0, Math.min(0.1, dt));
     const kick = snapshot.playerKick;
     if(Boolean(kick)!==attacking) {
       attacking=Boolean(kick);
-      if(attacking && !penaltyEnd) {
-        penaltyEnd=createPenaltyEnd();
-        scene.add(penaltyEnd.group);
-      }
       applyRoleFraming();
       resizePresentationLayer();
     }
-    penaltyEnd?.update(kick);
     leftGlove.visible=rightGlove.visible=!attacking;
+    updateMatchActors(snapshot);
+    updateTakerCam(snapshot);
     var ballRenderPlan = getSceneBallRenderPlan(snapshot);
     if (canvas.dataset) {
       setDatasetValue(canvas.dataset, "renderVisibleBalls", String(ballRenderPlan.visibleBallCount));
@@ -3410,10 +3618,9 @@ export function createGoalkeeperScene(canvas, onAssetsChanged) {
       setDatasetValue(canvas.dataset, "reusableEnvironmentAssetSystem", tuning.environment.reusableAssetSystem);
       setDatasetValue(canvas.dataset, "reusableEnvironmentAssetStatus", scene.userData.reusableEnvironmentAssetStatus || "loading");
     }
-    updateShooterModel(shooter, snapshot.director || { phase: "cue", phaseTime: 0, currentShot: null });
     updateStadiumScoreboard(snapshot);
     if(kick){
-      const shotBall=snapshot.ball?.position ? snapshot.ball : {position:PENALTY_SPOT,live:false,angularVelocity:{x:0,y:0,z:0}};
+      const shotBall=snapshot.ball?.position ? snapshot.ball : {position:{x:PENALTY_SPOT.x,y:0.11,z:PENALTY_SPOT.z},live:false,angularVelocity:{x:0,y:0,z:0}};
       updateBallView(activeBall,shotBall,null);
       activeBall.mesh.scale.setScalar(.11/tuning.ball.radius);
       activeBall.halo.visible=false;
@@ -3428,19 +3635,16 @@ export function createGoalkeeperScene(canvas, onAssetsChanged) {
     updateGroundSkids(snapshot);
     updateGloves(snapshot.gloves);
     updateNetAndEffects();
-    applyFeedbackCamera();
+    if (!updateShooterFollowCamera(snapshot, dt)) applyFeedbackCamera();
     updatePresentationLayer();
     updatePostprocessingLayer();
-    if (postprocessingPipeline) {
-      postprocessingPipeline.render();
-    } else {
-      renderer.render(scene, camera);
-    }
+    renderFrame();
   }
 
   function dispose() {
-    penaltyEnd?.dispose();
-    terrace.dispose();
+    actors.dispose();
+    stadium.dispose();
+    takerFrame?.remove();
     environmentAssetPipeline.dispose();
     postprocessingPipeline?.dispose();
     renderer.dispose();
@@ -3455,13 +3659,12 @@ export function createGoalkeeperScene(canvas, onAssetsChanged) {
 
   function applyRoleFraming() {
     if (attacking) {
-      camera.fov=Math.max(35,THREE.MathUtils.radToDeg(2*Math.atan(.55/camera.aspect)));
-      camera.position.set(0,1.50,PENALTY_SPOT.z-4.45);
-      const lookAt=new THREE.Vector3(0,.56,PENALTY_SPOT.z+8);
+      camera.fov=Math.max(27,THREE.MathUtils.radToDeg(2*Math.atan(.45/camera.aspect)));
+      camera.position.set(0.4,1.95,PENALTY_SPOT.z-9.3);
+      const lookAt=new THREE.Vector3(0,0.92,PENALTY_SPOT.z+11);
       camera.lookAt(lookAt);
       cameraFraming={position:camera.position.clone(),lookAt};
     } else cameraFraming=applyCameraTuning(camera,camera.aspect,tuning);
-    terrace.resize(camera,attacking);
     camera.updateProjectionMatrix();
     worldHeightPerPixel = 2 * Math.tan(THREE.MathUtils.degToRad(camera.fov * 0.5)) / viewportHeight;
   }
@@ -3480,6 +3683,30 @@ export function createGoalkeeperScene(canvas, onAssetsChanged) {
     updateVisuals,
     projectPointerToGlovePlane,
     projectWorldPointToScreen: projectGlovePointToScreen,
+    startReplay(full = false) {
+      replayStatus = null;
+      return actors.startReplay(full);
+    },
+    stopReplay() {
+      actors.stopReplay();
+      replayStatus = null;
+      applyRoleFraming();
+    },
+    getReplayStatus() {
+      return replayStatus;
+    },
+    seekReplay(elapsed, hold) {
+      return actors.seekReplay(elapsed, hold);
+    },
+    getReplayInfo() {
+      return actors.getReplayInfo();
+    },
+    getTakerNumber(role) {
+      return actors.getTakerNumber(role);
+    },
+    hasReplay() {
+      return actors.hasReplay();
+    },
     dispose,
   };
 }

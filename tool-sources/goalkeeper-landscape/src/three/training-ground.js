@@ -1,56 +1,5 @@
 import * as THREE from "three";
 
-const TERRACE_MAP = "/tools/goalkeeper-landscape/assets/environment/floodlit-terrace.webp";
-
-// The terrace is in world space so the horizon and field markings
-// keep their perspective when the camera changes aspect or reacts to a save.
-export function installTerrace(scene, loader = new THREE.TextureLoader(), onReady) {
-  const width = 116;
-  const geometry = new THREE.PlaneGeometry(width, 70, 1, 2);
-  const vertices = geometry.attributes.position;
-  const uv = geometry.attributes.uv;
-  for (let i = 0; i < vertices.count; i++) {
-    if (uv.getY(i) === 0.5) {
-      vertices.setY(i, -17.8);
-      uv.setY(i, 0.32);
-    }
-  }
-  const material = new THREE.MeshBasicMaterial({ fog: false, toneMapped: false });
-  const mesh = new THREE.Mesh(geometry, material);
-  mesh.name = "floodlit-terrace";
-  mesh.position.set(0, 34.45, -42);
-  mesh.visible = false;
-  scene.add(mesh);
-  let disposed = false;
-  loader.load(TERRACE_MAP, texture => {
-    if (disposed) { texture.dispose(); return; }
-    texture.colorSpace = THREE.SRGBColorSpace;
-    material.map = texture;
-    material.needsUpdate = true;
-    mesh.visible = true;
-    onReady?.();
-  }, undefined, () => { /* The procedural sky remains available offline. */ });
-  return {
-    resize(camera, attacking=false) {
-      mesh.position.z = attacking ? 18 : -42;
-      mesh.rotation.y = attacking ? Math.PI : 0;
-      const distance = Math.abs(camera.position.z - mesh.position.z);
-      const halfHeight = distance * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
-      mesh.scale.x = Math.max(attacking ? 0.25 : 1, halfHeight * camera.aspect * 2.03 / width);
-      mesh.scale.y = (halfHeight + camera.position.y + 2) / 70;
-      // Keep the foot of the stand on the same ground plane at all aspect ratios.
-      mesh.position.y = 35 * mesh.scale.y - 0.55;
-    },
-    dispose() {
-      disposed = true;
-      scene.remove(mesh);
-      material.map?.dispose();
-      material.dispose();
-      geometry.dispose();
-    },
-  };
-}
-
 export const COURT_FOOTPRINT = Object.freeze({
   halfWidth: 7.35, far: -22.8, near: 7.55, runoff: 2.15,
 });
