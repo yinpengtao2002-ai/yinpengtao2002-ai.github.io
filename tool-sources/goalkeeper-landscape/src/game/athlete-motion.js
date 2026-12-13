@@ -1,6 +1,14 @@
 import { Quaternion, Vector3 } from "three";
 import { frameQuaternion } from "../three/athlete-rig.js";
-import { blendMocap, createMocapPose, runPhase } from "./mocap.js";
+import {
+  blendMocap,
+  createMocapPose,
+  mirrorMocapPose,
+  runPhase,
+  sampleMocapTime,
+  SOCCER_CLIP_MAP,
+  MOCAP_CLIPS,
+} from "./mocap.js";
 
 // Procedural motion for the keeper and the penalty taker. Every function is a
 // pure function of (plan, time) so the same motion drives live play, the
@@ -546,10 +554,13 @@ export function poseGloveKeeper(dims, baked, t) {
   const { outcomeTime, outcome } = baked.options;
   const result = outcome ? { result: outcome, time: outcomeTime } : null;
   if (!baked.dive || t < baked.dive.t0 - 0.08) return preMovePose(dims, baked, t);
-  const dive = keeperDive(dims, baked.dive, t, result);
+  const dive = poseKeeperSave(dims, baked.dive, t, result);
   // Hand over from the set position into the dive over a few frames.
   const k = smooth((t - (baked.dive.t0 - 0.08)) / 0.12);
-  return k >= 1 ? dive : blendSpecs(preMovePose(dims, baked, t), dive, k);
+  if (k >= 1) return dive;
+  const blended = blendSpecs(preMovePose(dims, baked, t), dive, k);
+  if (dive.overlay) blended.overlay = { ...dive.overlay, weight: dive.overlay.weight * k };
+  return blended;
 }
 
 function blendSpecs(a, b, t) {
@@ -948,10 +959,9 @@ export function poseKicker(dims, plan, t, outcome = null) {
   }
 
   // --- motion capture ---------------------------------------------------------
-  // Standing over the ball the taker breathes and shifts his weight (idle
-  // capture); in the run-up a captured jog/walk drives the hips, spine, head
-  // and arm swing, phase-locked so each captured footstrike lands on the
-  // procedural footprint. It hands over to the authored strike before the plant.
+  // Standing / run-up: Quaternius Idle/Walk/Jog, phase-locked to footprints.
+  // Strike: Anderson Rohr kick clip (side-foot / power / penalty) timed so its
+  // key frame lands on contactTime. Legs stay on procedural IK footprints.
   const layers = [];
   const runIn = runT > 0 ? smooth(runT / 0.35) : 0;
   if (runIn < 1) layers.push({ clip: "Idle_Loop", phase: (t + plan.setTime * 0.37) / 2.5, weight: 1 - runIn });
@@ -965,15 +975,44 @@ export function poseKicker(dims, plan, t, outcome = null) {
     layers.push({ clip: "Walk_Loop", phase: runPhase("Walk_Loop", landing, u), weight: runIn * walk });
   }
   const toStrike = 1 - smooth((kickT + 0.42) / 0.3);
-  const mocapWeight = (runT > 0 ? 0.92 : 0.85) * toStrike;
-  if (mocapWeight > 1e-3) {
+  const runMocapWeight = (runT > 0 ? 0.92 : 0.85) * toStrike;
+  const kickClipName = kickClipForShot(plan.shotType, plan.power ?? 0.7);
+  const kickClip = MOCAP_CLIPS[kickClipName];
+  const strikeIn = smooth((kickT + 0.38) / 0.28);
+  const strikeOut = 1 - smooth((kickT - (plan.contactTime - plan.plantTime) - 0.55) / 0.4);
+  const strikeWeight = strikeIn * strikeOut;
+  if (strikeWeight > 0.05 && kickClip) {
+    const clipTime = kickClip.keyTime + (t - plan.contactTime);
+    sampleMocapTime(kickClipName, clipTime, kickerMocap);
+    const pose = footSide < 0 ? mirrorMocapPose(kickerMocap, kickerMocapMirror) : kickerMocap;
+    // Kick leg is free for mocap through the swing / follow-through; support
+    // foot (and the kick foot once it settles back on the ground) stay on IK.
+    const kickAirborne = kickT < (plan.contactTime - plan.plantTime) + 0.48;
+    spec.overlay = {
+      pose,
+      weight: Math.min(0.95, 0.9 * strikeWeight),
+      yaw,
+      lean: bodyLean,
+      clip: kickClipName,
+      source: "kick",
+      // Strike clip owns the arms during contact so the torso mocap cannot
+      // drag an IK arm through the shirt shell (TASK-08 motion setup).
+      freeArms: strikeWeight > 0.55,
+      freeLegs: { L: kickK === "L" && kickAirborne, R: kickK === "R" && kickAirborne },
+      post: {
+        chest: { z: -shoulderRoll * 0.35, x: (plan.shotType === "chip" ? -0.06 : 0.04) * strikeWeight },
+        head: { x: Math.max(0, headPitch) * 0.4, y: headYaw * (1 - strikeWeight) },
+      },
+    };
+  } else if (runMocapWeight > 1e-3) {
     const pose = blendMocap(layers, kickerMocap);
     if (pose) {
       spec.overlay = {
         pose,
-        weight: mocapWeight,
+        weight: runMocapWeight,
         yaw,
         lean: bodyLean,
+        source: "run",
         post: {
           chest: { z: -shoulderRoll * 0.75, x: -0.08 * checking + 0.1 * frozen },
           head: { x: Math.max(0, headPitch) * 0.6, y: headYaw },
@@ -986,6 +1025,86 @@ export function poseKicker(dims, plan, t, outcome = null) {
   return spec;
 }
 const kickerMocap = createMocapPose();
+const kickerMocapMirror = createMocapPose();
+const keeperSaveMocap = createMocapPose();
+const keeperSaveMirror = createMocapPose();
+
+/**
+ * Map shotType → Anderson Rohr kick clip.
+ * Runtime shotTypes are only side-foot / drive / chip (see penalty-kick.js strike).
+ * There is no shotType "penalty"; 11_Penalty_Kick_02 is used for hard drives so
+ * both penalty-pack clips stay reachable without changing gameplay.
+ */
+function kickClipForShot(shotType, power = 0.7) {
+  if (shotType === "side-foot") return SOCCER_CLIP_MAP["side-foot"] || "08_Side_Foot_Kick";
+  if (shotType === "chip") return SOCCER_CLIP_MAP.chip || "10_Penalty_Kick_01";
+  // drive (and any unknown strike): power kicks use 09; harder drives use 11.
+  if (power >= 0.82) return SOCCER_CLIP_MAP.penalty || "11_Penalty_Kick_02";
+  return SOCCER_CLIP_MAP.drive || "09_Power_Kick";
+}
+
+function saveClipForKind(kind) {
+  return SOCCER_CLIP_MAP[kind] || SOCCER_CLIP_MAP.dive || "15_Goalkeeper_Save_01";
+}
+
+/**
+ * Visible keeper dive (screen + user-keeper replay via poseGloveKeeper).
+ * Anderson Rohr Goalkeeper_Save_* dominates pelvis orientation, torso, arms
+ * and airborne legs. Procedural keeperDive still supplies pelvis.pos and
+ * planted-foot IK targets so dive placement stays on the same plan.
+ * After landT both feet plant via IK (no freeLegs). applyPose plants by
+ * boot+sole mesh vertices (lift penetration, lower floating planted feet;
+ * airborne free legs are not pulled down). ankleHeight / world AABB alone
+ * are not enough.
+ * Collision capsules must keep using keeperDive — this function is visuals only.
+ * Contact conflict: mocap arms / pelvis orient do NOT pin to procedural hand
+ * targets, so visible glove/arm/boot contact points diverge from AvatarKeeperBody
+ * capsules (which stay on keeperDive). Do not change judgment to paper over that.
+ */
+
+// TASK-08: mocap kick/save poses must clear the garment shell without runtime
+// shoulder / hip / elbow / head swings (including authored joint offsets).
+// freeLegs ownership matches accepted TASK-07 (airborne feet follow Goalkeeper_Save).
+// resolveSelfCollisions is skipped on freeArms frames so post-swing is not what
+// clears clipping. No SAVE_GARMENT_FIT.
+
+export function poseKeeperSave(dims, plan, t, outcome = null) {
+  const procedural = keeperDive(dims, plan, t, outcome);
+  const a = t - plan.t0;
+  if (a <= 0) return procedural;
+  const clipName = saveClipForKind(plan.kind);
+  const clip = MOCAP_CLIPS[clipName];
+  if (!clip) return procedural;
+  const w = smooth(a / 0.14) * (1 - smooth((a - plan.landT - 0.05) / 0.4));
+  if (w < 1e-3) return procedural;
+  const clipTime = clip.keyTime + (a - plan.reachT);
+  if (clipTime < -0.05 || clipTime > clip.duration + 0.05) return procedural;
+  sampleMocapTime(clipName, clipTime, keeperSaveMocap);
+  const pose = plan.side < 0 ? mirrorMocapPose(keeperSaveMocap, keeperSaveMirror) : keeperSaveMocap;
+  // After landT both feet plant via procedural IK (stick to ground).
+  // During flight only clearly airborne procedural feet follow mocap; a tight
+  // plantY threshold left the lead foot "free" at landT (y≈0.14) and the
+  // mocap leg then punched through the pitch relative to the low procedural
+  // pelvis. Margin avoids that; landed always clears freeLegs.
+  const plantY = dims.ankleHeight + 0.08;
+  const landed = a >= plan.landT - 1e-4;
+  // TASK-07: any clearly airborne procedural foot follows the save clip.
+  // Do not pin jump/high-dive (or the trail leg) to IK just to clear shorts.
+  const freeL = !landed && procedural.footL.pos.y > plantY;
+  const freeR = !landed && procedural.footR.pos.y > plantY;
+  procedural.overlay = {
+    pose,
+    weight: Math.min(1, w),
+    yaw: Math.PI,
+    clip: clipName,
+    source: "save",
+    // Arms + pelvis orientation come from the save clip (not procedural IK).
+    freeArms: true,
+    // Airborne legs follow the save clip; planted / post-land feet stay on IK.
+    freeLegs: { L: freeL, R: freeR },
+  };
+  return procedural;
+}
 
 function kickerFootprintIndexForStart(plan, k) {
   const supK = plan.footSide > 0 ? "L" : "R";

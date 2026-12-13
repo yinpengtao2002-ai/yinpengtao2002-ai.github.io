@@ -406,3 +406,59 @@ export function buildGarments(bodyGeometry, options) {
   perBody.variants.set(key, geometry);
   return geometry;
 }
+
+// ---------------------------------------------------------------------------
+// Self-collision extents derived from the garment shell offsets above.
+// These are the outer-surface thicknesses used by self-collision.js so the
+// collider matches the shirt / shorts / boots / gloves shells rather than the
+// slimmer undressed skeleton. Values are metres at the 1.81 m bind scale.
+
+export function garmentCollisionProfile(options = {}) {
+  const longSleeves = Boolean(options.longSleeves);
+  const keeper = Boolean(options.keeper);
+  // Shirt shell: torso hang avg ~0.030 at the waist, ~0.016 on the chest;
+  // short-sleeve flare up to ~0.032 at the hem, long sleeve ~0.012–0.016.
+  // Shorts: ~0.012–0.022 at the hip, flare ~0.020–0.040 toward the hem.
+  // Boots: ~0.006–0.010. Keeper gloves: ~0.011–0.025 padded palm / strap.
+  return {
+    longSleeves,
+    keeper,
+    // Joint-local half extents (x lateral, y along bone, z depth) for the
+    // shirt outer surface on pelvis / spine / chest.
+    torso: [
+      ["pelvis", [0, 0.0, 0.038], [0.185, 0.125, 0.14]],
+      ["spine", [0, 0.1, 0.018], [0.175, 0.115, 0.145]],
+      ["chest", [0, 0.08, -0.015], [0.175, 0.135, 0.145]],
+    ],
+    head: ["head", [0, 0.1, 0.025], 0.115],
+    // Limb sample radii = flesh + local garment only (not the opposing shirt).
+    // Mid-upper-arm samples keep short-sleeve / long-sleeve flare in the proxy;
+    // shell-surface tests (garment-shell-measure.js) are the authority for
+    // raised-arm frames where a shoulder→elbow segment can sit near the chest.
+    armPoints: keeper
+      ? [
+          ["shoulder", "elbow", 0.45, 0.055 + 0.014],
+          ["elbow", null, 0, 0.055 + 0.014],
+          ["elbow", "wrist", 0.5, 0.048 + 0.018],
+          ["wrist", null, 0, 0.045 + 0.022],
+          ["hand", null, 0, 0.05 + 0.022],
+        ]
+      : [
+          ["shoulder", "elbow", 0.4, 0.055 + (longSleeves ? 0.014 : 0.028)],
+          ["elbow", null, 0, 0.055 + (longSleeves ? 0.014 : 0)],
+          ["elbow", "wrist", 0.5, 0.048 + (longSleeves ? 0.01 : 0)],
+          ["wrist", null, 0, 0.045],
+          ["hand", null, 0, 0.05],
+        ],
+    legPoints: [
+      ["knee", null, 0, 0.065 + 0.022],
+      ["knee", "ankle", 0.5, 0.062 + 0.006],
+      ["ankle", null, 0, 0.05 + 0.01],
+      ["toe", null, 0, 0.048 + 0.01],
+    ],
+    thighRadiusForArm: 0.095 + 0.022,
+    thighRadiusForLeg: 0.098 + 0.022,
+    shinRadius: 0.065 + 0.006,
+    footRadius: 0.05 + 0.01,
+  };
+}
