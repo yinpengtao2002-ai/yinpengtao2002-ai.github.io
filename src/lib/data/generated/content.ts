@@ -1,5 +1,5 @@
 // Auto-generated content data from markdown + Notion
-// Generated at: 2026-11-29T11:35:03.150Z
+// Generated at: 2026-12-15T16:23:42.192Z
 // DO NOT EDIT MANUALLY - run 'npm run prebuild' to regenerate
 
 export interface ContentItem {
@@ -76,6 +76,26 @@ export const financeContent: ContentItem[] = [
     "content": "用于预算、滚动预测和经营复盘中的情景推演，判断利润总额对关键变量变化的敏感程度。\n\n使用步骤：\n1. 打开模型后查看默认利润示例数据。\n2. 在控制台调整销量、单车净收入、成本、费用和税费。\n3. 查看关键因素排序、目标利润分析、双变量矩阵和瀑布图。",
     "source": "registry",
     "id": 6
+  },
+  {
+    "slug": "checkmi",
+    "title": "BC 经济性分析",
+    "description": "上传单款车型的分版型、分年度损益表，测算生命周期净收入、毛利和 EBIT，并对比不同经营假设。",
+    "date": "2026-09-07",
+    "href": "/checkmi",
+    "content": "用于单款车型的项目经济性测算，把多个版型和年度的销量、售价、成本与费用串成完整损益，并比较不同经营假设下的净收入、毛利和 EBIT。\n\n使用步骤：\n1. 打开后先查看自动加载的示例数据，了解总览和损益结构。\n2. 在“接入数据”中选择项目车型，再上传车型损益表；页面提供空白公式模板。\n3. 用“科目与数据”核对或修正底表，用“项目参数”调整经营假设，再加入情景比较。\n4. 关闭页面前用“下载项目”保存，下次用“打开项目”继续。",
+    "source": "registry",
+    "id": 7
+  },
+  {
+    "slug": "budget-dashboard",
+    "title": "部门预算看板",
+    "description": "按年度、专业组和项目查看部门验收预算与实绩，并沿预算条目追到 BR、合同和验收流水。",
+    "date": "2026-12-01",
+    "href": "/design",
+    "content": "用于查看一个部门的预算执行情况，同时看年度验收进度和项目生命周期 BR 占用，并从汇总下钻到具体预算条目和流水。\n\n使用步骤：\n1. 先看部门总览里的年度预算执行和项目生命周期 BR。\n2. 在左侧切换年度、专业组和项目，查看对应范围的月度验收和项目对比。\n3. 从汇总卡片、月图或项目对比进入预算条目，再查看 BR、合同和验收明细；表格可以复制到 Excel。",
+    "source": "registry",
+    "id": 8
   }
 ];
 

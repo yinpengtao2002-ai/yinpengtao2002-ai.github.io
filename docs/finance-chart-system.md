@@ -25,7 +25,7 @@
 - `src/lib/finance/charts/index.ts` 已承接 `buildChartSpec`、`buildDirectChartSpec`、Plotly 主题、瀑布桥、趋势图、排名图、Pareto 排名、小多图趋势、热力图、气泡散点和明细表规格。
 - `src/lib/finance-ai/charts.ts` 只保留兼容转发，旧 import 不再拥有单独图表实现。
 - Business、Monthly、Profit Structure、Sensitivity 与 Finance AI 的 Plotly 渲染均从当前 trace 同步生成最高/最低结论和可折叠数据表；Margin 复用既有归因明细表并补同步结论与 `aria-describedby`，避免图表和替代表格使用两套计算口径。
-- `src/lib/finance-ai/chart-demo.ts` 的能力展示只维护 `FinanceAIDirectChart` 示例输入，并统一通过 `buildDirectChartSpec` 生成，避免示例页和真实对话图表样式分叉。
+- `tests/fixtures/finance-ai-chart-samples.ts` 为每种图表类型维护一份 `FinanceAIDirectChart` 示例输入，统一通过 `buildDirectChartSpec` 生成，只供测试覆盖图表中枢使用。
 - `finance-ai-assistant` 当前已接入 `pareto_rank` 和 `small_multiples_trend`；其它财务模型暂不接入，等各模型的业务场景和交互位确认后再迁移。
 - `src/lib/finance-ai/metrics.ts` 仍是待迁移的通用聚合、趋势、排名、期间桥和单车结构/费率效应种子。
 
@@ -39,12 +39,14 @@
 | monthly-trend | 多指标趋势、同期对比、环比/同比线、结构趋势、同比/环比热力图 | trend-line、series-share、heatmap | 月份识别、跨年月份轴、环比/同比、Top N + 其他 |
 | profit-structure | KPI、诊断结论、维度解释力横向条、结构质量气泡图、拖累贡献清单 | metric-card、bar-rank、scatter-bubble、detail-table | 单位质量、维度解释力、拖累贡献、组合粒度聚合 |
 | sensitivity-analysis | KPI、Tornado 条形图、目标利润曲线、双变量热力图、边际瀑布、利润瀑布 | metric-card、tornado-bar、target-line、heatmap、waterfall-bridge | FBP 利润链、目标利润倒推、双变量矩阵 |
+| checkmi | KPI、版型贡献表、生命周期表现、版型比较、损益瀑布、情景比较 | 不接入（独立项目自带图表） | 不接入（BC 测算引擎在源项目内） |
+| budget-dashboard | 年度预算与 BR 卡片、月度验收柱图、项目对比、条目表 | 不接入（独立静态页面自带图表） | 不接入（浏览器内 SQLite 汇总） |
 
 ## 中枢改动同步规则
 
 改中枢时先判断影响类型：
 
-- 改 `FinanceChartSpec`、主题、颜色、单位缩放、移动端密度或 Plotly config：同步检查所有使用同一图表族的模型页面、演示页、预览图和图表合同测试；如果图表只接入了 AI 助手，先检查 `finance-ai-assistant`、chart demo 和合同测试，不默认扩散到其它模型。
+- 改 `FinanceChartSpec`、主题、颜色、单位缩放、移动端密度或 Plotly config：同步检查所有使用同一图表族的模型页面、演示页、预览图和图表合同测试；如果图表只接入了 AI 助手，先检查 `finance-ai-assistant`、图表示例 fixture 和合同测试，不默认扩散到其它模型。
 - 改瀑布桥规则：同步检查 `business-analysis`、`margin-analysis`、`finance-ai-assistant`、`sensitivity-analysis`。
 - 改 PVM 结构/费率效应：同步检查 `margin-analysis` 和 `finance-ai-assistant`，并用同一组输入验证两边结果一致。
 - 改 FBP 利润链：同步检查 `business-analysis` 和 `sensitivity-analysis`，同时确认零值科目不会生成无意义柱子。

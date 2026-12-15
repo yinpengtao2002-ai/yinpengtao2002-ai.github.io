@@ -1,6 +1,14 @@
 import { Quaternion, Vector3 } from "three";
 import { frameQuaternion } from "../three/athlete-rig.js";
-import { blendMocap, createMocapPose, runPhase } from "./mocap.js";
+import {
+  blendMocap,
+  createMocapPose,
+  mirrorMocapPose,
+  runPhase,
+  sampleMocapTime,
+  SOCCER_CLIP_MAP,
+  MOCAP_CLIPS,
+} from "./mocap.js";
 
 // Procedural motion for the keeper and the penalty taker. Every function is a
 // pure function of (plan, time) so the same motion drives live play, the
@@ -546,10 +554,13 @@ export function poseGloveKeeper(dims, baked, t) {
   const { outcomeTime, outcome } = baked.options;
   const result = outcome ? { result: outcome, time: outcomeTime } : null;
   if (!baked.dive || t < baked.dive.t0 - 0.08) return preMovePose(dims, baked, t);
-  const dive = keeperDive(dims, baked.dive, t, result);
+  const dive = poseKeeperSave(dims, baked.dive, t, result);
   // Hand over from the set position into the dive over a few frames.
   const k = smooth((t - (baked.dive.t0 - 0.08)) / 0.12);
-  return k >= 1 ? dive : blendSpecs(preMovePose(dims, baked, t), dive, k);
+  if (k >= 1) return dive;
+  const blended = blendSpecs(preMovePose(dims, baked, t), dive, k);
+  if (dive.overlay) blended.overlay = { ...dive.overlay, weight: dive.overlay.weight * k };
+  return blended;
 }
 
 function blendSpecs(a, b, t) {
@@ -908,8 +919,9 @@ export function poseKicker(dims, plan, t, outcome = null) {
     let upv = V(0, 1, 0);
     let pole = kneeFwd.clone().add(V(sideOf(k) * 0.15 * Math.cos(yaw), 0, 0));
     if (k === supK && kickT > -0.25) {
-      toe = vlerp(toeRun, V(Math.sin(plantToeYaw), 0, Math.cos(plantToeYaw)), smooth((kickT + 0.25) / 0.2)).normalize();
-      pole = toe.clone().add(V(0, 0.3, 0));
+      const w = smooth((kickT + 0.25) / 0.2);
+      toe = vlerp(toeRun, V(Math.sin(plantToeYaw), 0, Math.cos(plantToeYaw)), w).normalize();
+      pole = vlerp(pole, toe.clone().add(V(0, 0.3, 0)), w);
     }
     if (k === kickK && kickT > -0.32) {
       toe = kickToe;
@@ -917,8 +929,9 @@ export function poseKicker(dims, plan, t, outcome = null) {
       pole = kickPole;
     }
     // Running feet roll heel-to-toe.
-    if (runT > 0 && kickT < -0.3 && feetPos[k].y > footY + 0.01) {
-      toe = toe.clone().add(V(0, -0.35, 0)).normalize();
+    const roll = runT > 0 ? 1 - smooth((kickT + 0.4) / 0.14) : 0;
+    if (roll > 0 && feetPos[k].y > footY + 0.01) {
+      toe = toe.clone().add(V(0, -0.35 * roll * smooth((feetPos[k].y - footY) / 0.04), 0)).normalize();
     }
     spec["foot" + k] = foot(feetPos[k], pole, toe, upv);
   }
@@ -948,10 +961,9 @@ export function poseKicker(dims, plan, t, outcome = null) {
   }
 
   // --- motion capture ---------------------------------------------------------
-  // Standing over the ball the taker breathes and shifts his weight (idle
-  // capture); in the run-up a captured jog/walk drives the hips, spine, head
-  // and arm swing, phase-locked so each captured footstrike lands on the
-  // procedural footprint. It hands over to the authored strike before the plant.
+  // Standing / run-up: Quaternius Idle/Walk/Jog, phase-locked to footprints.
+  // Strike: Anderson Rohr kick clip (side-foot / power / penalty) timed so its
+  // key frame lands on contactTime. Legs stay on procedural IK footprints.
   const layers = [];
   const runIn = runT > 0 ? smooth(runT / 0.35) : 0;
   if (runIn < 1) layers.push({ clip: "Idle_Loop", phase: (t + plan.setTime * 0.37) / 2.5, weight: 1 - runIn });
@@ -964,28 +976,87 @@ export function poseKicker(dims, plan, t, outcome = null) {
     layers.push({ clip: "Jog_Fwd_Loop", phase: runPhase("Jog_Fwd_Loop", landing, u), weight: runIn * (1 - walk) });
     layers.push({ clip: "Walk_Loop", phase: runPhase("Walk_Loop", landing, u), weight: runIn * walk });
   }
-  const toStrike = 1 - smooth((kickT + 0.42) / 0.3);
-  const mocapWeight = (runT > 0 ? 0.92 : 0.85) * toStrike;
-  if (mocapWeight > 1e-3) {
-    const pose = blendMocap(layers, kickerMocap);
-    if (pose) {
-      spec.overlay = {
-        pose,
-        weight: mocapWeight,
-        yaw,
-        lean: bodyLean,
-        post: {
-          chest: { z: -shoulderRoll * 0.75, x: -0.08 * checking + 0.1 * frozen },
-          head: { x: Math.max(0, headPitch) * 0.6, y: headYaw },
-        },
-      };
+  // The strike itself is a captured kick. Its body turn is kept relative to
+  // the direction the boot sweeps through the ball, which is laid onto this
+  // shot; the clip's contact frame lands on contactTime; a left-footed clip
+  // (or taker) is mirrored. Run-up capture and kick capture cross-fade into
+  // one layer, so the body never switches from one to the other in a frame.
+  const tc = plan.contactTime - plan.plantTime;
+  const kickClipName = kickClipForShot(plan.shotType, plan.power ?? 0.7);
+  const kickClip = MOCAP_CLIPS[kickClipName];
+  const strikeIn = kickClip ? smooth((kickT + 0.46) / 0.34) : 0;
+  const strikeOut = 1 - smooth((kickT - tc - 0.55) / 0.5);
+  const runBase = runT > 0 ? 0.92 : 0.85;
+  const layerWeight = lerp(runBase, 0.95, strikeIn) * (strikeIn > 0 ? strikeOut : 1);
+  let pose = strikeIn < 1 ? blendMocap(layers, kickerMocap) : null;
+  if (strikeIn > 0) {
+    sampleMocapTime(kickClipName, kickClip.keyTime + (t - plan.contactTime), kickerStrike);
+    const mirror = kickClip.foot !== kickK;
+    const strikePose = mirror ? mirrorMocapPose(kickerStrike, kickerStrikeMirror) : kickerStrike;
+    const swingYaw = mirror ? -kickClip.swingYaw : kickClip.swingYaw;
+    // A disguised taker keeps half of his fake hip line through the strike.
+    const strikeYaw = shotYaw - swingYaw + 0.5 * (hipYaw - shotYaw);
+    strikeTurn.setFromAxisAngle(UP, strikeYaw - yaw);
+    strikePose.quats[0].premultiply(strikeTurn);
+    if (!pose) pose = strikePose;
+    else {
+      for (let j = 0; j < pose.quats.length; j++) pose.quats[j].slerp(strikePose.quats[j], strikeIn);
+      pose.bob = lerp(pose.bob, strikePose.bob, strikeIn);
     }
+  }
+  if (pose && layerWeight > 1e-3) {
+    // The kicking leg follows the capture from the last stride to the end of
+    // the follow-through, and is drawn onto the ball at contact.
+    const legFree = strikeIn * smooth((kickT + 0.3) / 0.22) * (1 - smooth((kickT - tc - 0.3) / 0.22));
+    if (legFree > 1e-3) spec["foot" + kickK].pin = 1 - smooth(Math.abs(kickT - tc) / 0.16);
+    spec.overlay = {
+      pose,
+      weight: layerWeight,
+      yaw,
+      lean: bodyLean * (1 - strikeIn),
+      clip: strikeIn > 0.5 ? kickClipName : null,
+      source: strikeIn > 0.5 ? "kick" : "run",
+      freeLegs: { L: kickK === "L" ? legFree : 0, R: kickK === "R" ? legFree : 0 },
+      post: {
+        chest: {
+          z: -shoulderRoll * lerp(0.75, 0.35, strikeIn),
+          x: lerp(-0.08 * checking + 0.1 * frozen, plan.shotType === "chip" ? -0.06 : 0.04, strikeIn),
+        },
+        head: { x: Math.max(0, headPitch) * lerp(0.6, 0.3, strikeIn), y: headYaw * (1 - strikeIn) },
+      },
+    };
   }
 
   applyKickerReaction(dims, spec, plan, t, outcome, fwdDir, right);
+  spec.plantDrop = true;
   return spec;
 }
 const kickerMocap = createMocapPose();
+const kickerStrike = createMocapPose();
+const kickerStrikeMirror = createMocapPose();
+const strikeTurn = new Quaternion();
+const UP = new Vector3(0, 1, 0);
+
+/**
+ * Map shotType → Anderson Rohr kick clip.
+ * Runtime shotTypes are only side-foot / drive / chip (see penalty-kick.js strike).
+ * There is no shotType "penalty"; 11_Penalty_Kick_02 is used for hard drives so
+ * both penalty-pack clips stay reachable without changing gameplay.
+ */
+function kickClipForShot(shotType, power = 0.7) {
+  if (shotType === "side-foot") return SOCCER_CLIP_MAP["side-foot"] || "08_Side_Foot_Kick";
+  if (shotType === "chip") return SOCCER_CLIP_MAP.chip || "10_Penalty_Kick_01";
+  // drive (and any unknown strike): power kicks use 09; harder drives use 11.
+  if (power >= 0.82) return SOCCER_CLIP_MAP.penalty || "11_Penalty_Kick_02";
+  return SOCCER_CLIP_MAP.drive || "09_Power_Kick";
+}
+
+// The soccer capture pack has no diving saves (its three "saves" are a side
+// hop, a standing parry and a scoop), so every dive stays on the authored
+// keeper motion, whose hands meet the ball.
+export function poseKeeperSave(dims, plan, t, outcome = null) {
+  return keeperDive(dims, plan, t, outcome);
+}
 
 function kickerFootprintIndexForStart(plan, k) {
   const supK = plan.footSide > 0 ? "L" : "R";

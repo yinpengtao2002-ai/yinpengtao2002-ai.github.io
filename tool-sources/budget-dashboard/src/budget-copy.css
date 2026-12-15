@@ -1,0 +1,114 @@
+button.bc-copy {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 30px;
+  min-width: 94px;
+  padding: 4px 9px;
+  border: 1px solid #d9dacf;
+  border-radius: 5px;
+  background: #fcfbf6;
+  color: #4b574e;
+  font: 550 12px/1.35 -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.bc-copy-icon {
+  position: relative;
+  display: inline-block;
+  width: 13px;
+  height: 14px;
+  flex: none;
+}
+.bc-copy-icon::before, .bc-copy-icon::after {
+  content: "";
+  position: absolute;
+  width: 7px;
+  height: 9px;
+  border: 1px solid currentColor;
+  border-radius: 1.5px;
+}
+.bc-copy-icon::before { top: 1px; left: 1px; border-right: 0; border-bottom: 0; }
+.bc-copy-icon::after { right: 1px; bottom: 1px; }
+button.bc-copy[data-copied="true"] { background: #edf2e9; color: #374f3a; border-color: #c6d2c0; }
+button.bc-copy[data-copied="true"] .bc-copy-icon::before { display: none; }
+button.bc-copy[data-copied="true"] .bc-copy-icon::after {
+  width: 9px;
+  height: 5px;
+  inset: 3px 0 auto 1px;
+  border: solid currentColor;
+  border-width: 0 0 1.5px 1.5px;
+  border-radius: 0;
+  transform: rotate(-45deg);
+}
+@media (hover: hover) {
+  button.bc-copy:hover, .bc-copy-actions button:hover { border-color: #acac9b; background: #f1f0e8; }
+}
+.bc-copy:focus-visible, .bc-copy-dialog :focus-visible {
+  outline: 2px solid #a95037;
+  outline-offset: 2px;
+}
+.bc-copy-status, .bc-copy-probe {
+  position: fixed;
+  inset: 0 auto auto 0;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  pointer-events: none;
+}
+.bc-copy-probe { opacity: 0; font-size: 16px; }
+.bc-copy-dialog {
+  box-sizing: border-box;
+  position: fixed;
+  inset: 0;
+  width: min(520px, calc(100% - 32px));
+  height: fit-content;
+  max-height: calc(100% - 32px);
+  overflow: auto;
+  margin: auto;
+  padding: 20px;
+  border: 1px solid #d4d8cb;
+  border-radius: 10px;
+  background: #fffdf7;
+  color: #283c32;
+}
+.bc-copy-dialog::backdrop { background: rgb(36 42 34 / .32); }
+.bc-copy-dialog h2 { margin: 0; font: 650 19px/1.4 var(--serif, serif); }
+.bc-copy-dialog p { margin: 6px 0 12px; font-size: 13px; line-height: 1.5; }
+.bc-copy-dialog textarea {
+  box-sizing: border-box;
+  display: block;
+  width: 100%;
+  height: min(25vh, 160px);
+  min-height: 54px;
+  padding: 8px;
+  border: 1px solid #cad1c5;
+  border-radius: 4px;
+  resize: vertical;
+  background: #fafaf5;
+  color: #293e32;
+  font: 14px/1.5 ui-monospace, monospace;
+}
+.bc-copy-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
+.bc-copy-actions button {
+  min-width: 54px;
+  min-height: 32px;
+  padding: 5px 10px;
+  border: 1px solid #d4d8cb;
+  border-radius: 5px;
+  background: #f7f6ef;
+  color: #344539;
+  font-size: 13px;
+  cursor: pointer;
+}
+@media (max-width: 680px) {
+  button.bc-copy { min-height: 32px; }
+  .bc-copy-dialog { padding: 16px; }
+  .bc-copy-dialog textarea { font-size: 16px; }
+}
+@media print { button.bc-copy, .bc-copy-dialog { display: none; } }

@@ -26,28 +26,3 @@ test("goalkeeper direct entry mounts its WebAssembly runtime under the CSP", asy
   expect(await page.locator("canvas").count()).toBeGreaterThan(0);
   expect(consoleErrors).toEqual([]);
 });
-
-test("private srcDoc remains script-capable without same-origin privileges", async ({ page }) => {
-  await page.route("**/api/private-tool-access/", async (route) => {
-    await route.fulfill({
-      status: 200,
-      contentType: "application/json",
-      body: JSON.stringify({ token: "e2e-private-token" }),
-    });
-  });
-  await page.route("**/api/lucas/stock-decision*", async (route) => {
-    await route.fulfill({
-      status: 200,
-      contentType: "text/html",
-      body: "<!doctype html><html><body><p>isolated private tool</p></body></html>",
-    });
-  });
-
-  await page.goto("/Lucas/");
-  await page.getByLabel("访问码").fill("e2e-access-code");
-  await page.getByRole("button", { name: "进入" }).click();
-
-  const privateFrame = page.getByTitle("股票决策系统");
-  await expect(privateFrame).toHaveAttribute("sandbox", "allow-scripts");
-  await expect(privateFrame).not.toHaveAttribute("sandbox", /allow-same-origin/);
-});

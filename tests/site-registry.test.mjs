@@ -38,7 +38,7 @@ function chromeOf(pathname) {
 const HIDDEN = { navigation: false, assistant: false, decorations: false };
 
 test("public pages get the full site chrome by default", () => {
-  for (const pathname of ["/", "/finance/", "/finance", "/thinking-lab/", "/thinking-lab", "/Lucas/", undefined, null, ""]) {
+  for (const pathname of ["/", "/finance/", "/finance", "/thinking-lab/", "/thinking-lab", undefined, null, ""]) {
     assert.deepEqual(chromeOf(pathname), { ...DEFAULT_ROUTE_CHROME }, `${pathname} should keep the full chrome`);
   }
 });
@@ -55,7 +55,6 @@ test("the finance AI assistant replaces the site assistant but keeps site naviga
   for (const pathname of [
     "/finance/finance-ai-assistant/",
     "/finance/finance-ai-assistant/demo/",
-    "/finance/finance-ai-assistant/chart-demo/",
     "/tools/finance-ai-assistant/",
   ]) {
     assert.deepEqual(chromeOf(pathname), { navigation: true, assistant: false, decorations: false }, pathname);
@@ -108,10 +107,10 @@ test("the site shell reads route chrome from the registry instead of keeping its
 
 test("private and internal routes stay out of the route registry and the sitemap", async () => {
   const registrySource = await readFile(path.join(root, "src/lib/site/route-chrome.ts"), "utf8");
-  assert.doesNotMatch(registrySource, /\/Lucas|stock-decision|goalkeeper-landscape-lab/);
+  assert.doesNotMatch(registrySource, /goalkeeper-landscape-lab/);
 
   const urls = sitemap().map((entry) => entry.url);
-  for (const hidden of ["/Lucas", "stock-decision", "goalkeeper-landscape-lab", "/tools/finance-ai-assistant", "chart-demo", "chart-candidates-demo"]) {
+  for (const hidden of ["goalkeeper-landscape-lab", "/tools/finance-ai-assistant"]) {
     assert.equal(urls.some((url) => url.includes(hidden)), false, `sitemap should not list ${hidden}`);
   }
 });
@@ -126,7 +125,7 @@ test("sitemap is derived from the model registry, the tool catalog and published
     assert.ok(urls.includes(`${SITE_URL}${pathname}/`), `${pathname} should be listed`);
   }
   for (const model of financeModels) {
-    assert.ok(urls.includes(`${SITE_URL}${model.href}/`), `${model.slug} should be listed`);
+    assert.equal(urls.includes(`${SITE_URL}${model.href}/`), !model.noindex, `${model.slug} sitemap listing`);
   }
   for (const tool of hostedToolContent) {
     const entry = entries.find((candidate) => candidate.url === `${SITE_URL}${tool.href}/`);

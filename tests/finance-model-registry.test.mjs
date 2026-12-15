@@ -110,10 +110,10 @@ test("finance registry is a direct model list without category metadata", () => 
 test("finance registry contains the approved model routes", () => {
   assert.deepEqual(
     registry.models.map((model) => model.slug).sort(),
-    ["business-analysis", "finance-ai-assistant", "margin-analysis", "monthly-trend", "profit-structure", "sensitivity-analysis"]
+    ["budget-dashboard", "business-analysis", "checkmi", "finance-ai-assistant", "margin-analysis", "monthly-trend", "profit-structure", "sensitivity-analysis"]
   );
   for (const model of registry.models) {
-    assert.match(model.href, /^\/finance\/[a-z-]+$/);
+    assert.match(model.href, model.standalone ? /^\/(?:checkmi|design)$/ : /^\/finance\/[a-z-]+$/);
     assert.equal(typeof model.summary, "string");
     assert.ok(model.summary.length >= 18, `${model.slug} summary should be visitor-facing`);
     assert.ok(Array.isArray(model.aiGuide.steps), `${model.slug} needs AI guide steps`);
@@ -158,7 +158,7 @@ test("finance registry marks only the active testing models", () => {
 test("finance registry preserves model order as the only browsing structure", () => {
   assert.deepEqual(
     registry.models.map((model) => model.slug),
-    ["business-analysis", "margin-analysis", "finance-ai-assistant", "monthly-trend", "profit-structure", "sensitivity-analysis"]
+    ["business-analysis", "margin-analysis", "finance-ai-assistant", "monthly-trend", "profit-structure", "sensitivity-analysis", "checkmi", "budget-dashboard"]
   );
 });
 

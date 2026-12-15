@@ -19,12 +19,14 @@ export type PrivateToolTokenExpectation = {
   scope?: string;
 };
 
+const ACCESS_KEY_ENV: Record<PrivateToolScope, string> = {
+  "finance:profit-structure": "PRIVATE_TOOL_ACCESS_KEY",
+};
+
 function readAccessKey(scope: PrivateToolScope) {
-  const beta = process.env.PRIVATE_TOOL_ACCESS_KEY?.trim();
-  const owner = process.env.LUCAS_WORKBENCH_ACCESS_KEY?.trim();
-  const signingSecret = readTokenSecret();
-  if (beta === owner || (signingSecret && (beta === signingSecret || owner === signingSecret))) return "";
-  return (scope === "lucas:stock-decision" ? owner : beta) || "";
+  const key = process.env[ACCESS_KEY_ENV[scope]]?.trim();
+  // An access code that doubles as the signing secret would let its holder mint tokens.
+  return key && key !== readTokenSecret() ? key : "";
 }
 
 function readTokenSecret() {

@@ -49,7 +49,6 @@ test("Playwright suite covers security, lifecycle and mobile regressions", async
   assert.match(config, /npm run start -- -p 3100/);
   assert.match(config, /baseURL:\s*"http:\/\/127\.0\.0\.1:3100"/);
   assert.match(security, /script-src-attr 'none'/);
-  assert.match(security, /allow-same-origin/);
   assert.match(lifecycle, /ResizeObserver/);
   assert.match(lifecycle, /js-plotly-plot/);
   assert.match(mobile, /390/);

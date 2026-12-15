@@ -1,0 +1,11 @@
+{
+  "name": "department-budget-board-tests",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "test": "node check-project-levels.cjs && node check-history-actuals.cjs && node check-br-register.cjs && node check-copy-board.cjs"
+  },
+  "devDependencies": {
+    "playwright": "1.61.1"
+  }
+}

@@ -6,7 +6,7 @@ const eslintConfig = defineConfig([
   ...nextVitals,
   ...nextTs,
   {
-    files: ["scripts/**/*.js"],
+    files: ["scripts/**/*.js", "tool-sources/budget-dashboard/tests/**/*.cjs"],
     rules: {
       "@typescript-eslint/no-require-imports": "off",
     },
@@ -25,6 +25,7 @@ const eslintConfig = defineConfig([
     "public/checkmi/assets/**",
     "public/tools/goalkeeper-landscape/assets/**",
     "tool-sources/goalkeeper-landscape/dist/**",
+    "tool-sources/budget-dashboard/src/vendor/**",
   ]),
 ]);
 

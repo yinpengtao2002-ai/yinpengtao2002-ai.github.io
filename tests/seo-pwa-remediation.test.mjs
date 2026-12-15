@@ -112,13 +112,14 @@ test("structured data describes the site, its author and each article", async ()
   assert.match(articlePage, /<JsonLd data=\{articleJsonLd\(article\)\}/);
 });
 
-test("llms.txt maps every finance model and article for AI answer engines", async () => {
+test("llms.txt maps every indexable finance model and article for AI answer engines", async () => {
   const { buildLlmsTxt } = await import("../src/lib/site/llmsTxt.ts");
   const { financeContent, thinkingContent } = await import("../src/lib/data/generated/content.ts");
+  const { isIndexableFinanceHref } = await import("../src/lib/finance/modelRegistry.ts");
   const { sitePageUrl } = await import("../src/lib/site/config.ts");
   const text = buildLlmsTxt();
   assert.match(text, /^# Lucas Yin\n\n> /);
-  for (const item of [...financeContent, ...thinkingContent]) {
+  for (const item of [...financeContent.filter((item) => isIndexableFinanceHref(item.href)), ...thinkingContent]) {
     assert.ok(text.includes(`(${sitePageUrl(item.href)})`), `${item.slug} should be in llms.txt`);
   }
   const route = await readFile(path.join(root, "src/app/llms.txt/route.ts"), "utf8");

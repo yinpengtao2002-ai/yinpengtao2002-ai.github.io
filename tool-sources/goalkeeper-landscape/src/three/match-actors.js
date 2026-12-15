@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { createAthlete, KITS, restoreAthlete, snapshotAthlete } from "./athlete-rig.js";
 import { createSkinnedVisual, loadAthleteLibrary } from "./skinned-athlete.js";
-import { bakeGloveKeeper, keeperDive, keeperReady, poseGloveKeeper, poseKicker } from "../game/athlete-motion.js";
+import { bakeGloveKeeper, keeperReady, poseGloveKeeper, poseKeeperSave, poseKicker } from "../game/athlete-motion.js";
 import { AI_KEEPER_BUILD, AI_KEEPER_HEIGHT } from "../physics/avatar-keeper-body.js";
 import { AIM, GOAL_LINE_Z, KEEPER_Z, SPOT, aimToIntent } from "../game/penalty-kick.js";
 
@@ -618,7 +618,7 @@ export function createMatchActors(scene) {
     if (match.role === "shooter") {
       aiKeeper.root.visible = true;
       const pose = match.aiKeeper;
-      if (pose?.plan) aiKeeper.pose(keeperDive(aiKeeper.lengths, pose.plan, pose.clock, pose.outcome));
+      if (pose?.plan) aiKeeper.pose(poseKeeperSave(aiKeeper.lengths, pose.plan, pose.clock, pose.outcome));
       else aiKeeper.pose(keeperReady(aiKeeper.lengths, 0, KEEPER_Z, pose?.clock ?? kick.time, { splitAt: pose?.splitAt, taunt: true, tauntEnd: pose?.tauntEnd }));
     }
     updateArrow(match.aim || null);

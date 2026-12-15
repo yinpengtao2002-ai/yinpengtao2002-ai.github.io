@@ -3,10 +3,13 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { createHash } from "node:crypto";
 import config from "../next.config.ts";
+import sitemap from "../src/app/sitemap.ts";
+import { financeModels } from "../src/lib/finance/modelRegistry.ts";
+import { buildLlmsTxt } from "../src/lib/site/llmsTxt.ts";
 
 const read = (file) => readFile(new URL(`../${file}`, import.meta.url), "utf8");
 
-test("checkmi is a direct standalone route with scoped interface access and no indexing", async () => {
+test("checkmi is a standalone model library entry with scoped interface access and no indexing", async () => {
   const rewrites = await config.rewrites();
   assert.deepEqual(rewrites.find((rule) => rule.source === "/checkmi/"), {
     source: "/checkmi/", destination: "/checkmi/index.html",
@@ -21,9 +24,11 @@ test("checkmi is a direct standalone route with scoped interface access and no i
   assert.match(csp(global), /connect-src 'self';/);
   assert.match(csp(scoped), /frame-ancestors 'none'/);
   assert.match(scoped.headers.find((header) => header.key === "X-Robots-Tag").value, /noindex/);
-  for (const file of ["src/app/page.tsx", "src/app/sitemap.ts", "src/components/layout/SiteNavigation.tsx", "src/lib/finance/model-registry.json", "src/lib/data/generated/content.ts"]) {
-    assert.doesNotMatch(await read(file), /\/checkmi\b/, `No listing entry in ${file}`);
-  }
+  const model = financeModels.find((item) => item.href === "/checkmi");
+  assert.equal(model.standalone, true);
+  assert.equal(model.noindex, true);
+  assert.ok(!sitemap().some((entry) => entry.url.includes("/checkmi")), "noindex pages stay out of the sitemap");
+  assert.doesNotMatch(buildLlmsTxt(), /\/checkmi\b/, "noindex pages stay out of llms.txt");
 });
 
 test("checkmi release contains matching assets, downloadable template and business document", async () => {

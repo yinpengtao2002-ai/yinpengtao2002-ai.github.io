@@ -1,0 +1,94 @@
+.mp-picker {
+  box-sizing: border-box;
+  position: relative;
+  container-type: inline-size;
+  min-inline-size: 0;
+  inline-size: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.mp-picker .mp-screenreader {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.mp-picker .mp-rail {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: 2px;
+  padding: 3px;
+  background: #f6f3ed;
+  border: 1px solid #e0dacf;
+  border-radius: 9px;
+}
+.mp-picker .mp-cell {
+  position: relative;
+  display: block;
+  min-inline-size: 0;
+  margin: 0;
+  cursor: pointer;
+}
+.mp-picker .mp-cell:nth-child(3n + 4)::before {
+  content: "";
+  position: absolute;
+  inset-inline-start: -1.5px;
+  inset-block: 27%;
+  border-inline-start: 1px solid #d8d2c7;
+}
+.mp-picker .mp-cell input {
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  inline-size: 100%;
+  block-size: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.mp-picker .mp-value {
+  box-sizing: border-box;
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: .15em;
+  min-block-size: 38px;
+  padding-block: 8px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  color: #524e46;
+  font: 500 14px/20px var(--numbers, "Helvetica Neue", Arial, sans-serif);
+  font-variant-numeric: tabular-nums lining-nums;
+}
+.mp-picker .mp-value b { font-weight: 550; }
+.mp-picker .mp-value small { font: 500 10px/1 system-ui, sans-serif; }
+.mp-picker input:checked + .mp-value {
+  background: #a95037;
+  color: #fffdf8;
+  border-color: #98462f;
+}
+.mp-picker input:checked + .mp-value b { font-weight: 750; }
+.mp-picker input:focus-visible + .mp-value {
+  outline: 2px solid #233d35;
+  outline-offset: 1px;
+}
+@media (hover: hover) {
+  .mp-picker .mp-cell:hover input:not(:checked) + .mp-value {
+    background: #e9e3d8;
+    color: #302e28;
+  }
+}
+@container (max-width: 629px) {
+  .mp-picker .mp-rail { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  .mp-picker .mp-cell:nth-child(7)::before { display: none; }
+  .mp-picker .mp-value { min-block-size: 44px; padding-block: 11px; }
+}
+@media (forced-colors: active) {
+  .mp-picker input:checked + .mp-value { border: 2px solid Highlight; }
+  .mp-picker input:focus-visible + .mp-value { outline-color: Highlight; }
+}
