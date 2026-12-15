@@ -1,10 +1,19 @@
 "use client";
 
+import type { ReactNode } from "react";
 import { motion } from "framer-motion";
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 import FinanceModelPreview from "@/components/finance/FinanceModelPreview";
-import { financeModels } from "@/lib/finance/modelRegistry";
+import { financeModels, type FinanceModelItem } from "@/lib/finance/modelRegistry";
+
+function ModelCardLink({ model, children }: { model: FinanceModelItem; children: ReactNode }) {
+  // Standalone pages are plain HTML files: a Next link would prefetch the whole document as route data.
+  if (model.standalone) {
+    return <a href={`${model.href}/`} className="finance-model-card-link">{children}</a>;
+  }
+  return <Link href={model.href} className="finance-model-card-link">{children}</Link>;
+}
 
 export default function FinanceModelLibrary({ compact = false }: { compact?: boolean }) {
   const gridClassName = [
@@ -22,7 +31,7 @@ export default function FinanceModelLibrary({ compact = false }: { compact?: boo
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.25, delay: index * 0.04 }}
           >
-            <Link href={model.href} className="finance-model-card-link">
+            <ModelCardLink model={model}>
               <div
                 className={[
                   "finance-model-card",
@@ -57,7 +66,7 @@ export default function FinanceModelLibrary({ compact = false }: { compact?: boo
                   </span>
                 </div>
               </div>
-            </Link>
+            </ModelCardLink>
           </motion.article>
         ))}
       </div>

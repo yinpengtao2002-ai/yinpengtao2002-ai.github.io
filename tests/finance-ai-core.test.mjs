@@ -18,7 +18,7 @@ import {
 } from "../src/lib/finance-ai/actions.ts";
 import { resolveFinanceActionFilterMembers } from "../src/lib/finance-ai/filter-resolution.ts";
 import { buildChartSpec, buildDirectChartSpec } from "../src/lib/finance/charts/index.ts";
-import { buildFinanceAIChartDemoSpecs } from "../src/lib/finance-ai/chart-demo.ts";
+import { buildFinanceAIChartSampleSpecs } from "./fixtures/finance-ai-chart-samples.ts";
 import {
   buildFinanceAnalysisRowsFromWorkbook,
   buildFinanceRawWorkbookSheetFromRows,
@@ -1806,8 +1806,8 @@ test("waterfall chart spec labels unit-metric bridges as mix and rate attributio
   assert.match(String(spec.data[0].customdata[1][2]), /本期单车/);
 });
 
-test("finance AI chart demo specs cover every supported chart style", () => {
-  const specs = buildFinanceAIChartDemoSpecs();
+test("finance AI chart sample specs cover every supported chart style", () => {
+  const specs = buildFinanceAIChartSampleSpecs();
   const kinds = new Set(specs.map((spec) => spec.kind));
 
   assert.equal(specs.length, 12);
@@ -2105,8 +2105,8 @@ test("single-category stacked charts keep a narrow graceful bar", () => {
   });
 });
 
-test("chart demo specs avoid white Plotly details on warm finance AI surfaces", () => {
-  const demoSpecs = buildFinanceAIChartDemoSpecs();
+test("chart sample specs avoid white Plotly details on warm finance AI surfaces", () => {
+  const demoSpecs = buildFinanceAIChartSampleSpecs();
   const bubbleSpec = demoSpecs.find((spec) => spec.kind === "scatter_bubble");
   const tableSpec = demoSpecs.find((spec) => spec.kind === "detail_table");
 

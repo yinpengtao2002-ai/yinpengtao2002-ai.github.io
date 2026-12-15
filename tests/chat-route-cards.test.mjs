@@ -41,3 +41,9 @@ test("chat route cards also attach thinking article links to the paragraph", () 
   assert.equal(blocks[0].cards[0].title, "给人文工作者的 AI 使用指南");
   assert.match(blocks[0].cards[0].description, /工具与思考文章/);
 });
+
+test("chat route cards cover standalone models outside /finance", () => {
+  const cards = getInternalRouteCards("可以看 [BC 经济性分析](/checkmi) 和 [部门预算看板](/design/)。");
+
+  assert.deepEqual(cards.map((card) => card.href), ["/checkmi", "/design"]);
+});

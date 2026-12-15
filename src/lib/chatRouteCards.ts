@@ -43,7 +43,7 @@ export const INTERNAL_ROUTE_CARDS: Readonly<Record<string, InternalRouteCard>> =
 );
 
 const MARKDOWN_INTERNAL_LINK_PATTERN =
-    /\[([^\]]+)\]\((\/(?:finance|thinking-lab)(?:\/[A-Za-z0-9-]+)*\/?)\)/g;
+    /\[([^\]]+)\]\((\/(?:finance|thinking-lab|checkmi|design)(?:\/[A-Za-z0-9-]+)*\/?)\)/g;
 
 export function normalizeInternalHref(href: string) {
     return withoutTrailingSlash(href);

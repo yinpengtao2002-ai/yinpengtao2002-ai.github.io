@@ -1,6 +1,7 @@
 import type { MetadataRoute } from "next";
 import { financeContent, thinkingContent } from "../lib/data/generated/content.ts";
 import { hostedToolContent, subtitleWorkbenchContent } from "../lib/data/thinkingLabContent.ts";
+import { isIndexableFinanceHref } from "../lib/finance/modelRegistry.ts";
 import { sitePageUrl } from "../lib/site/config.ts";
 
 export const dynamic = "force-static";
@@ -25,12 +26,12 @@ export default function sitemap(): MetadataRoute.Sitemap {
 
   // Finance models come from the model registry and articles from Notion, both via generated content.
   const dynamicPages: MetadataRoute.Sitemap = [
-    ...financeContent,
+    ...financeContent.filter((item) => isIndexableFinanceHref(item.href)),
     ...thinkingContent,
   ].map((item) => ({
     url: sitePageUrl(item.href),
     ...(item.date ? { lastModified: new Date(item.date) } : {}),
-    priority: item.href.startsWith("/finance/") ? 0.85 : 0.75,
+    priority: item.href.startsWith("/thinking-lab/") ? 0.75 : 0.85,
   }));
 
   return [...staticPages, ...dynamicPages];

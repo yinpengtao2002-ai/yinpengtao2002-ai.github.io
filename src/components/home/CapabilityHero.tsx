@@ -5,6 +5,7 @@ import Link from "next/link";
 import type { MouseEvent } from "react";
 import { ArrowDown, ArrowRight } from "lucide-react";
 import HeroModelStage from "@/components/home/HeroModelStage";
+import { financeModels } from "@/lib/finance/modelRegistry";
 import { useViewportProfile } from "@/lib/useLowMotionMode";
 
 const UI_FONT =
@@ -99,7 +100,7 @@ export default function CapabilityHero() {
                   <span className="home-hero-path-step">业务结论</span>
                 </div>
                 <Link href="/finance" className="home-model-library-entry" aria-label="查看完整财务模型库">
-                  <span>精选 4 个 · 共 6 个模型</span>
+                  <span>精选 4 个 · 共 {financeModels.length} 个模型</span>
                   <strong>查看完整模型库</strong>
                   <ArrowRight className="home-model-library-icon" />
                 </Link>

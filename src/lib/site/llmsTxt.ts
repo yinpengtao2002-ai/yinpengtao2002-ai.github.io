@@ -5,6 +5,7 @@
  */
 import { financeContent, thinkingContent, type ContentItem } from "../data/generated/content.ts";
 import { hostedToolContent } from "../data/thinkingLabContent.ts";
+import { isIndexableFinanceHref } from "../finance/modelRegistry.ts";
 import { SITE_DESCRIPTION, SITE_NAME, SITE_NAME_WITH_ZH, SITE_PROFILES, sitePageUrl } from "./config.ts";
 
 function linkLine(item: Pick<ContentItem, "title" | "href" | "description">) {
@@ -19,12 +20,12 @@ export function buildLlmsTxt() {
         "",
         `> ${SITE_DESCRIPTION}`,
         "",
-        `${SITE_NAME_WITH_ZH}是一名财务 BP，这个网站收录作者自己搭建的财务模型、在线工具和文章。财务模型都可以在浏览器里直接打开，上传自己的经营明细底表即可使用，也自带示例数据。`,
+        `${SITE_NAME_WITH_ZH}是一名财务 BP，这个网站收录作者自己搭建的财务模型、在线工具和文章。财务模型都可以在浏览器里直接打开，自带示例数据，大部分支持上传自己的经营明细底表。`,
         "",
         "## 财务模型",
         "",
         `- [财务模型库](${sitePageUrl("/finance")}): 全部财务模型的入口。`,
-        ...financeContent.map(linkLine),
+        ...financeContent.filter((item) => isIndexableFinanceHref(item.href)).map(linkLine),
         "",
         "## 工具",
         "",

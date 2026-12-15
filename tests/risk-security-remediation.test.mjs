@@ -148,14 +148,11 @@ test("sensitivity upload labels are rendered as text rather than interpolated HT
   assert.doesNotMatch(source, /<option value="\$\{driver\.key\}">\$\{driver\.name\}<\/option>/);
 });
 
-test("private iframe and CSP remove uploaded-content script escalation paths", async () => {
-  const workbench = await readProjectFile("src/app/Lucas/LucasPrivateWorkbench.tsx");
+test("the global CSP removes uploaded-content script escalation paths", async () => {
   const { default: nextConfig } = await import("../next.config.ts");
   const globalRule = (await nextConfig.headers()).find((rule) => rule.source === "/:path*");
   const policy = globalRule.headers.find((header) => header.key === "Content-Security-Policy").value;
 
-  assert.match(workbench, /sandbox="allow-scripts"/);
-  assert.doesNotMatch(workbench, /allow-same-origin/);
   assert.match(policy, /script-src-attr 'none'/);
   assert.equal(policy.split("; ").find((directive) => directive.startsWith("connect-src ")), "connect-src 'self'");
 });
@@ -173,15 +170,15 @@ test("private access tokens use a separate signing secret and scoped payload", a
       verifyPrivateToolAccessToken,
     } = await import("../src/lib/security/private-tool-access.ts");
     const now = 1_782_493_900_000;
-    const token = createPrivateToolAccessToken("lucas:stock-decision", now);
+    const token = createPrivateToolAccessToken("finance:profit-structure", now);
     const payload = decodePrivateToolAccessToken(token);
 
     assert.equal(payload.v, 2);
     assert.equal(payload.aud, "lucas-private-tools");
-    assert.deepEqual(payload.scope, ["lucas:stock-decision"]);
+    assert.deepEqual(payload.scope, ["finance:profit-structure"]);
     assert.equal(payload.iat, Math.floor(now / 1000));
     assert.equal(payload.exp, Math.floor((now + 2 * 60 * 60 * 1000) / 1000));
-    assert.equal(verifyPrivateToolAccessToken(token, now, { audience: payload.aud, scope: "lucas:stock-decision" }), true);
+    assert.equal(verifyPrivateToolAccessToken(token, now, { audience: payload.aud, scope: "finance:profit-structure" }), true);
     assert.equal(verifyPrivateToolAccessToken(token, now, { audience: payload.aud, scope: "finance:missing" }), false);
   } finally {
     if (typeof previousKey === "undefined") delete process.env.PRIVATE_TOOL_ACCESS_KEY;

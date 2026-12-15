@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>部门预算看板</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect width='40' height='40' rx='9' fill='%23965339'/%3E%3Cpath d='M10 10h8l2 2 2-2h8v21h-8l-2 2-2-2h-8zm10 2v21' fill='none' stroke='%23fff9ee' stroke-width='2'/%3E%3C/svg%3E">
+<style>/* INLINE STYLES */</style>
+</head>
+<body class="budget-board">
+<div class="base-app">
+<div class="workspace-bar">
+<header class="base-header">
+  <div class="base-brand"><span class="base-mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span><div><strong id="baseTitle">部门预算</strong><small>多维表格</small></div></div>
+  <div class="stamp"><span id="source">模拟数据</span><span id="asOf"></span></div>
+</header>
+</div>
+<main class="paper">
+  <div id="loadStatus" role="status">正在读取预算数据…</div>
+  <noscript>请在浏览器中启用 JavaScript，以查看和筛选预算数据。</noscript>
+  <div id="board" hidden>
+    <section id="dashboardSurface" aria-labelledby="dashboardTitle">
+    <header class="title-row"><div><button type="button" class="context-back" id="returnItems" hidden>← 返回预算条目</button><h1 id="dashboardTitle" tabindex="-1">部门预算看板</h1><p id="dashboardScope" class="dashboard-scope"></p><p id="embedStamp" class="embed-stamp"></p></div>
+      <button class="ref-link" id="openReference" type="button" aria-haspopup="dialog" aria-controls="reference">
+        <svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true"><rect x="3" y="2.5" width="12" height="13" rx="2"/><path d="M6 6h6M6 9h6M6 12h3"/></svg>
+        <span id="referenceLabel">备查明细</span>
+      </button>
+    </header>
+    <div class="dashboard-layout">
+    <aside class="scope-rail" aria-label="看板筛选">
+    <div id="yearChoices"></div>
+    <div id="filters" class="filters"></div>
+    </aside>
+    <div class="report-column">
+    <div id="metrics" class="metrics"></div>
+    <section id="rolling" class="panel" aria-labelledby="rollingTitle">
+      <header class="panel-head"><div><h2 id="rollingTitle">月度滚动预算</h2><p class="caption" id="rollingCaption"></p></div><div class="roll-total" id="rollingTotal"></div></header>
+      <div id="monthlyView"></div>
+    </section>
+    <section id="comparison" class="panel" aria-labelledby="comparisonTitle">
+      <header class="panel-head"><div><h2 id="comparisonTitle">项目对比</h2><p class="caption" id="compareCaption"></p></div><div id="compareScope"></div></header>
+      <div id="compareTable"></div>
+    </section>
+    <section id="items" class="panel item-panel" aria-labelledby="gridTitle">
+      <header class="panel-head">
+        <div><h2 id="gridTitle" tabindex="-1">预算条目</h2><p id="gridCaption" class="caption"></p></div>
+        <div id="itemMode"></div>
+      </header>
+      <div id="itemMonths" hidden></div>
+      <div class="item-context"><p id="itemRollup"></p><button type="button" class="context-back" id="backToSource" hidden></button></div>
+      <div id="itemGrid"></div>
+    </section>
+    </div>
+    </div>
+    </section>
+  </div>
+</main>
+</div>
+<dialog id="reference" aria-labelledby="refTitle"><div class="ref-shell">
+  <header class="ref-head"><div><h2 id="refTitle">备查明细</h2><p id="referencePath" class="caption"></p></div><button id="closeReference" class="plain-button" type="button">关闭</button></header>
+  <div id="refNav" role="group" aria-label="备查内容">
+    <button type="button" data-ref-tab="br" aria-pressed="true">BR 明细</button>
+    <button type="button" data-ref-tab="contracts" aria-pressed="false">合同明细</button>
+    <button type="button" data-ref-tab="records" aria-pressed="false">验收记录</button>
+    <button type="button" data-ref-tab="history" aria-pressed="false">年度对照</button>
+  </div>
+  <div id="refContent"></div>
+</div></dialog>
+<!-- 可选的 Circle 只读接入点。宿主在本段后、数据脚本前监听 budget-reader-ready，再同步设置
+window.CircleBudgetReader = BudgetData.createCircleAdapter(readDepartmentSnapshot, 'Circle')。
+readDepartmentSnapshot 返回完整历史快照。years 提供可查询的业务年度，BR、合同和验收包含截至 asOf 的全量流水。
+早于 asOf 所在年份的年度按验收日期汇总实际金额。年度验收额度和滚动预测用于本年。
+BR 只登记已通过的编号、预算条目和金额。提报日期从编号 BRYYYYMMDD… 读取。
+本地 SQL 通过 yearOptions() 给出年度选择器起始的四个年度。未设置读取器时，直接使用本文件内的模拟数据。 -->
+<!-- INLINE SCRIPTS -->
+</body>
+</html>

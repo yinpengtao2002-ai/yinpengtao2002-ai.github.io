@@ -108,11 +108,10 @@ UPSTASH_REDIS_REST_TOKEN
 
 ```text
 PRIVATE_TOOL_ACCESS_KEY
-LUCAS_WORKBENCH_ACCESS_KEY
 PRIVATE_TOOL_TOKEN_SECRET
 ```
 
-`PRIVATE_TOOL_ACCESS_KEY` 仅用于利润模型内测，`LUCAS_WORKBENCH_ACCESS_KEY` 仅用于私人工作台。两个访问码和高熵签名密钥 `PRIVATE_TOOL_TOKEN_SECRET` 应使用三个不同的值。签发的凭证只包含一项工具权限，有效期两小时。旧版双权限凭证需要重新登录。真实值存放在部署环境中。
+`PRIVATE_TOOL_ACCESS_KEY` 仅用于利润模型内测，它和高熵签名密钥 `PRIVATE_TOOL_TOKEN_SECRET` 应使用两个不同的值。签发的凭证只包含一项工具权限，有效期两小时。旧版双权限凭证需要重新登录。真实值存放在部署环境中。
 
 ## 单车指标变动归因模型
 

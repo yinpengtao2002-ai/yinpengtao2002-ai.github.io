@@ -43,7 +43,8 @@
 1. `src/app/finance/<slug>/page.tsx`（以及工具壳、引擎、样式）。
 2. `src/lib/finance/model-registry.json` 加一条：模型库、站点地图、AI 提示词和聊天卡片会自动带上它。
 3. 全屏工作台在 `src/lib/site/route-chrome.ts` 的 `finance-workbench` 规则里加上路由。
-4. 按 `agent.md` 的要求同步 `docs/finance-*.md`。
+4. 独立静态页面（`public/` 下的单页，如 `/checkmi/`、`/design/`）不需要第 1、3 步：在 `next.config.ts` 加 rewrite，登记项写 `standalone: true`；不希望被搜索引擎收录的再写 `noindex: true`。
+5. 按 `agent.md` 的要求同步 `docs/finance-*.md`。
 
 **托管工具**
 1. `src/app/tools/<slug>/page.tsx`。

@@ -13,27 +13,25 @@ const {
 } = await import("../src/lib/security/private-tool-access.ts");
 const { PRIVATE_TOOL_ACCESS_HEADER } = await import("../src/lib/private-tool-access/constants.ts");
 const { POST: exchangeAccessCode } = await import("../src/app/api/private-tool-access/route.ts");
-const { GET: getStockDecision } = await import("../src/app/api/lucas/stock-decision/route.ts");
 
 const AUDIENCE = { audience: "lucas-private-tools" };
+const SCOPE = "finance:profit-structure";
 
-function stockDecisionRequest(token) {
-  return new Request("http://localhost/api/lucas/stock-decision/", {
-    headers: token ? { [PRIVATE_TOOL_ACCESS_HEADER]: token } : {},
-  });
+function accessHeaders(token) {
+  return new Headers(token ? { [PRIVATE_TOOL_ACCESS_HEADER]: token } : {});
 }
 
 test("private tool verifier accepts tokens from the server signer", () => {
   const now = 1_782_493_900_000;
-  const token = createPrivateToolAccessToken("lucas:stock-decision", now);
+  const token = createPrivateToolAccessToken(SCOPE, now);
 
-  assert.equal(verifyPrivateToolAccessToken(token, now + 1_000, { ...AUDIENCE, scope: "lucas:stock-decision" }), true);
+  assert.equal(verifyPrivateToolAccessToken(token, now + 1_000, { ...AUDIENCE, scope: SCOPE }), true);
 });
 
 test("private tool verifier rejects expired, malformed or foreign tokens", () => {
   const now = 1_782_493_900_000;
-  const expiredToken = createPrivateToolAccessToken("lucas:stock-decision", now - 2 * 60 * 60 * 1000 - 1);
-  const [payload, signature] = createPrivateToolAccessToken("lucas:stock-decision", now).split(".");
+  const expiredToken = createPrivateToolAccessToken(SCOPE, now - 2 * 60 * 60 * 1000 - 1);
+  const [payload, signature] = createPrivateToolAccessToken(SCOPE, now).split(".");
 
   assert.equal(verifyPrivateToolAccessToken(expiredToken, now), false);
   assert.equal(verifyPrivateToolAccessToken("not-a-token", now), false);
@@ -41,40 +39,30 @@ test("private tool verifier rejects expired, malformed or foreign tokens", () =>
   assert.equal(verifyPrivateToolAccessToken(`${payload}.${signature}x`, now), false, "tampered signature");
   assert.equal(verifyPrivateToolAccessToken(`${payload}.${signature}.extra`, now), false, "extra segment");
   assert.equal(
-    verifyPrivateToolAccessToken(createPrivateToolAccessToken("lucas:stock-decision", now), now, { audience: "someone-else" }),
+    verifyPrivateToolAccessToken(createPrivateToolAccessToken(SCOPE, now), now, { audience: "someone-else" }),
     false,
   );
 });
 
-test("the finance beta and Lucas workbench issue separate credentials", async (t) => {
-  const ownerKey = "fixture-workbench-code";
-  const betaKey = process.env.PRIVATE_TOOL_ACCESS_KEY;
+test("the access endpoint issues a scoped credential only for the matching code", async (t) => {
+  const key = process.env.PRIVATE_TOOL_ACCESS_KEY;
   t.mock.method(globalThis, "fetch", async () => Response.json({ result: [1, 60000] }));
-  const saved = process.env.LUCAS_WORKBENCH_ACCESS_KEY;
-  t.after(() => {
-    if (saved === undefined) delete process.env.LUCAS_WORKBENCH_ACCESS_KEY;
-    else process.env.LUCAS_WORKBENCH_ACCESS_KEY = saved;
-  });
-  process.env.LUCAS_WORKBENCH_ACCESS_KEY = ownerKey;
+  t.after(() => { process.env.PRIVATE_TOOL_ACCESS_KEY = key; });
 
-  async function exchange(scope, key) {
+  async function exchange(scope, accessKey) {
     return exchangeAccessCode(new Request("http://localhost/api/private-tool-access/", {
-      method: "POST", body: JSON.stringify({ scope, key }),
+      method: "POST", body: JSON.stringify({ scope, key: accessKey }),
     }));
   }
-  for (const [scope, key, otherScope] of [
-    ["finance:profit-structure", betaKey, "lucas:stock-decision"],
-    ["lucas:stock-decision", ownerKey, "finance:profit-structure"],
-  ]) {
-    const response = await exchange(scope, key);
-    assert.equal(response.status, 200);
-    const { token } = await response.json();
-    assert.equal(verifyPrivateToolAccessToken(token, Date.now(), { ...AUDIENCE, scope }), true);
-    assert.equal(verifyPrivateToolAccessToken(token, Date.now(), { ...AUDIENCE, scope: otherScope }), false);
-    assert.equal((await exchange(otherScope, key)).status, 401);
-  }
-  process.env.LUCAS_WORKBENCH_ACCESS_KEY = betaKey;
-  assert.equal((await exchange("lucas:stock-decision", betaKey)).status, 503);
+  const response = await exchange(SCOPE, key);
+  assert.equal(response.status, 200);
+  const { token } = await response.json();
+  assert.equal(verifyPrivateToolAccessToken(token, Date.now(), { ...AUDIENCE, scope: SCOPE }), true);
+  assert.equal((await exchange(SCOPE, "wrong-code")).status, 401);
+  assert.notEqual((await exchange("lucas:stock-decision", key)).status, 200, "retired scopes stay closed");
+
+  process.env.PRIVATE_TOOL_ACCESS_KEY = process.env.PRIVATE_TOOL_TOKEN_SECRET;
+  assert.equal((await exchange(SCOPE, process.env.PRIVATE_TOOL_TOKEN_SECRET)).status, 503);
 });
 
 test("private routes read only the private tool access header", () => {
@@ -87,26 +75,15 @@ test("private routes read only the private tool access header", () => {
   assert.equal(readPrivateToolAccessToken(new Headers({ "X-Finance-AI-Access": "legacy-token" })), null);
 });
 
-test("the stock decision handler authorizes each request itself", async () => {
+test("request authorization rejects missing, malformed and wrongly scoped tokens", () => {
   const now = Date.now();
-  const ownerToken = createPrivateToolAccessToken("lucas:stock-decision", now);
-  const betaToken = createPrivateToolAccessToken("finance:profit-structure", now);
+  const token = createPrivateToolAccessToken(SCOPE, now);
 
-  assert.equal(hasPrivateToolAccess(stockDecisionRequest(ownerToken).headers, "lucas:stock-decision", now), true);
-  assert.equal(hasPrivateToolAccess(stockDecisionRequest(betaToken).headers, "lucas:stock-decision", now), false);
-
-  for (const token of [undefined, "not-a-token", betaToken]) {
-    const denied = await getStockDecision(stockDecisionRequest(token));
-    assert.equal(denied.status, 401, `token ${token ?? "(none)"} should be rejected`);
-    assert.equal(denied.headers.get("Cache-Control"), "no-store");
-    assert.deepEqual(await denied.json(), { error: "access_denied" });
+  assert.equal(hasPrivateToolAccess(accessHeaders(token), SCOPE, now), true);
+  assert.equal(hasPrivateToolAccess(accessHeaders(token), "another:scope", now), false);
+  for (const bad of [undefined, "not-a-token"]) {
+    assert.equal(hasPrivateToolAccess(accessHeaders(bad), SCOPE, now), false);
   }
-
-  const allowed = await getStockDecision(stockDecisionRequest(ownerToken));
-  assert.equal(allowed.status, 200);
-  assert.equal(allowed.headers.get("Cache-Control"), "no-store");
-  assert.match(allowed.headers.get("Content-Type"), /text\/html/);
-  assert.match(await allowed.text(), /kelly-app/);
 });
 
 test("the deprecated middleware convention stays retired", async () => {

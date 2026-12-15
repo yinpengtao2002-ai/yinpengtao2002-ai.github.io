@@ -94,3 +94,34 @@ for (const width of [1280, 390]) {
     await expect(status).not.toContainText("个筛选");
   });
 }
+
+for (const { href, heading } of [
+  { href: "/checkmi/", heading: "BC 经济性分析" },
+  { href: "/design/", heading: "部门预算看板" },
+]) {
+  test(`standalone model ${href} opens from the model library`, async ({ page }) => {
+    const errors: string[] = [];
+    page.on("pageerror", (error) => errors.push(error.message));
+    const early: string[] = [];
+    page.on("request", (request) => {
+      if (new URL(request.url()).pathname === href) early.push(request.resourceType());
+    });
+
+    await page.goto("/finance/");
+    await expect(page.locator(".finance-model-card")).toHaveCount(8);
+    await page.waitForLoadState("networkidle");
+    expect(early, "the library must not prefetch the standalone document").toEqual([]);
+
+    await page.locator(`a[href="${href}"]`).click();
+    await page.waitForURL(`**${href}`);
+    await expect(page).toHaveTitle(heading);
+    await expect(page.locator("body")).toContainText(/示例数据|模拟数据/);
+    expect(errors).toEqual([]);
+  });
+}
+
+test("retired pages are gone", async ({ request }) => {
+  for (const path of ["/Lucas/", "/finance/chart-candidates-demo/", "/finance/finance-ai-assistant/chart-demo/", "/api/lucas/stock-decision/"]) {
+    expect((await request.get(path)).status(), path).toBe(404);
+  }
+});

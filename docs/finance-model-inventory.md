@@ -1,6 +1,6 @@
 # 财务模型清单
 
-最后核对时间：2026-12-01
+最后核对时间：2026-12-16
 
 这份文档用于记录当前财务模型库里的模型入口、源码位置、已设计的可视化图表和交互模式。只要财务模型内容发生实质变化，都要同步更新这份文档，包括新增、删除、重命名、迁移模型，增加或移除图表，调整交互方式，调整内测门禁，调整上传模板，或修改模型库元数据。
 
@@ -34,7 +34,7 @@
 
 ## 当前财务模型目录
 
-当前 `/finance` 模型库共有 6 个入口（Perspective BI 分析台已于 2026-10-04 下线，旧地址重定向到 `/finance`）：
+当前 `/finance` 模型库共有 8 个入口（Perspective BI 分析台已于 2026-10-04 下线，旧地址重定向到 `/finance`）：
 
 | 模型 | 路由 | 主要源码 | 状态 |
 | --- | --- | --- | --- |
@@ -44,18 +44,22 @@
 | 分月指标趋势分析模型 | `/finance/monthly-trend` | `src/app/finance/monthly-trend/` | 已上线 |
 | 多维利润质量诊断模型 | `/finance/profit-structure` | `src/app/finance/profit-structure/` | 测试中 |
 | 利润敏感性分析 | `/finance/sensitivity-analysis` | `src/app/finance/sensitivity-analysis/` | 已上线 |
+| BC 经济性分析 | `/checkmi/` | `public/checkmi/`（独立项目的构建产物） | 已上线，不被搜索引擎收录 |
+| 部门预算看板 | `/design/` | `tool-sources/budget-dashboard/` → `public/design/index.html` | 已上线，模拟数据 |
+
+后两个是独立静态页面：登记项带 `standalone: true`，模型库用普通链接整页打开。`noindex: true` 的模型只进模型库和站内 AI 助手，不进 sitemap 和 llms.txt。
 
 ## 模型明细
 
-### 独立直达页面 · 部门预算看板
+### 部门预算看板（独立静态页面）
 
 `/design/` 直接展示 `public/design/index.html`。当前使用 2026-11-29 的模拟快照，共 88 个预算条目。可按年度、专业组和项目查看验收预算与实绩，沿条目查看生命周期 BR、合同和验收流水，并复制表格到 Excel。
 
-维护时在 Mac 的 `~/Documents/Codex/2026-11-29/new-chat/outputs/Grok交接/` 修改 `src/`，运行 `python3 build.py`，再将生成的 `部门预算看板.html` 复制到 `public/design/index.html`。
+源码在 `tool-sources/budget-dashboard/`。修改其中的 `src/` 后运行 `npm run build:budget`，构建会直接覆盖 `public/design/index.html`；再运行 `npm run test:budget` 做浏览器回归（需要本机 Google Chrome）。口径和修改入口见该目录的 `README.md`。
 
-### 独立直达页面：BC 经济性分析
+### BC 经济性分析（独立静态页面）
 
-- 路径：`/checkmi/`，不计入上方 6 个模型库入口，也不添加首页、导航、工具卡片、站内搜索或 sitemap 入口。
+- 路径：`/checkmi/`，2026-12-16 起加入 `/finance` 模型库。页面仍带 `X-Robots-Tag: noindex`，不进 sitemap、llms.txt、导航和首页精选。
 - 来源：独立 BC 经济性看板的已验证产物，位于 `public/checkmi/`；原始 Excel 保留在源项目。维护方式见 `docs/checkmi-maintenance.md`，版本与文件哈希见 `docs/checkmi-release.json`。
 - 业务链路：销量与单价 → 净收入 → 毛利 → EBIT → 年度所得税与净利润。固定制造、研发与固定销交服按选择的总额、单车或费率假设计算，集团分摊始终计入；与本站其他财务模型保持独立。
 - 总览：先以三行浅色高亮文字列出期间/情景、销量/加权售价/BOM、研发/销交服/固定制造费用，小金额自动切换万元/元，不展示投资总额或大数字卡片。随后为四项经营指标、版型贡献、生命周期表现、版型比较和连续损益瀑布。
