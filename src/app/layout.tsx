@@ -71,6 +71,7 @@ export default function RootLayout({
     <html lang="zh-CN">
       <head>
         <meta name="theme-color" content="#faf9f5" />
+        <meta name="baidu-site-verification" content="codeva-GJRFTAT57B" />
         <meta name="baidu-site-verification" content="codeva-9201I1Yt1V" />
       </head>
       <body
