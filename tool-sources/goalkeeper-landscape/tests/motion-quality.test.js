@@ -1,0 +1,168 @@
+import { describe, expect, it } from "vitest";
+import { Vector3 } from "three";
+import { createAthlete, KITS } from "../src/three/athlete-rig.js";
+import { buildKickerPlan, planKeeperDive, poseKeeperSave, poseKicker } from "../src/game/athlete-motion.js";
+import { KEEPER_Z, SPOT } from "../src/game/penalty-kick.js";
+
+// What makes the actions read as a person using force: where the speed comes
+// from, when it peaks, whether a body in the air obeys gravity, and whether
+// anything freezes, folds the wrong way or goes through the turf.
+
+const DT = 1 / 240;
+const keeper = createAthlete({ kit: KITS.awayKeeper, height: 1.92, build: 1.04, skeletonOnly: true });
+const kicker = createAthlete({ kit: KITS.awayShooter, height: 1.81, skeletonOnly: true });
+const at = (athlete, joint) => athlete.joints[joint].getWorldPosition(new Vector3());
+const knee = (athlete, side) => 2 * Math.acos(Math.min(1, Math.abs(athlete.joints["knee" + side].quaternion.w)));
+
+const SAVES = [[2.3, 1.1, 0.45], [-3.1, 0.3, 0.42], [2.9, 2.1, 0.5], [-1.6, 0.8, 0.3], [1.1, 1.2, 0.25], [0.3, 2.2, 0.4], [0.2, 0.3, 0.4], [-0.4, 1.1, 0.4]];
+const planSave = ([x, y, arrival]) => planKeeperDive(keeper.lengths, 0, KEEPER_Z, { x, y }, 0, { arrival });
+const poseSave = (plan, t, result) => keeper.pose(poseKeeperSave(keeper.lengths, plan, t, result ? { result, time: plan.reachT } : null));
+
+function track(athlete, pose, from, to, joints) {
+  const out = Object.fromEntries(joints.map((j) => [j, []]));
+  for (let t = from; t < to; t += DT) {
+    pose(t);
+    for (const j of joints) out[j].push(at(athlete, j));
+  }
+  return out;
+}
+const jerkiest = (points) => {
+  let worst = 0;
+  for (let i = 2; i < points.length; i++) {
+    worst = Math.max(worst, points[i].clone().add(points[i - 2]).addScaledVector(points[i - 1], -2).length() / DT ** 2);
+  }
+  return worst;
+};
+
+describe("the strike", () => {
+  const plan = (over = {}) => buildKickerPlan({ ball: SPOT, foot: 1, shotDir: { x: 0.2, y: 0.05, z: 1 }, power: 0.85, shotType: "drive", setTime: 0.7, feints: [], ...over });
+  const boot = (p, from, to) => track(kicker, (t) => kicker.pose(poseKicker(kicker.lengths, p, p.contactTime + t)), from, to, ["ankleR"]).ankleR;
+
+  it("whips the boot through the ball at full speed instead of parking it there", () => {
+    const p = plan();
+    const path = boot(p, -0.3, 0.2);
+    const speed = path.slice(1).map((v, i) => v.distanceTo(path[i]) / DT);
+    const contact = Math.round(0.3 / DT);
+    expect(speed[contact]).toBeGreaterThan(15);
+    const fastest = speed.indexOf(Math.max(...speed));
+    expect(Math.abs(fastest - contact) * DT).toBeLessThan(0.045);
+    // A hard drive is struck harder than a chip.
+    const soft = boot(plan({ shotType: "chip", power: 0.1 }), -0.02, 0.02);
+    expect(soft[5].distanceTo(soft[4]) / DT).toBeLessThan(speed[contact] - 3);
+  });
+
+  it("winds up from behind with a folded knee and the hips leading the knee", () => {
+    const p = plan();
+    const pose = (t) => kicker.pose(poseKicker(kicker.lengths, p, p.contactTime + t));
+    pose(-0.12);
+    const back = at(kicker, "ankleR");
+    expect(SPOT.z - back.z).toBeGreaterThan(0.75);
+    expect(back.y).toBeGreaterThan(0.45);
+    expect(knee(kicker, "R")).toBeGreaterThan(1.6);
+    pose(-0.05);
+    // The thigh is already coming through while the shin still trails.
+    const thigh = at(kicker, "kneeR").z - at(kicker, "hipR").z;
+    const shin = at(kicker, "ankleR").z - at(kicker, "kneeR").z;
+    expect(thigh).toBeGreaterThan(shin + 0.25);
+    pose(0.07);
+    expect(knee(kicker, "R")).toBeLessThan(0.45);
+  });
+
+  it("carries the taker off the ground and on past the ball", () => {
+    const p = plan();
+    const pose = (t) => kicker.pose(poseKicker(kicker.lengths, p, p.contactTime + t));
+    pose(0.24);
+    expect(at(kicker, "ankleL").y).toBeGreaterThan(kicker.lengths.ankleHeight + 0.08);
+    expect(at(kicker, "ankleR").y).toBeGreaterThan(0.65);
+    pose(-0.17);
+    const before = at(kicker, "pelvis").z;
+    pose(0.8);
+    expect(at(kicker, "pelvis").z - before).toBeGreaterThan(1.5);
+  });
+});
+
+describe("the dive", () => {
+  const dives = SAVES.slice(0, 5);
+
+  it("flies like a thrown body: constant speed across, gravity down", () => {
+    for (const save of dives) {
+      const plan = planSave(save);
+      const path = track(keeper, (t) => poseSave(plan, t), plan.reachT * 0.72, plan.landT - 0.03, ["pelvis"]).pelvis;
+      const n = path.length - 1;
+      const span = n * DT;
+      const across = (a, b) => Math.abs(path[b].x - path[a].x) / ((b - a) * DT);
+      const half = Math.floor(n / 2);
+      expect(Math.abs(across(0, half) - across(half, n))).toBeLessThan(0.15);
+      // Sagitta of the parabola gives the acceleration.
+      const sag = path[half].y - (path[0].y + (path[n].y - path[0].y) * (half / n));
+      expect((2 * sag) / (half * DT * (span - half * DT))).toBeCloseTo(9.81, 0);
+    }
+  });
+
+  it("stretches to the ball with the far knee driven up, not like a plank", () => {
+    for (const save of dives) {
+      const plan = planSave(save);
+      poseSave(plan, plan.reachT);
+      const near = save[0] > 0 ? "R" : "L";
+      const far = near === "R" ? "L" : "R";
+      expect(knee(keeper, far)).toBeGreaterThan(knee(keeper, near) + 0.6);
+      const hands = at(keeper, "wristL").add(at(keeper, "wristR")).multiplyScalar(0.5);
+      const chest = at(keeper, "chest");
+      expect(Math.sign(save[0]) * (hands.x - chest.x)).toBeGreaterThan(0.4);
+    }
+  });
+
+  it("lies with the hands in front of him, never behind the head", () => {
+    for (const save of dives) {
+      const plan = planSave(save);
+      for (const result of ["save", "goal"]) {
+        for (let t = plan.landT; t < plan.landT + 2.2; t += 0.02) {
+          poseSave(plan, t, result);
+          for (const side of ["L", "R"]) {
+            // Measured from the chest, so turning to look at the ball is free.
+            const hand = keeper.joints.chest.worldToLocal(at(keeper, "wrist" + side));
+            expect(hand.z).toBeGreaterThan(-0.06);
+          }
+        }
+      }
+    }
+  });
+});
+
+describe("every save", () => {
+  it("stays on top of the turf", () => {
+    for (const save of SAVES) {
+      const plan = planSave(save);
+      for (const result of ["save", "goal"]) {
+        for (let t = 0; t < 3; t += 0.02) {
+          poseSave(plan, t, result);
+          expect(at(keeper, "head").y).toBeGreaterThan(0.06);
+          for (const j of ["elbowL", "elbowR", "wristL", "wristR", "kneeL", "kneeR", "ankleL", "ankleR"]) {
+            expect(at(keeper, j).y).toBeGreaterThan(0.035);
+          }
+        }
+      }
+    }
+  });
+
+  it("flows from the stance to the celebration without a pop", () => {
+    const joints = ["pelvis", "head", "elbowL", "elbowR", "wristL", "wristR", "kneeL", "kneeR", "ankleL", "ankleR"];
+    for (const save of SAVES) {
+      const plan = planSave(save);
+      for (const result of ["save", "goal"]) {
+        const path = track(keeper, (t) => poseSave(plan, t, result), -0.1, 3.2, joints);
+        // m/s^2; a limb that jumps between two poses shows up as 5000 and more.
+        for (const j of joints) expect(jerkiest(path[j])).toBeLessThan(2800);
+      }
+    }
+  });
+
+  it("is back on his feet after a save instead of freezing in the pose", () => {
+    for (const save of SAVES) {
+      const plan = planSave(save);
+      poseSave(plan, plan.landT + 2, "save");
+      expect(at(keeper, "pelvis").y).toBeGreaterThan(0.9);
+      expect(at(keeper, "head").y).toBeGreaterThan(1.5);
+    }
+  });
+});

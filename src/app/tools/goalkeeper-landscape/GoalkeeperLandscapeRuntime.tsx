@@ -3,7 +3,7 @@
 import { useEffect } from "react";
 import { setKeeperBootState } from "../../../../tool-sources/goalkeeper-landscape/src/ui/boot-state";
 
-export const GOALKEEPER_SCRIPT_SRC = "/tools/goalkeeper-landscape/assets/index-BDR1K807.js";
+export const GOALKEEPER_SCRIPT_SRC = "/tools/goalkeeper-landscape/assets/index-B2J-nANR.js";
 const gameBase = "/tools/goalkeeper-landscape/";
 let workingEntry = GOALKEEPER_SCRIPT_SRC;
 let workingStyle: string | undefined;

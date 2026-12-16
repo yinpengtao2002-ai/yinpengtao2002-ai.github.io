@@ -970,7 +970,7 @@ const ikQ = new THREE.Quaternion();
 const ikHint = new THREE.Vector3();
 const SOFT_IK = 0.035;
 
-function solveLimb(upper, lower, l1, l2, target, pole, kind) {
+function solveLimb(upper, lower, l1, l2, target, pole, kind, soft = true) {
   upper.getWorldPosition(ikA);
   ikT.copy(target);
   ikDir.subVectors(ikT, ikA);
@@ -985,9 +985,9 @@ function solveLimb(upper, lower, l1, l2, target, pole, kind) {
   // Soft IK: the last few centimetres before full extension are eased in, so
   // a knee or elbow straightens smoothly instead of locking with a snap.
   const softStart = maxReach - SOFT_IK * (l1 + l2);
-  if (dist > softStart) {
-    const soft = maxReach - softStart;
-    dist = softStart + soft * (1 - Math.exp(-(dist - softStart) / soft));
+  if (soft && dist > softStart) {
+    const ease = maxReach - softStart;
+    dist = softStart + ease * (1 - Math.exp(-(dist - softStart) / ease));
   }
   dist = Math.max(minReach, Math.min(maxReach, dist));
   ikT.copy(ikA).addScaledVector(ikDir, dist);
@@ -1025,7 +1025,6 @@ const shoulderPos = new THREE.Vector3();
 const bootCorner = new THREE.Vector3();
 const ankleSaveQ = new THREE.Quaternion();
 const pinPole = new THREE.Vector3();
-const pinHip = new THREE.Vector3();
 const bootVtx = new THREE.Vector3();
 
 /** Lowest world Y of boot+sole mesh vertices (not world AABB). AABB dips below
@@ -1168,6 +1167,92 @@ function sinkIntoPlantedFeet(athlete, spec, freeLegs) {
   }
 }
 
+// Body against turf. The trunk is lifted until its lowest point just touches
+// the grass (and, once it lies there, kept in contact: `settle`), then any arm
+// or leg still below the surface is laid on top of it.
+const TRUNK_POINTS = [
+  // joint, local point, radius (at 1.81 m, kit included)
+  ["hipL", [0.03, 0, 0], 0.115], ["hipR", [-0.03, 0, 0], 0.115],
+  ["pelvis", [0, 0, -0.02], 0.13], ["spine", [0, 0.1, 0.01], 0.125],
+  ["chest", [0.06, 0.06, -0.01], 0.125], ["chest", [-0.06, 0.06, -0.01], 0.125],
+  ["shoulderL", [0, 0, 0], 0.075], ["shoulderR", [0, 0, 0], 0.075],
+  ["head", [0, 0.09, 0.02], 0.108],
+];
+const floorP = new THREE.Vector3();
+const floorA = new THREE.Vector3();
+const floorB = new THREE.Vector3();
+const floorQ = new THREE.Quaternion();
+const floorQ2 = new THREE.Quaternion();
+
+function trunkClearance(athlete) {
+  const s = athlete.lengths.scale;
+  let low = Infinity;
+  for (const [joint, at, r] of TRUNK_POINTS) {
+    floorP.set(at[0] * s, at[1] * s, at[2] * s).applyMatrix4(athlete.joints[joint].matrixWorld);
+    low = Math.min(low, floorP.y - r * s);
+  }
+  return low;
+}
+
+// Swing `point` (below `joint`) up by dy about the joint.
+function raiseAbout(joint, point, dy) {
+  joint.getWorldPosition(floorA);
+  floorB.copy(point).sub(floorA);
+  const len = floorB.length();
+  if (len < 1e-4) return;
+  floorB.divideScalar(len);
+  floorP.copy(floorB);
+  floorP.y = Math.min(0.999, floorP.y + dy / len);
+  const flat = Math.hypot(floorP.x, floorP.z) || 1e-6;
+  const keep = Math.sqrt(Math.max(0, 1 - floorP.y * floorP.y)) / flat;
+  floorP.x *= keep;
+  floorP.z *= keep;
+  floorQ.setFromUnitVectors(floorB, floorP);
+  joint.getWorldQuaternion(floorQ2);
+  setJointWorldQuaternion(joint, floorQ.multiply(floorQ2));
+}
+
+const LIMB_FLOOR = [
+  // [upper, lower, end], radii of the middle and end joints, then the tips of the hand or boot
+  { chain: ["shoulder", "elbow", "wrist"], mid: 0.05, end: 0.045, tips: [[0, -0.1, 0.015, 0.035], [0, -0.17, 0.015, 0.022]] },
+  { chain: ["hip", "knee", "ankle"], mid: 0.07, end: 0.05, tips: [[0, -0.05, 0.17, 0.034], [0, -0.06, -0.05, 0.024]] },
+];
+const floorPoint = new THREE.Vector3();
+
+// The trunk first, before any limb is solved, so planted hands and feet reach
+// their marks from where the body really lies.
+function layTrunk(athlete, floor, overlay) {
+  const { joints, root } = athlete;
+  for (let j = 1; j < MOCAP_JOINTS.length; j++) {
+    const name = MOCAP_JOINTS[j];
+    if (TRUNK_JOINT.test(name)) joints[name].quaternion.slerp(overlay.pose.quats[j], overlay.weight);
+  }
+  root.updateMatrixWorld(true);
+  const low = trunkClearance(athlete);
+  joints.pelvis.position.y += low < 0 ? -low : -low * (floor.settle || 0);
+}
+
+function layLimbs(athlete) {
+  const { joints, lengths, root } = athlete;
+  const s = lengths.scale;
+  root.updateMatrixWorld(true);
+  for (const { chain, mid, end, tips } of LIMB_FLOOR) {
+    for (const side of ["L", "R"]) {
+      const [upper, lower, last] = chain.map((n) => joints[n + side]);
+      lower.getWorldPosition(floorPoint);
+      if (floorPoint.y < mid * s) raiseAbout(upper, floorPoint, mid * s - floorPoint.y);
+      last.getWorldPosition(floorPoint);
+      if (floorPoint.y < end * s) raiseAbout(lower, floorPoint, end * s - floorPoint.y);
+      for (const [x, y, z, r] of tips) {
+        floorPoint.set(x * s, y * s, z * s).applyMatrix4(last.matrixWorld);
+        if (floorPoint.y < r * s) raiseAbout(last, floorPoint, r * s - floorPoint.y);
+      }
+    }
+  }
+  root.updateMatrixWorld(true);
+}
+const TRUNK_JOINT = /^(spine|chest|neck|head|clav)/;
+
 export function applyPose(athlete, spec) {
   const { joints, lengths, root } = athlete;
   root.position.set(0, 0, 0);
@@ -1203,6 +1288,15 @@ export function applyPose(athlete, spec) {
     joints["shoulder" + suffix].quaternion.identity();
     joints["elbow" + suffix].quaternion.identity();
     joints["wrist" + suffix].quaternion.identity();
+  }
+  if (spec.floor && overlay) {
+    layTrunk(athlete, spec.floor, overlay);
+    setLocalEuler(joints.spine, spec.spine);
+    setLocalEuler(joints.chest, spec.chest);
+    setLocalEuler(joints.neck, spec.neck);
+    setLocalEuler(joints.head, spec.head);
+    joints.clavL.quaternion.identity();
+    joints.clavR.quaternion.identity();
   }
   root.updateMatrixWorld(true);
 
@@ -1280,9 +1374,35 @@ export function applyPose(athlete, spec) {
       ankle.getWorldQuaternion(ankleSaveQ);
       ankle.getWorldPosition(anklePos);
       anklePos.lerp(foot.pos, pin);
-      knee.getWorldPosition(pinPole).sub(hip.getWorldPosition(pinHip));
-      solveLimb(hip, knee, lengths.thigh, lengths.shin, anklePos, pinPole, "leg");
+      // The knee keeps facing the way the swing turned it (a nearly straight
+      // leg has no bend left to read that from).
+      pinPole.set(0, 0, 1).applyQuaternion(hip.getWorldQuaternion(tmpQ));
+      solveLimb(hip, knee, lengths.thigh, lengths.shin, anklePos, pinPole, "leg", false);
       setJointWorldQuaternion(ankle, ankleSaveQ);
+      if (foot.aim) {
+        frameQuaternion(tmpV.copy(foot.up || UP_AXIS), tmpV2.copy(foot.toe), ikQ);
+        setJointWorldQuaternion(ankle, ankleSaveQ.slerp(ikQ, foot.aim));
+      }
+    }
+    // The same for the hands of an authored body: gloves onto the ball, a palm
+    // onto the turf, with the elbow left on the side the pose put it.
+    for (const suffix of ["L", "R"]) {
+      const hand = spec["hand" + suffix];
+      const pin = hand?.pin || 0;
+      if (!(pin > 1e-3)) continue;
+      const shoulder = joints["shoulder" + suffix];
+      const elbow = joints["elbow" + suffix];
+      const wrist = joints["wrist" + suffix];
+      wrist.getWorldQuaternion(ankleSaveQ);
+      wrist.getWorldPosition(anklePos);
+      anklePos.lerp(hand.pos, pin);
+      pinPole.set(0, 0, -1).applyQuaternion(shoulder.getWorldQuaternion(tmpQ));
+      solveLimb(shoulder, elbow, lengths.upperArm, lengths.forearm, anklePos, pinPole, "arm", false);
+      if (hand.finger && hand.palm) {
+        basisQuaternion(handFinger.copy(hand.finger), handPalm.copy(hand.palm), ikQ);
+        ankleSaveQ.slerp(ikQ, pin);
+      }
+      setJointWorldQuaternion(wrist, ankleSaveQ);
     }
     root.updateMatrixWorld(true);
     // Torso / pelvis mocap moved the shoulders; re-pin contact hands to IK targets.
@@ -1336,9 +1456,13 @@ export function applyPose(athlete, spec) {
     // pinned where they still follow their IK targets.
     const free = overlay && (freeArms || !preserveIkArms) ? overlay.weight > 0.5 : false;
     resolveSelfCollisions(athlete, {
-      pinnedHands: { L: Boolean(spec.handL) && !free, R: Boolean(spec.handR) && !free },
+      pinnedHands: {
+        L: Boolean(spec.handL) && (!free || spec.handL.pin > 0.01),
+        R: Boolean(spec.handR) && (!free || spec.handR.pin > 0.01),
+      },
     });
   }
+  if (spec.floor) layLimbs(athlete);
 
   // Self-collision can nudge ankles after the first plant. Re-apply sole
   // correction so grounded feet stay on the pitch and digs stay cleared.

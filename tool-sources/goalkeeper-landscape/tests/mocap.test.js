@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { Quaternion, Vector3 } from "three";
-import { MOCAP_CLIPS, MOCAP_JOINTS, blendMocap, createMocapPose, mirrorMocapPose, runPhase, sampleMocap, sampleMocapTime } from "../src/game/mocap.js";
+import { Vector3 } from "three";
+import { MOCAP_CLIPS, MOCAP_JOINTS, blendMocap, runPhase, sampleMocap } from "../src/game/mocap.js";
 import { ATHLETE_JOINTS, createAthlete, KITS, bootSoleMinY } from "../src/three/athlete-rig.js";
 import { buildKickerPlan, poseKicker } from "../src/game/athlete-motion.js";
 import { replayDepth } from "../src/three/match-actors.js";
@@ -51,14 +51,13 @@ describe("kicker motion capture layer", () => {
   const plan = buildKickerPlan({ ball: SPOT, foot: 1, shotDir: { x: 0.2, y: 0.05, z: 1 }, power: 0.7, shotType: "drive", setTime: 0.7 });
   const athlete = createAthlete({ kit: KITS.awayShooter, height: 1.81, skeletonOnly: true });
 
-  it("drives the set position and the run-up, then hands the strike to a captured kick", () => {
+  it("drives the set position and the run-up, then hands over to the authored strike", () => {
     expect(poseKicker(athlete.lengths, plan, 0.3).overlay?.weight).toBeGreaterThan(0.5);
     expect(poseKicker(athlete.lengths, plan, plan.setTime + plan.runTime * 0.5).overlay?.weight).toBeGreaterThan(0.5);
     const strike = poseKicker(athlete.lengths, plan, plan.contactTime);
     expect(strike.overlay?.source).toBe("kick");
-    expect(strike.overlay?.clip).toMatch(/Kick/);
     expect(strike.overlay?.weight).toBeGreaterThan(0.9);
-    // Right-footed: the kicking leg swings with the capture, the plant leg stays on IK.
+    // Right-footed: the kicking leg swings freely, the plant leg stays on IK.
     expect(strike.overlay.freeLegs.R).toBeGreaterThan(0.9);
     expect(strike.overlay.freeLegs.L).toBe(0);
   });
@@ -73,13 +72,6 @@ describe("kicker motion capture layer", () => {
         expect(athlete.joints["ankle" + k].getWorldPosition(new Vector3()).distanceTo(spec["foot" + k].pos)).toBeLessThan(0.01);
       }
     }
-  });
-
-  it("routes hard drives to 11_Penalty_Kick_02 and softer ones to 09_Power_Kick", () => {
-    const hard = buildKickerPlan({ ball: SPOT, foot: 1, shotDir: { x: 0.1, y: 0.05, z: 1 }, power: 0.9, shotType: "drive", setTime: 0.7 });
-    const soft = buildKickerPlan({ ball: SPOT, foot: 1, shotDir: { x: 0.1, y: 0.05, z: 1 }, power: 0.6, shotType: "drive", setTime: 0.7 });
-    expect(poseKicker(athlete.lengths, hard, hard.contactTime).overlay?.clip).toBe("11_Penalty_Kick_02");
-    expect(poseKicker(athlete.lengths, soft, soft.contactTime).overlay?.clip).toBe("09_Power_Kick");
   });
 
   it("moves every joint smoothly from the run-up through the follow-through", () => {
@@ -179,42 +171,6 @@ describe("readable feints", () => {
     const stop = buildKickerPlan({ ...base, feints: [{ type: "paradinha", at: 0.85, duration: 0.45 }] });
     const holdT = stop.setTime + stop.table.find(([, s]) => s >= stop.runDistance * 0.86)[0] + 0.2;
     expect(headX(stop, holdT).y).toBeLessThan(headX(plain, plain.setTime + plain.runTime * 0.5).y - 0.03);
-  });
-});
-
-describe("captured soccer kicks", () => {
-  it("registers the four kicks with the striking foot and contact frame measured from the motion", () => {
-    expect(MOCAP_CLIPS["09_Power_Kick"].foot).toBe("L");
-    for (const name of ["08_Side_Foot_Kick", "10_Penalty_Kick_01", "11_Penalty_Kick_02"]) expect(MOCAP_CLIPS[name].foot).toBe("R");
-    expect(MOCAP_CLIPS["09_Power_Kick"].keyFrame).toBe(25);
-    const pose = sampleMocapTime("09_Power_Kick", MOCAP_CLIPS["09_Power_Kick"].keyTime);
-    pose.quats.forEach((q) => expect(Math.abs(q.length() - 1)).toBeLessThan(1e-3));
-  });
-
-  it("turns the head only once, shared between neck and head", () => {
-    const head = MOCAP_JOINTS.indexOf("head");
-    const neck = MOCAP_JOINTS.indexOf("neck");
-    for (const name of ["08_Side_Foot_Kick", "09_Power_Kick", "10_Penalty_Kick_01", "11_Penalty_Kick_02"]) {
-      const clip = MOCAP_CLIPS[name];
-      for (let f = 0; f < clip.frames; f += 5) {
-        const pose = sampleMocapTime(name, f / clip.fps);
-        const total = pose.quats[neck].clone().multiply(pose.quats[head]);
-        expect(2 * Math.acos(Math.min(1, Math.abs(total.w)))).toBeLessThan(0.6);
-      }
-    }
-  });
-
-  it("mirrors a pose through the body's midline", () => {
-    const pose = createMocapPose();
-    const yaw = new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), 0.4);
-    const pitch = new Quaternion().setFromAxisAngle(new Vector3(1, 0, 0), 0.3);
-    pose.quats[0].copy(yaw).multiply(pitch);
-    pose.quats[MOCAP_JOINTS.indexOf("hipL")].setFromAxisAngle(new Vector3(0, 0, 1), 0.5);
-    const m = mirrorMocapPose(pose);
-    const expected = new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), -0.4).multiply(pitch);
-    expect(m.quats[0].angleTo(expected)).toBeLessThan(1e-5);
-    const hipR = new Quaternion().setFromAxisAngle(new Vector3(0, 0, 1), -0.5);
-    expect(m.quats[MOCAP_JOINTS.indexOf("hipR")].angleTo(hipR)).toBeLessThan(1e-5);
   });
 });
 

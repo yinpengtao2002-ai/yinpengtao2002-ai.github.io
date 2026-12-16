@@ -26,9 +26,9 @@ describe("self collision", () => {
       before = Math.max(before, worst(keeper, specs, false));
       after = Math.max(after, worst(keeper, specs, true));
     }
-    expect(before).toBeGreaterThan(0.08);
-    expect(after).toBeLessThan(0.08);
-    expect(after).toBeLessThan(before * 0.6);
+    // The authored poses barely touch; what is left is pushed clear.
+    expect(before).toBeLessThan(0.08);
+    expect(after).toBeLessThan(0.01);
   });
 
   it("keeps the set position and every kind of kick clean", () => {

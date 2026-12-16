@@ -1,13 +1,12 @@
 import { Quaternion, Vector3 } from "three";
 import { frameQuaternion } from "../three/athlete-rig.js";
+import { diveFlight, divePose } from "./dive-motion.js";
+import { standSavePose, standSaveTiming } from "./stand-save-motion.js";
+import { STRIKE_PLANT, bootSpeed, strikeFoot, strikePelvis, strikePose } from "./strike-motion.js";
 import {
   blendMocap,
   createMocapPose,
-  mirrorMocapPose,
   runPhase,
-  sampleMocapTime,
-  SOCCER_CLIP_MAP,
-  MOCAP_CLIPS,
 } from "./mocap.js";
 
 // Procedural motion for the keeper and the penalty taker. Every function is a
@@ -29,50 +28,6 @@ const V = (x = 0, y = 0, z = 0) => new Vector3(x, y, z);
 
 function vlerp(a, b, t) {
   return V(lerp(a.x, b.x, t), lerp(a.y, b.y, t), lerp(a.z, b.z, t));
-}
-
-// Interpolation through keyframes [[time, value(Vector3|number)], ...] with
-// continuous velocity (Catmull-Rom tangents), so a motion flows through its
-// key poses instead of stopping at each one. Holds (equal neighbouring keys)
-// and the first/last key keep a zero tangent.
-const keyDist = (a, b) => (typeof a === "number" ? Math.abs(a - b) : a.distanceTo(b));
-function keyTangent(keys, i) {
-  if (i <= 0 || i >= keys.length - 1) return null;
-  const [tp, p] = keys[i - 1];
-  const [, c] = keys[i];
-  const [tn, n] = keys[i + 1];
-  if (keyDist(p, c) < 1e-4 || keyDist(c, n) < 1e-4) return null;
-  const dt = Math.max(1e-6, tn - tp);
-  return typeof c === "number" ? (n - p) / dt : n.clone().sub(p).multiplyScalar(1 / dt);
-}
-function hermite(a, b, ma, mb, h, u) {
-  const u2 = u * u;
-  const u3 = u2 * u;
-  const h00 = 2 * u3 - 3 * u2 + 1;
-  const h10 = u3 - 2 * u2 + u;
-  const h01 = -2 * u3 + 3 * u2;
-  const h11 = u3 - u2;
-  if (typeof a === "number") return h00 * a + h10 * h * (ma ?? 0) + h01 * b + h11 * h * (mb ?? 0);
-  const out = a.clone().multiplyScalar(h00).addScaledVector(b, h01);
-  if (ma) out.addScaledVector(ma, h10 * h);
-  if (mb) out.addScaledVector(mb, h11 * h);
-  return out;
-}
-function track(keys, t) {
-  if (t <= keys[0][0]) return clone(keys[0][1]);
-  for (let i = 0; i < keys.length - 1; i++) {
-    const [t0, a] = keys[i];
-    const [t1, b] = keys[i + 1];
-    if (t <= t1) {
-      const h = Math.max(1e-6, t1 - t0);
-      const u = clamp((t - t0) / h, 0, 1);
-      return hermite(a, b, keyTangent(keys, i), keyTangent(keys, i + 1), h, u);
-    }
-  }
-  return clone(keys[keys.length - 1][1]);
-}
-function clone(v) {
-  return typeof v === "number" ? v : v.clone();
 }
 
 function makeSpec(pelvisPos, up, forward) {
@@ -153,7 +108,9 @@ export function reachPosture(dims, x0, z0, tx, ty, travelLimit = null) {
   const dx = tx - x0;
   const side = dx === 0 ? 1 : Math.sign(dx);
   const lateral = Math.abs(dx);
-  const pelvisY = clamp(0.32 + 0.5 * (ty - 0.12), 0.3, dims.pelvisHeight * 1.38);
+  // Up to chest height he goes flat; for a high ball he stays steeper, because
+  // legs can only throw the hips so far off the ground.
+  const pelvisY = clamp(0.32 + 0.5 * (Math.min(ty, 1.2) - 0.12) + 0.36 * Math.max(0, ty - 1.2), 0.3, dims.pelvisHeight * 1.25);
   const dy = ty - pelvisY;
   const flat = Math.sqrt(Math.max(0, L * L - dy * dy));
   let px = tx - side * flat;
@@ -180,11 +137,17 @@ export function planKeeperDive(dims, x0, z0, target, startTime, options = {}) {
   let landT = kind === "low-dive" ? 0.62 : kind === "high-dive" ? 0.92 : kind === "dive" ? 0.78 : kind === "jump" ? 0.82 : 0.5;
   // A keeper who has read the kick times the stretch to meet the ball.
   if (Number.isFinite(options.arrival)) {
+    // A slow ball is waited for, not met in slow motion: he holds his set
+    // position and then goes at full speed.
+    const longest = kind.endsWith("dive") ? 0.6 : 0.5;
+    const wait = Math.max(0, options.arrival - longest);
+    startTime += wait;
+    options = { ...options, arrival: options.arrival - wait };
     const timed = clamp(options.arrival + 0.015, options.minReach ?? reachT * 0.78, 0.82);
     landT += timed - reachT;
     reachT = timed;
   }
-  return {
+  const plan = {
     x0,
     z0,
     side,
@@ -195,252 +158,55 @@ export function planKeeperDive(dims, x0, z0, target, startTime, options = {}) {
     reachT,
     landT,
     maxTravel: options.maxTravel ?? null,
+    stance: options.stance || null,
   };
+  // A dive lands when gravity says so.
+  if (kind.endsWith("dive")) {
+    plan.landT = diveFlight(dims, plan, reachPosture(dims, x0, z0, plan.tx, plan.ty, plan.maxTravel), dims.pelvisHeight * 0.9).T4;
+  } else plan.landT = standSaveTiming(dims, plan).T4;
+  return plan;
 }
 
 export function keeperDive(dims, plan, t, outcome = null) {
   const { x0, z0, side: s } = plan;
   const a = t - plan.t0;
-  const ready = keeperReady(dims, x0, z0, plan.t0, { splitDrop: 0.03 });
-  if (a <= 0) return keeperReady(dims, x0, z0, t);
+  // He leaves from exactly the stance he was in (split step included).
+  const ready = keeperReady(dims, x0, z0, plan.t0, plan.stance || {});
+  if (a <= 0) return keeperReady(dims, x0, z0, t, plan.stance || {});
   if (plan.kind === "block" || plan.kind === "jump" || plan.kind === "smother") {
-    return keeperCentral(dims, plan, a, ready, outcome);
+    return leaveStance(standSavePose(dims, plan, a, ready, outcome), ready, plan, a);
   }
-  const ankle = dims.ankleHeight;
   const ext = reachPosture(dims, x0, z0, plan.tx, plan.ty, plan.maxTravel);
-  // Load and take-off scale with the dive's duration (0.10 s / 0.21 s for a 0.4 s dive).
-  const T1 = plan.reachT * 0.25; // load
-  const T2 = plan.reachT * 0.52; // take-off
-  const T3 = plan.reachT; // full extension
-  const T4 = plan.landT; // landing
-  const T5 = T4 + 0.22; // settle
-
-  const p0 = ready.pelvis.pos.clone();
-  const pLoad = V(x0 + s * 0.1, p0.y - 0.14 * dims.scale, z0 + 0.02);
-  const pTake = V(x0 + s * 0.32, p0.y - 0.02 + (plan.kind === "high-dive" ? 0.12 : 0), z0 - 0.02);
-  const pExt = ext.pelvis.clone();
-  const landX = pExt.x + s * (plan.kind === "low-dive" ? 0.15 : 0.32);
-  const pLand = V(landX, 0.16 * dims.scale, z0 - 0.08);
-  const pSettle = V(landX + s * 0.05, 0.15 * dims.scale, z0 - 0.1);
-  const pelvis = track([[0, p0], [T1, pLoad], [T2, pTake], [T3, pExt], [T4, pLand], [T5, pSettle]], a);
-
-  const upReady = V(0, Math.cos(0.24), -Math.sin(0.24));
-  const upLoad = V(s * 0.25, 0.95, -0.2).normalize();
-  const upExt = ext.up.clone();
-  const upLand = V(s * 0.96, 0.18, -0.12).normalize();
-  const up = track([[0, upReady], [T1, upLoad], [T2, vlerp(upLoad, upExt, 0.6)], [T3, upExt], [T4, upLand], [T5, upLand]], a).normalize();
-  const fwd = V(0, -0.05, -1);
-  const spec = makeSpec(pelvis, up, fwd);
-  spec.chest.x = lerp(0.14, -0.05, smooth(a / T3));
-  spec.chest.z = -s * 0.12 * smooth(a / T3);
-  spec.spine.z = -s * 0.08 * smooth(a / T3);
-  spec.neck.x = -0.12;
-  spec.head.y = 0;
-  spec.head.z = -s * 0.15 * smooth(a / T3);
-
-  // Hands: from the set position to the target, then down onto the turf.
-  const handTarget = V(plan.tx, plan.ty, z0 - 0.42);
-  const reach = reachPosture(dims, x0, z0, plan.tx, plan.ty, plan.maxTravel);
   // When the target is out of range the hands stop at full stretch.
   const armSpan = dims.upperArm + dims.forearm + dims.hand * 0.6 + dims.torso * 0.92;
-  const reachable = V(reach.pelvis.x, reach.pelvis.y, 0).add(reach.up.clone().multiplyScalar(armSpan));
-  const handCentre = V(
-    s > 0 ? Math.min(handTarget.x, reachable.x) : Math.max(handTarget.x, reachable.x),
-    Math.min(handTarget.y, Math.max(reachable.y, 0.12)),
-    handTarget.z,
+  const reachable = V(ext.pelvis.x, ext.pelvis.y, 0).addScaledVector(ext.up, armSpan);
+  const centre = V(
+    s > 0 ? Math.min(plan.tx, reachable.x) : Math.max(plan.tx, reachable.x),
+    Math.min(plan.ty, Math.max(reachable.y, 0.12)),
+    z0 - 0.42,
   );
-  const perp = V(-up.y, up.x, 0).normalize(); // across the body line
-  // Hands lead the dive: at push-off they are already reaching along the line
-  // of flight, at full stretch the arms are straight from the shoulders.
-  const armLong = dims.upperArm + dims.forearm + dims.hand * 0.55;
-  const shoulderLine = dims.torso * 0.92;
-  const upTake = vlerp(upLoad, upExt, 0.6).normalize();
-  // Touch-down: arms still long, sliding out ahead of the shoulders. Then the
-  // lower forearm settles on the turf and the top hand plants in front of the
-  // chest, ready to push up.
-  const landUp = V(s, 0, 0);
-  const landHands = pLand.clone().add(landUp.clone().multiplyScalar(shoulderLine + armLong * 0.9)).setY(0.13 * dims.scale).setZ(z0 - 0.26);
-  const chestAt = pSettle.clone().add(landUp.clone().multiplyScalar(dims.torso * 0.72));
-  const T6 = T4 + 0.42;
-  const leadHands = pTake.clone().add(upTake.clone().multiplyScalar(shoulderLine + armLong * 0.82)).setZ(z0 - 0.3);
+  // Side by side across the line of the body, a ball's width apart.
+  const perp = V(-ext.up.y, ext.up.x, 0);
+  const grip = {};
   for (const [k, sideK] of [["L", -1], ["R", 1]]) {
-    const startHand = ready["hand" + k].pos.clone();
-    // Top hand (away from turf) reaches a touch further for high balls.
-    const top = sideK * s * -1 > 0 ? 1 : -1;
-    const spread = perp.clone().multiplyScalar(0.11 * sideK * (s > 0 ? -1 : 1));
-    // The body is placed so the ball sits at the end of straight arms.
-    const extHand = handCentre.clone().add(spread).add(V(0, plan.ty > 1.4 && top > 0 ? 0.04 : 0, 0));
-    const landHand = landHands.clone().add(V(0, top * 0.07 * dims.scale, top * -0.05));
-    const restHand = top > 0
-      ? V(chestAt.x + s * 0.06, 0.075 * dims.scale, z0 - 0.52)
-      : V(chestAt.x + s * 0.36, 0.06 * dims.scale, z0 - 0.4);
-    const pos = track([
-      [0, startHand],
-      [T1, startHand.clone().add(V(s * 0.12, -0.08, 0))],
-      [T2, leadHands.clone().add(spread)],
-      [T3 * 0.94, extHand],
-      [T3 + 0.08, extHand],
-      [T4, landHand],
-      [T4 + 0.1, landHand.clone().add(V(s * 0.03, -0.03, 0))],
-      [T6, restHand],
-    ], a);
-    // Past the stretch the hands travel with the flying body (arms stay long)
-    // until they reach for the turf.
-    const carry = smooth((a - T3 * 0.94) / 0.05) * (1 - smooth((a - (T4 - 0.12)) / 0.12));
-    pos.addScaledVector(pelvis.clone().sub(pExt), carry);
-    const palm = a < T3 + 0.1 ? V(s * 0.15, 0.05, -1) : V(0, -0.6, -0.5);
-    const rest = smooth((a - T4 - 0.06) / 0.3);
-    const elbow = vlerp(V(-s * 0.2, -0.8, 0.6), top > 0 ? V(-s * 0.25, 0.9, -0.25) : V(-s * 0.5, -0.25, -0.8), rest);
-    const fingers = vlerp(up.clone().add(V(0, 0, -0.25)), top > 0 ? V(s * 0.35, -0.1, -1) : V(s, 0, -0.25), rest);
-    spec["hand" + k] = hand(pos, elbow, vlerp(palm, V(0, -1, -0.1), rest), fingers);
+    const spread = 0.115 * sideK * (s > 0 ? -1 : 1);
+    grip[k] = { pos: centre.clone().addScaledVector(perp, spread), palm: V(s * 0.15, 0.05, -1).addScaledVector(perp, -spread * 2).normalize() };
   }
-
-  // Legs: power step, push-off, trail through the air, land behind.
-  const leadK = s > 0 ? "R" : "L";
-  const trailK = s > 0 ? "L" : "R";
-  const legDir = up.clone().negate();
-  const kneePole = V(0, 0.3, -1);
-  const leadReady = ready["foot" + leadK].pos.clone();
-  const trailReady = ready["foot" + trailK].pos.clone();
-  const leadStep = V(x0 + s * 0.52, ankle, z0 - 0.05);
-  const pushPlant = trailReady.clone();
-  // In flight the body is one long line: trail leg straight, lead leg just
-  // bent and a little ahead (scissor), so the dive reads fully stretched.
-  const legLong = dims.thigh + dims.shin;
-  const airLead = pExt.clone().add(legDir.clone().multiplyScalar(legLong * 0.86)).add(V(0, 0.03, -0.12));
-  const airTrail = pExt.clone().add(legDir.clone().multiplyScalar(legLong * 0.98)).add(V(0, -0.02, 0.08));
-  const landLead = V(pLand.x - s * 0.62, 0.14, z0 - 0.32);
-  const landTrail = V(pLand.x - s * 0.95, 0.11, z0 + 0.05);
-  const leadPos = track([[0, leadReady], [T1, leadStep], [T2, leadStep], [T3, airLead], [T4, landLead], [T5, landLead]], a);
-  const trailPos = track([[0, trailReady], [T2, pushPlant], [T2 + 0.08, pushPlant.clone().add(V(s * 0.08, 0.06, 0))], [T3, airTrail], [T4, landTrail], [T5, landTrail]], a);
-  const airborne = smooth((a - T2) / 0.12) * (1 - smooth((a - T4) / 0.1));
-  const toeAir = legDir.clone().add(V(0, 0, -0.4)).negate();
-  spec["foot" + leadK] = foot(leadPos, kneePole.clone().add(V(s * 0.2, 0, 0)), vlerp(V(s * 0.3, 0, -1), V(s * 0.5, 0.2, -0.8), airborne), vlerp(V(0, 1, 0), up, airborne * 0.7));
-  spec["foot" + trailK] = foot(trailPos, kneePole.clone().add(V(-s * 0.2, 0, 0)), vlerp(V(-s * 0.2, 0, -1), toeAir, airborne), vlerp(V(0, 1, 0), up, airborne * 0.6));
-  applyKeeperReaction(dims, spec, plan, a, outcome, pSettle, s);
-  return spec;
+  return leaveStance(divePose(dims, plan, a, ready, ext, grip, outcome), ready, plan, a);
 }
 
-function keeperCentral(dims, plan, a, ready, outcome) {
-  const { x0, z0 } = plan;
-  const ankle = dims.ankleHeight;
-  const p0 = ready.pelvis.pos.clone();
-  const tx = plan.tx;
-  const ty = plan.ty;
-  let pelvisPeak;
-  let up = V(0, 1, -0.12).normalize();
-  if (plan.kind === "jump") {
-    pelvisPeak = V(lerp(x0, tx, 0.6), clamp(ty - dims.torso - 0.55, p0.y, dims.pelvisHeight + 0.5), z0 - 0.02);
-  } else if (plan.kind === "smother") {
-    pelvisPeak = V(lerp(x0, tx, 0.7), dims.pelvisHeight * 0.42, z0 - 0.15);
-    up = V((tx - x0) * 0.3, 0.75, -0.65).normalize();
-  } else {
-    pelvisPeak = V(lerp(x0, tx, 0.5), clamp(dims.pelvisHeight * 0.8 - (1.2 - ty) * 0.2, 0.55, dims.pelvisHeight), z0 - 0.02);
-    up = V((tx - x0) * 0.4, 1, -0.18).normalize();
-  }
-  const T = plan.reachT;
-  const land = plan.landT;
-  const pelvis = plan.kind === "jump"
-    ? track([[0, p0], [0.1, p0.clone().add(V(0, -0.1, 0))], [T, pelvisPeak], [land, p0.clone().add(V(0, -0.06, 0))], [land + 0.2, p0]], a)
-    : track([[0, p0], [T, pelvisPeak], [land + 0.3, pelvisPeak]], a);
-  const upNow = track([[0, V(0, Math.cos(0.24), -Math.sin(0.24))], [T, up]], a).normalize();
-  const spec = makeSpec(pelvis, upNow, V(0, 0, -1));
-  spec.chest.x = plan.kind === "smother" ? 0.35 : 0.05;
-  spec.neck.x = -0.12;
-  const target = V(tx, ty, z0 - 0.42);
-  for (const [k, sideK] of [["L", -1], ["R", 1]]) {
-    const start = ready["hand" + k].pos.clone();
-    const end = target.clone().add(V(sideK * 0.1, plan.kind === "smother" ? 0.02 : 0, 0));
-    const pos = track([[0, start], [T * 0.85, end], [land + 0.4, end.clone().add(V(-sideK * 0.04, plan.kind === "jump" ? -0.3 : 0, 0.18))]], a);
-    spec["hand" + k] = hand(pos, V(sideK, -0.6, 0.7), V(sideK * 0.2, 0.1, -1), V(sideK * 0.1, 1, -0.2));
-    const footBase = ready["foot" + k].pos.clone();
-    const footPos = plan.kind === "jump"
-      ? track([[0, footBase], [0.12, footBase], [T, footBase.clone().add(V((tx - x0) * 0.4, 0.32, 0.05))], [land, footBase.clone().add(V((tx - x0) * 0.4, 0, 0))]], a)
-      : plan.kind === "smother"
-        ? track([[0, footBase], [T, V(footBase.x * 0.9 + (tx - x0) * 0.4, ankle, z0 + 0.25)]], a)
-        : track([[0, footBase], [T, footBase.clone().add(V((tx - x0) * 0.35, 0, 0))]], a);
-    spec["foot" + k] = foot(footPos, V(sideK * 0.4, 0, -1), V(sideK * 0.2, 0, -1));
-  }
-  applyKeeperReaction(dims, spec, plan, a, outcome, null, Math.sign(tx - x0) || 1);
-  return spec;
-}
-
-// After the action: get up and celebrate a save, or sink after a goal.
-function applyKeeperReaction(dims, spec, plan, a, outcome, settledPelvis, s) {
-  if (!outcome || outcome.time == null) return;
-  const since = plan.t0 + a - outcome.time;
-  const start = Math.max(plan.landT + 0.35, (outcome.time - plan.t0) + 0.45);
-  const r = a - start;
-  if (r <= 0) return;
-  const lying = plan.kind.endsWith("dive") || plan.kind === "dive";
-  const x = spec.pelvis.pos.x;
-  const z = plan.z0;
-  const ankle = dims.ankleHeight;
-  if (outcome.result === "save") {
-    // Roll up -> stand -> fist pump.
-    const k = smoother(r / 0.9);
-    const standPelvis = V(x - s * 0.15, dims.pelvisHeight * 0.96, z + 0.1);
-    const kneelPelvis = V(x - s * 0.1, dims.pelvisHeight * 0.55, z);
-    const pelvis = lying
-      ? (k < 0.5 ? vlerp(spec.pelvis.pos, kneelPelvis, smooth(k * 2)) : vlerp(kneelPelvis, standPelvis, smooth(k * 2 - 1)))
-      : vlerp(spec.pelvis.pos, standPelvis, k);
-    const up = vlerp(V(0, 1, 0).applyQuaternion(spec.pelvis.quat), V(0, 1, 0.05), k).normalize();
-    // Celebrating keeper turns to face the crowd behind the goal.
-    const turn = smooth((r - 0.9) / 0.6) * 0.0;
-    spec.pelvis.pos = pelvis;
-    spec.pelvis.quat = frameQuaternion(up, V(Math.sin(turn) * s, 0, -Math.cos(turn)), new Quaternion());
-    spec.chest.x = lerp(spec.chest.x, -0.12, k);
-    spec.chest.z = 0;
-    spec.spine.z = 0;
-    spec.head.z = 0;
-    spec.neck.x = lerp(spec.neck.x, -0.25, k);
-    const pump = Math.max(0, Math.sin((r - 0.9) * 9)) * smooth((r - 0.9) / 0.2);
-    for (const [kk, sideK] of [["L", -1], ["R", 1]]) {
-      const raise = sideK === s ? 1 : 0.0;
-      const celebrate = raise
-        ? V(x + sideK * 0.42, 2.05 * dims.scale + pump * 0.12, z - 0.1)
-        : V(x + sideK * 0.3, 1.25 * dims.scale, z - 0.28);
-      const pos = vlerp(spec["hand" + kk].pos, celebrate, smooth((r - 0.6) / 0.5));
-      spec["hand" + kk] = hand(pos, V(sideK, -0.4, 0.5), V(0, 0.2, -1), raise ? V(0, 1, 0) : V(sideK * -0.6, 0.4, -0.6));
-      const f = V(x - s * 0.15 + sideK * 0.22, ankle, z + 0.12 + (sideK === s ? -0.08 : 0.08));
-      spec["foot" + kk] = foot(vlerp(spec["foot" + kk].pos, f, k), V(sideK * 0.2, 0, -1), V(sideK * 0.15, 0, -1));
-    }
-  } else if (outcome.result === "goal") {
-    // Stay down, then sit up with the head dropped.
-    const k = smoother((r - 0.2) / 1.1);
-    if (k <= 0) return;
-    if (lying) {
-      const sitPelvis = V(x - s * 0.05, 0.13 * dims.scale, z);
-      spec.pelvis.pos = vlerp(spec.pelvis.pos, sitPelvis, k);
-      const up = vlerp(V(0, 1, 0).applyQuaternion(spec.pelvis.quat), V(0, 0.92, 0.35).normalize(), k).normalize();
-      spec.pelvis.quat = frameQuaternion(up, V(0, -0.2, -1), new Quaternion());
-      spec.chest.x = lerp(spec.chest.x, 0.42, k);
-      spec.chest.z = lerp(spec.chest.z, 0, k);
-      spec.spine.z = lerp(spec.spine.z, 0, k);
-      spec.neck.x = lerp(spec.neck.x, 0.45, k);
-      spec.head.z = 0;
-      for (const [kk, sideK] of [["L", -1], ["R", 1]]) {
-        const knee = V(x + sideK * 0.2, 0.42 * dims.scale, z - 0.42);
-        spec["hand" + kk] = hand(vlerp(spec["hand" + kk].pos, knee, k), V(sideK, 0, 0.6), V(-sideK, 0, 0), V(0, -0.4, -1));
-        const f = V(x + sideK * 0.24, ankle, z - 0.62);
-        spec["foot" + kk] = foot(vlerp(spec["foot" + kk].pos, f, k), V(sideK * 0.4, 0.6, -0.6), V(sideK * 0.1, 0.2, -1));
-      }
-    } else {
-      // Standing keeper: hands on hips, head down, looking back at the net.
-      const up = V(0, 1, 0.08).normalize();
-      spec.pelvis.pos = vlerp(spec.pelvis.pos, V(x, dims.pelvisHeight * 0.97, z + 0.08), k);
-      spec.pelvis.quat = frameQuaternion(up, V(Math.sin(0.5 * k) * s, 0, -Math.cos(0.5 * k)), new Quaternion());
-      spec.chest.x = lerp(spec.chest.x, 0.1, k);
-      spec.neck.x = lerp(spec.neck.x, 0.35, k);
-      for (const [kk, sideK] of [["L", -1], ["R", 1]]) {
-        const hip = V(x + sideK * 0.22, dims.pelvisHeight * 1.04, z + 0.05);
-        spec["hand" + kk] = hand(vlerp(spec["hand" + kk].pos, hip, k), V(sideK, 0.2, 0.6), V(-sideK, 0, 0), V(0, -1, 0.2));
-        const f = V(x + sideK * 0.16, ankle, z + 0.08);
-        spec["foot" + kk] = foot(vlerp(spec["foot" + kk].pos, f, k), V(sideK * 0.2, 0, -1), V(sideK * 0.15, 0, -1));
-      }
-    }
-  }
-  void since;
+// Out of the set position over the first moments of the load.
+function leaveStance(save, ready, plan, a) {
+  const k = smooth(a / Math.min(0.12, plan.reachT * 0.35));
+  if (k >= 1) return save;
+  save.overlay.weight = k;
+  save.overlay.skipPelvisOrient = true;
+  save.pelvis.quat = ready.pelvis.quat.clone().slerp(save.pelvis.quat, k);
+  for (const j of ["spine", "chest", "neck", "head"]) save[j] = ready[j];
+  save.handL = { ...ready.handL };
+  save.handR = { ...ready.handR };
+  for (const side of ["footL", "footR"]) save[side].pole = vlerp(ready[side].pole, save[side].pole, k).normalize();
+  return save;
 }
 
 // ---------------------------------------------------------------------------
@@ -489,6 +255,10 @@ export function bakeGloveKeeper(dims, frames, options) {
   }
   if (commit == null) commit = Math.max(frames[0].t, arrival - 0.45);
   commit = clamp(commit, arrival - 0.75, arrival - 0.16);
+  // A mouse crosses the goal in a tenth of a second, a body does not: the
+  // replayed keeper goes early enough to get there on his own legs.
+  const gloveAtCommit = clamp(at(commit - 0.1).x * 0.85, -1.35, 1.35);
+  commit = Math.min(commit, arrival - clamp(0.26 + 0.12 * (Math.abs(final.x - gloveAtCommit) - 0.7), 0.26, 0.38));
 
   // Pre-movement: a rate-limited, low-passed shuffle along the line with
   // stepping feet, hands staying in the set position.
@@ -572,7 +342,8 @@ export function poseGloveKeeper(dims, baked, t) {
   const k = smooth((t - (baked.dive.t0 - 0.08)) / 0.12);
   if (k >= 1) return dive;
   const blended = blendSpecs(preMovePose(dims, baked, t), dive, k);
-  if (dive.overlay) blended.overlay = { ...dive.overlay, weight: dive.overlay.weight * k };
+  if (dive.overlay) blended.overlay = { ...dive.overlay, weight: dive.overlay.weight * k, skipPelvisOrient: true };
+  blended.floor = dive.floor;
   return blended;
 }
 
@@ -594,6 +365,7 @@ function blendSpecs(a, b, t) {
       finger: A.finger && B.finger ? vlerp(A.finger, B.finger, t).normalize() : B.finger || A.finger,
       toe: A.toe && B.toe ? vlerp(A.toe, B.toe, t).normalize() : B.toe || A.toe,
       up: A.up && B.up ? vlerp(A.up, B.up, t).normalize() : B.up || A.up,
+      pin: lerp(A.pin || 0, B.pin || 0, t),
     };
   }
   return out;
@@ -612,11 +384,13 @@ function buildRunTable(plan) {
   let s = 0;
   let hold = plan.feints.find((f) => f.type === "paradinha");
   let holdLeft = hold ? hold.duration : 0;
+  const build = plan.shotType === "chip" ? 0.2 : 0.28 + 0.3 * clamp(plan.power ?? 0.7, 0, 1);
   const dt = 1 / 120;
   let guard = 0;
   while (s < D && guard++ < 2400) {
     const x = s / D;
-    let v = plan.runSpeed * smooth(0.25 + x * 3.2);
+    // A run-up builds: easy first steps, quickest into the ball.
+    let v = plan.runSpeed * smooth(0.25 + x * 3.2) * (0.86 + build * x);
     for (const f of plan.feints) {
       if (f.type === "stutter" && x > f.at && x < f.at + f.span) v *= 1 - 0.68 * Math.sin(((x - f.at) / f.span) * Math.PI);
       if (f.type === "burst" && x > f.at) v *= 1 + 0.45 * smooth((x - f.at) / 0.08);
@@ -657,7 +431,8 @@ export function buildKickerPlan(input) {
   const dirRun = V(-leftX * Math.sin(approachAngle), 0, Math.cos(approachAngle)).normalize();
   const supportOffset = V(leftX * 0.24, 0, -0.06);
   const plantFoot = ball.clone().add(supportOffset);
-  const endPelvis = plantFoot.clone().add(V(-leftX * 0.06, 0, -0.18)).add(dirRun.clone().multiplyScalar(-0.08));
+  // The last stride is the longest: the plant foot lands half a metre ahead of the hips.
+  const endPelvis = plantFoot.clone().add(dirRun.clone().multiplyScalar(-0.5));
   const start = endPelvis.clone().add(dirRun.clone().multiplyScalar(-runDistance));
   const sd = input.shotDir || { x: 0, y: 0, z: 1 };
   const plan = {
@@ -681,7 +456,8 @@ export function buildKickerPlan(input) {
   plan.steps = Math.max(3, Math.round(runDistance / stride));
   plan.stride = runDistance / plan.steps;
   plan.plantTime = plan.setTime + plan.runTime;
-  plan.contactTime = plan.plantTime + (input.shotType === "chip" ? 0.22 : 0.17);
+  plan.contactTime = plan.plantTime - STRIKE_PLANT;
+  plan.arrivalSpeed = Math.max(1.6, (plan.runDistance - runDistanceAt(plan.table, plan.runTime - 0.1)) / 0.1);
   plan.endTime = plan.contactTime + 2.4;
   return plan;
 }
@@ -744,13 +520,15 @@ export function poseKicker(dims, plan, t, outcome = null) {
     headPitch = -0.02 + 0.03 * Math.sin(t * 2);
     shimmyX += 0.025 * Math.sin(t * 1.3);
     shoulderRoll += 0.04 * Math.sin(t * 1.3 + 0.6);
-  } else if (progress > 0.55) headPitch = lerp(-0.05, 0.38, smooth((progress - 0.55) / 0.3));
+  } else if (progress > 0.55) headPitch = lerp(lerp(-0.05, 0.38, smooth((progress - 0.55) / 0.3)), -0.02, smooth((t - plan.contactTime - 0.1) / 0.4));
 
   const kickT = t - plan.plantTime;
   // --- pelvis --------------------------------------------------------------
   const pelvisLag = runT > 0 ? Math.max(0, s - 0.32 * plan.stride) : 0;
   const pathPos = plan.start.clone().add(plan.dirRun.clone().multiplyScalar(Math.min(pelvisLag + 0.32 * plan.stride * smooth(runT / 0.3), D)));
-  const gaitLead = runT > 0 ? 0.3 * plan.stride * smooth(runT / 0.3) : 0;
+  // Feet land a little ahead of the hips; over the last stride that lead is
+  // given up, so the plant foot comes down exactly on time and at full reach.
+  const gaitLead = runT > 0 ? 0.3 * plan.stride * smooth(runT / 0.3) * (1 - smooth((kickT + 0.55) / 0.5)) : 0;
   const stepPhase = ((s + gaitLead) / plan.stride) * Math.PI;
   const bob = runT > 0 && kickT < 0 ? 0.035 * runAmount * Math.abs(Math.cos(stepPhase)) - 0.03 * runAmount : 0;
   const pelvis = V(0, 0, 0);
@@ -774,30 +552,15 @@ export function poseKicker(dims, plan, t, outcome = null) {
   // --- kick phase -----------------------------------------------------------
   const shotYaw = Math.atan2(plan.shotDir.x, plan.shotDir.z);
   const hipYaw = plan.hipYaw ?? shotYaw;
-  let kickBlend = 0;
-  if (kickT > -0.18) {
-    kickBlend = smooth((kickT + 0.18) / 0.2);
-    const endPelvis = plan.endPelvis.clone();
-    // Through the strike the hips drive over the plant foot.
-    const through = smooth((kickT - 0.05) / 0.45);
-    endPelvis.add(plan.shotDir.clone().multiplyScalar(0.38 * through));
-    endPelvis.y = dims.pelvisHeight * (0.9 - 0.04 * bump(kickT, -0.05, 0.3)) + 0.04 * through;
-    pelvis.lerp(endPelvis, kickBlend);
-    yaw = lerp(yaw, hipYaw, kickBlend * smooth((kickT + 0.05) / 0.25));
-    lean = lerp(lean, plan.lean ?? 0.0, kickBlend);
-    roll = footSide * 0.32 * bump(kickT, -0.15, 0.55);
-  }
-  // --- after the strike: steps forward and reaction --------------------------
-  let reactionPhase = 0;
-  if (kickT > 0.55) {
-    const after = kickT - 0.55;
-    const walk = Math.min(after, 1.2);
-    const forward = plan.shotDir.clone().setY(0).normalize();
-    pelvis.add(forward.clone().multiplyScalar(0.9 * smooth(walk / 1.2)));
-    pelvis.y = lerp(pelvis.y, dims.pelvisHeight * 0.98, smooth(after / 0.4));
-    lean = lerp(lean, 0.02, smooth(after / 0.4));
-    roll = lerp(roll, 0, smooth(after / 0.3));
-    reactionPhase = after;
+  const tau = t - plan.contactTime;
+  // The running body flows into the strike over the last stride.
+  const strikeIn = smooth((tau + 0.44) / 0.24);
+  const kickBlend = strikeIn;
+  if (strikeIn > 0) {
+    pelvis.lerp(strikePelvis(dims, plan, tau), strikeIn);
+    yaw = lerp(yaw, hipYaw, smooth((tau + 0.3) / 0.35));
+    yaw = lerp(yaw, shotYaw, smooth((tau - 0.1) / 0.4));
+    lean = lerp(lean, 0.04, strikeIn);
   }
   const fwdDir = V(Math.sin(yaw), 0, Math.cos(yaw));
   const up = V(0, 1, 0).add(fwdDir.clone().multiplyScalar(Math.sin(lean))).add(V(Math.cos(yaw), 0, -Math.sin(yaw)).multiplyScalar(-Math.sin(roll))).normalize();
@@ -853,13 +616,16 @@ export function poseKicker(dims, plan, t, outcome = null) {
   let kickToe = toeRun.clone();
   let kickUp = V(0, 1, 0);
   let kickPole = kneeFwd.clone();
+  let plantAir = 0;
   if (kickT > -0.32) {
     const plant = plan.plantFoot.clone().setY(footY);
     // The long last stride: the plant foot reaches out and lands beside the
     // ball just as the hips arrive over it.
-    const plantBlend = smoother((kickT + 0.3) / 0.3);
+    const plantBlend = smooth((kickT + 0.12) / 0.12);
     feetPos[supK] = vlerp(feetPos[supK], plant, plantBlend);
-    feetPos[supK].y += 0.07 * bump(kickT, -0.3, 0.0);
+    const step = strikeFoot(dims, plan, tau, false, plant);
+    if (kickT > 0) feetPos[supK] = step.pos;
+    plantAir = kickT > 0 ? step.air : 0;
     const ballC = plan.ball.clone().setY(0.11);
     const dir = plan.shotDir.clone().setY(0).normalize();
     const side = V(dir.z, 0, -dir.x).multiplyScalar(footSide); // toward the support side
@@ -867,22 +633,14 @@ export function poseKicker(dims, plan, t, outcome = null) {
       .add(dir.clone().multiplyScalar(-0.14))
       .add(side.clone().multiplyScalar(plan.shotType === "side-foot" ? -0.07 : -0.03))
       .add(V(0, 0.05, 0));
-    const power = plan.power ?? 0.7;
-    const backswing = ballC.clone()
-      .add(plan.dirRun.clone().multiplyScalar(-(0.5 + 0.18 * power)))
-      .add(V(0, 0.42 + 0.26 * power, 0))
-      .add(side.clone().multiplyScalar(-0.12));
-    const follow = ballC.clone().add(dir.clone().multiplyScalar(0.75)).add(V(0, 0.35 + 0.45 * (plan.power ?? 0.7) + (plan.shotType === "chip" ? 0.25 : 0), 0));
-    const settle = ballC.clone().add(dir.clone().multiplyScalar(0.48)).add(side.clone().multiplyScalar(-0.05)).setY(footY);
+    // Until it lands again this leg swings from the hip (strike-motion.js);
+    // the target only matters where the boot meets the ball.
     const tc = plan.contactTime - plan.plantTime;
-    const swing = track([
-      [-0.32, feetPos[kickK].clone()],
-      [0.0, backswing],
-      [tc, contactAnkle],
-      [tc + 0.2, follow],
-      [tc + 0.5, settle],
-    ], kickT);
-    feetPos[kickK] = swing;
+    const down = strikeFoot(dims, plan, tau, true, contactAnkle).pos;
+    feetPos[kickK] = kickT < -0.1 ? vlerp(feetPos[kickK], contactAnkle, smooth((kickT + 0.32) / 0.22)) : down;
+    // Around contact the target itself travels at boot speed: the foot is led
+    // through the ball, never parked on it.
+    if (Math.abs(tau) < 0.06) feetPos[kickK] = contactAnkle.clone().addScaledVector(dir, tau * bootSpeed(plan)).add(V(0, 70 * tau * tau, 0));
     // Foot shape: drive = toe pointed down, side-foot = turned out, chip = scoop.
     if (kickT > -0.06 && kickT < tc + 0.35) {
       const w = bump(kickT, -0.1, tc + 0.35);
@@ -899,33 +657,6 @@ export function poseKicker(dims, plan, t, outcome = null) {
       kickPole = vlerp(kneeFwd, dir.clone().add(V(0, 0.5, 0)), w).normalize();
     }
   }
-  // Steps after the follow-through: four alternating steps that carry the
-  // feet along with the hips (plant foot first) and finish square under them.
-  if (reactionPhase > 0) {
-    const forward = plan.shotDir.clone().setY(0).normalize();
-    const leftOfForward = V(forward.z, 0, -forward.x);
-    const pelvisEnd = plan.endPelvis.clone()
-      .add(V(plan.shotDir.x, 0, plan.shotDir.z).multiplyScalar(0.38))
-      .add(forward.clone().multiplyScalar(0.9));
-    const STEP = 0.32;
-    const n = Math.floor(reactionPhase / STEP);
-    const u = (reactionPhase % STEP) / STEP;
-    for (const k of ["L", "R"]) {
-      const first = k === supK ? 0 : 1;
-      let progress = 0;
-      let lift = 0;
-      for (const m of [first, first + 2]) {
-        if (m < n) progress += 0.5;
-        else if (m === n) {
-          progress += 0.5 * smoother(u);
-          lift = 0.07 * Math.sin(u * Math.PI);
-        }
-      }
-      const final = pelvisEnd.clone().add(leftOfForward.clone().multiplyScalar(sideOf(k) * 0.13)).setY(footY);
-      feetPos[k] = vlerp(feetPos[k], final, progress).add(V(0, lift, 0));
-    }
-  }
-
   const plantToeYaw = plan.plantYaw ?? shotYaw;
   for (const k of ["L", "R"]) {
     let toe = toeRun.clone();
@@ -935,6 +666,8 @@ export function poseKicker(dims, plan, t, outcome = null) {
       const w = smooth((kickT + 0.25) / 0.2);
       toe = vlerp(toeRun, V(Math.sin(plantToeYaw), 0, Math.cos(plantToeYaw)), w).normalize();
       pole = vlerp(pole, toe.clone().add(V(0, 0.3, 0)), w);
+      // Pulled off the turf behind the swing: the toes leave last.
+      toe = toe.add(V(0, -0.7 * plantAir, 0)).normalize();
     }
     if (k === kickK && kickT > -0.32) {
       toe = kickToe;
@@ -986,59 +719,58 @@ export function poseKicker(dims, plan, t, outcome = null) {
     const u = clamp(g / plan.stride - kIndex, 0, 1);
     const landing = (plan.steps - kIndex) % 2 === 0 ? supK : kickK;
     const walk = clamp((2.3 - speed) / 0.9, 0, 1);
-    layers.push({ clip: "Jog_Fwd_Loop", phase: runPhase("Jog_Fwd_Loop", landing, u), weight: runIn * (1 - walk) });
+    const sprint = 0.75 * smooth((speed - 2.9) / 1.6);
+    layers.push({ clip: "Jog_Fwd_Loop", phase: runPhase("Jog_Fwd_Loop", landing, u), weight: runIn * (1 - walk) * (1 - sprint) });
+    layers.push({ clip: "Sprint_Loop", phase: runPhase("Sprint_Loop", landing, u), weight: runIn * (1 - walk) * sprint });
     layers.push({ clip: "Walk_Loop", phase: runPhase("Walk_Loop", landing, u), weight: runIn * walk });
   }
-  // The strike itself is a captured kick. Its body turn is kept relative to
-  // the direction the boot sweeps through the ball, which is laid onto this
-  // shot; the clip's contact frame lands on contactTime; a left-footed clip
-  // (or taker) is mirrored. Run-up capture and kick capture cross-fade into
-  // one layer, so the body never switches from one to the other in a frame.
-  const tc = plan.contactTime - plan.plantTime;
-  const kickClipName = kickClipForShot(plan.shotType, plan.power ?? 0.7);
-  const kickClip = MOCAP_CLIPS[kickClipName];
-  const strikeIn = kickClip ? smooth((kickT + 0.46) / 0.34) : 0;
-  const strikeOut = 1 - smooth((kickT - tc - 0.55) / 0.5);
+  // The strike itself is authored joint by joint (strike-motion.js). Captured
+  // run and strike cross-fade into one layer, so the body never switches from
+  // one to the other in a frame.
+  // Out of the last step he stands like a person (idle capture), until a goal
+  // or a save gives his arms something to do.
+  const settle = smooth((tau - 1.0) / 0.45);
+  const reacting = outcome?.time != null ? smooth((t - outcome.time - 0.25) / 0.45) * smooth((tau - 0.45) / 0.3) : 0;
   const runBase = runT > 0 ? 0.92 : 0.85;
-  const layerWeight = lerp(runBase, 0.95, strikeIn) * (strikeIn > 0 ? strikeOut : 1);
+  const layerWeight = lerp(runBase, 1, strikeIn) * (1 - reacting);
   let pose = strikeIn < 1 ? blendMocap(layers, kickerMocap) : null;
   if (strikeIn > 0) {
-    // The harder the shot, the faster the leg whips through the ball.
-    const tau = t - plan.contactTime;
-    const whip = 1 + 0.4 * (plan.power ?? 0.7) * Math.exp(-((tau / 0.17) ** 2));
-    sampleMocapTime(kickClipName, kickClip.keyTime + tau * whip, kickerStrike);
-    const mirror = kickClip.foot !== kickK;
-    const strikePose = mirror ? mirrorMocapPose(kickerStrike, kickerStrikeMirror) : kickerStrike;
-    const swingYaw = mirror ? -kickClip.swingYaw : kickClip.swingYaw;
-    // A disguised taker keeps half of his fake hip line through the strike.
-    const strikeYaw = shotYaw - swingYaw + 0.5 * (hipYaw - shotYaw);
-    strikeTurn.setFromAxisAngle(UP, strikeYaw - yaw);
-    strikePose.quats[0].premultiply(strikeTurn);
-    if (!pose) pose = strikePose;
+    // Eyes on the ball until it is gone, then after it towards the goal.
+    const eyes = V(pelvis.x, pelvis.y + 0.65 * dims.scale, pelvis.z);
+    const atBall = plan.ball.clone().setY(0.11).sub(eyes).normalize();
+    const atGoal = V(plan.shotDir.x, 0.02, plan.shotDir.z).normalize();
+    const struck = strikePose(dims, plan, tau, vlerp(atBall, atGoal, smooth((tau - 0.06) / 0.3)));
+    struck.quats[0].premultiply(strikeTurn.setFromAxisAngle(UP, -yaw));
+    if (!pose) pose = struck;
     else {
-      for (let j = 0; j < pose.quats.length; j++) pose.quats[j].slerp(strikePose.quats[j], strikeIn);
-      pose.bob = lerp(pose.bob, strikePose.bob, strikeIn);
+      for (let j = 0; j < pose.quats.length; j++) pose.quats[j].slerp(struck.quats[j], strikeIn);
+      pose.bob = lerp(pose.bob, 0, strikeIn);
+    }
+    if (settle > 0) {
+      const idle = blendMocap([{ clip: "Idle_Loop", phase: t / 2.5, weight: 1 }], kickerIdle);
+      for (let j = 0; j < pose.quats.length; j++) pose.quats[j].slerp(idle.quats[j], settle);
     }
   }
   if (pose && layerWeight > 1e-3) {
-    // The kicking leg follows the capture from the last stride to the end of
-    // the follow-through, and is drawn onto the ball at contact.
-    const legFree = strikeIn * smooth((kickT + 0.3) / 0.22) * (1 - smooth((kickT - tc - 0.3) / 0.22));
-    if (legFree > 1e-3) spec["foot" + kickK].pin = 1 - smooth(Math.abs(kickT - tc) / 0.16);
+    // The kicking leg belongs to the swing from toe-off until it lands again,
+    // and is drawn onto the ball at contact.
+    const legFree = smooth((tau + 0.44) / 0.16) * (1 - smooth((tau - 0.42) / 0.15));
+    if (legFree > 1e-3) {
+      const on = 1 - smooth(Math.abs(tau) / 0.05);
+      spec["foot" + kickK].pin = on;
+      spec["foot" + kickK].aim = on * 0.85;
+    }
     spec.overlay = {
       pose,
       weight: layerWeight,
       yaw,
       lean: bodyLean * (1 - strikeIn),
-      clip: strikeIn > 0.5 ? kickClipName : null,
+      clip: null,
       source: strikeIn > 0.5 ? "kick" : "run",
       freeLegs: { L: kickK === "L" ? legFree : 0, R: kickK === "R" ? legFree : 0 },
       post: {
-        chest: {
-          z: -shoulderRoll * lerp(0.75, 0.35, strikeIn),
-          x: lerp(-0.08 * checking + 0.1 * frozen, plan.shotType === "chip" ? -0.06 : 0.04, strikeIn),
-        },
-        head: { x: Math.max(0, headPitch) * lerp(0.6, 0.3, strikeIn), y: headYaw * (1 - strikeIn) },
+        chest: { z: -shoulderRoll * 0.75 * (1 - strikeIn), x: (-0.08 * checking + 0.1 * frozen) * (1 - strikeIn) },
+        head: { x: Math.max(0, headPitch) * 0.6 * (1 - strikeIn), y: headYaw * (1 - strikeIn) },
       },
     };
   }
@@ -1048,28 +780,10 @@ export function poseKicker(dims, plan, t, outcome = null) {
   return spec;
 }
 const kickerMocap = createMocapPose();
-const kickerStrike = createMocapPose();
-const kickerStrikeMirror = createMocapPose();
+const kickerIdle = createMocapPose();
 const strikeTurn = new Quaternion();
 const UP = new Vector3(0, 1, 0);
 
-/**
- * Map shotType → Anderson Rohr kick clip.
- * Runtime shotTypes are only side-foot / drive / chip (see penalty-kick.js strike).
- * There is no shotType "penalty"; 11_Penalty_Kick_02 is used for hard drives so
- * both penalty-pack clips stay reachable without changing gameplay.
- */
-function kickClipForShot(shotType, power = 0.7) {
-  if (shotType === "side-foot") return SOCCER_CLIP_MAP["side-foot"] || "08_Side_Foot_Kick";
-  if (shotType === "chip") return SOCCER_CLIP_MAP.chip || "10_Penalty_Kick_01";
-  // drive (and any unknown strike): power kicks use 09; harder drives use 11.
-  if (power >= 0.82) return SOCCER_CLIP_MAP.penalty || "11_Penalty_Kick_02";
-  return SOCCER_CLIP_MAP.drive || "09_Power_Kick";
-}
-
-// The soccer capture pack has no diving saves (its three "saves" are a side
-// hop, a standing parry and a scoop), so every dive stays on the authored
-// keeper motion, whose hands meet the ball.
 export function poseKeeperSave(dims, plan, t, outcome = null) {
   return keeperDive(dims, plan, t, outcome);
 }
