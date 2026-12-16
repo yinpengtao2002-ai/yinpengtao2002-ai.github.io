@@ -124,6 +124,10 @@ export function reachPosture(dims, x0, z0, tx, ty, travelLimit = null) {
   return { pelvis: V(px, pelvisY, z0 - 0.05), up: bodyDir, side, lateral };
 }
 
+// Time legs need to carry the hips `distance` sideways into a reach.
+const DIVE_SPEED = 4.4; // m/s across, at take-off
+const diveTime = (distance) => distance / (0.78 * DIVE_SPEED);
+
 // A dive plan: {x0, z0, side, tx, ty, t0 (start), kind}
 export function planKeeperDive(dims, x0, z0, target, startTime, options = {}) {
   const dx = target.x - x0;
@@ -146,6 +150,10 @@ export function planKeeperDive(dims, x0, z0, target, startTime, options = {}) {
     const timed = clamp(options.arrival + 0.015, options.minReach ?? reachT * 0.78, 0.82);
     landT += timed - reachT;
     reachT = timed;
+  }
+  if (kind.endsWith("dive") && !Number.isFinite(options.arrival)) {
+    // Going on a guess he takes the time a full push needs.
+    reachT = Math.max(reachT, diveTime(Math.abs(reachPosture(dims, x0, z0, target.x, target.y, options.maxTravel).pelvis.x - x0)));
   }
   const plan = {
     x0,
@@ -212,6 +220,10 @@ function leaveStance(save, ready, plan, a) {
 // ---------------------------------------------------------------------------
 // Glove-driven keeper (replays of the user's own saves)
 
+const REPLAY_REACH = 3.5; // hands just inside the post
+const STANCE_RANGE = 1.1; // how far he wanders from the middle of his line
+const DIVE_RANGE = 2.3; // hips, from the stance to the stretch
+
 export function bakeGloveKeeper(dims, frames, options) {
   // frames: [{t, glove:{x,y,z}, ball?:{x,y,z}}]
   // options: {contactTime, outcomeTime, outcome, z0}
@@ -241,6 +253,9 @@ export function bakeGloveKeeper(dims, frames, options) {
   if (options.touch) {
     arrival = options.touch.t;
     final = { x: options.touch.point.x, y: options.touch.point.y, z: options.touch.point.z };
+  } else {
+    // Gloves waved past the post: the keeper covers the goal, not the hoardings.
+    final = { ...final, x: clamp(final.x, -REPLAY_REACH, REPLAY_REACH) };
   }
   // The decisive move starts just after the last moment the gloves were
   // well away from where they finished.
@@ -257,12 +272,16 @@ export function bakeGloveKeeper(dims, frames, options) {
   commit = clamp(commit, arrival - 0.75, arrival - 0.16);
   // A mouse crosses the goal in a tenth of a second, a body does not: the
   // replayed keeper goes early enough to get there on his own legs.
-  const gloveAtCommit = clamp(at(commit - 0.1).x * 0.85, -1.35, 1.35);
-  commit = Math.min(commit, arrival - clamp(0.26 + 0.12 * (Math.abs(final.x - gloveAtCommit) - 0.7), 0.26, 0.38));
+  // He also keeps to the part of his line from which he can still reach it.
+  const hips = reachPosture(dims, 0, z0, final.x, final.y, Infinity).pelvis.x;
+  const stanceFor = (gloveX) => clamp(clamp(gloveX * 0.85, -STANCE_RANGE, STANCE_RANGE), hips - DIVE_RANGE, hips + DIVE_RANGE);
+  const standing = stanceFor(at(commit - 0.1).x);
+  commit = Math.min(commit, arrival - clamp(0.26 + 0.12 * (Math.abs(final.x - standing) - 0.7), 0.26, 0.38));
+  commit = Math.min(commit, arrival - Math.min(0.7, diveTime(Math.abs(hips - standing))));
 
   // Pre-movement: a rate-limited, low-passed shuffle along the line with
   // stepping feet, hands staying in the set position.
-  let stance = frames[0].glove.x;
+  let stance = stanceFor(frames[0].glove.x);
   let smoothY = frames[0].glove.y;
   const wide = 0.33;
   const feet = { L: { x: stance - wide, lift: 0, from: stance - wide, to: stance - wide, t0: -1 }, R: { x: stance + wide, lift: 0, from: stance + wide, to: stance + wide, t0: -1 } };
@@ -270,7 +289,7 @@ export function bakeGloveKeeper(dims, frames, options) {
     const f = frames[i];
     const dt = i ? Math.max(0, f.t - frames[i - 1].t) : 0;
     if (f.t < commit) {
-      const goal = clamp(f.glove.x * 0.85, -1.35, 1.35);
+      const goal = stanceFor(f.glove.x);
       const step = 2.0 * dt;
       stance += clamp(goal - stance, -step, step);
       smoothY += (f.glove.y - smoothY) * (1 - Math.exp(-4 * dt));

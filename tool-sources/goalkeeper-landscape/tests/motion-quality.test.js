@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { Vector3 } from "three";
 import { createAthlete, KITS } from "../src/three/athlete-rig.js";
-import { buildKickerPlan, planKeeperDive, poseKeeperSave, poseKicker } from "../src/game/athlete-motion.js";
-import { KEEPER_Z, SPOT } from "../src/game/penalty-kick.js";
+import { bakeGloveKeeper, buildKickerPlan, planKeeperDive, poseGloveKeeper, poseKeeperSave, poseKicker } from "../src/game/athlete-motion.js";
+import { GOAL_HALF_WIDTH, KEEPER_Z, SPOT } from "../src/game/penalty-kick.js";
 
 // What makes the actions read as a person using force: where the speed comes
 // from, when it peaks, whether a body in the air obeys gravity, and whether
@@ -92,10 +92,41 @@ describe("the dive", () => {
       const span = n * DT;
       const across = (a, b) => Math.abs(path[b].x - path[a].x) / ((b - a) * DT);
       const half = Math.floor(n / 2);
-      expect(Math.abs(across(0, half) - across(half, n))).toBeLessThan(0.15);
+      // Only the goal's edge may take speed off him, and nothing adds any.
+      const slowing = across(0, half) - across(half, n);
+      expect(slowing).toBeGreaterThan(-0.15);
+      if (Math.abs(save[0]) < 2) expect(slowing).toBeLessThan(0.15);
       // Sagitta of the parabola gives the acceleration.
       const sag = path[half].y - (path[0].y + (path[n].y - path[0].y) * (half / n));
       expect((2 * sag) / (half * DT * (span - half * DT))).toBeCloseTo(9.81, 0);
+    }
+  });
+
+  it("never lands out beside the goal, however wildly the gloves were swung", () => {
+    const farthest = (pose, from) => {
+      let x = 0;
+      for (let t = from; t < from + 2.4; t += 0.04) {
+        pose(t);
+        for (const j of ["pelvis", "head"]) x = Math.max(x, Math.abs(at(keeper, j).x));
+      }
+      return x;
+    };
+    for (const start of [-1.6, 0, 1.6]) {
+      for (const end of [-4.28, -3.4, -2, 2, 3.4, 4.28]) {
+        for (const y of [0.3, 1.1, 2.1]) {
+          const frames = Array.from({ length: 240 }, (_, i) => {
+            const t = i / 60;
+            const u = Math.min(1, Math.max(0, (t - 2.25) / 0.15));
+            return { t, glove: { x: start + (end - start) * u, y: 1.1 + (y - 1.1) * u, z: 3.8 }, ball: { x: 0, y, z: t < 2 ? SPOT.z : SPOT.z + (t - 2) * 19 } };
+          });
+          const baked = bakeGloveKeeper(keeper.lengths, frames, { contactTime: 2, outcomeTime: 2.8, outcome: "goal", z0: KEEPER_Z });
+          expect(Math.sign(baked.dive.tx)).toBe(Math.sign(end));
+          expect(farthest((t) => keeper.pose(poseGloveKeeper(keeper.lengths, baked, t)), baked.dive.t0)).toBeLessThan(GOAL_HALF_WIDTH + 0.25);
+          // ...and he gets there on human legs, not at the speed of a mouse.
+          const steps = track(keeper, (t) => keeper.pose(poseGloveKeeper(keeper.lengths, baked, t)), baked.dive.t0, baked.dive.t0 + 1, ["pelvis"]).pelvis;
+          expect(Math.max(...steps.slice(1).map((p, i) => Math.abs(p.x - steps[i].x) / DT))).toBeLessThan(6);
+        }
+      }
     }
   });
 

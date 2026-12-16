@@ -2,6 +2,7 @@ import { Quaternion, Vector3 } from "three";
 import { frameQuaternion } from "../three/athlete-rig.js";
 import { authoredPose, clamp, keyed, lerp, lookAlong, smooth } from "./body-pose.js";
 import { createMocapPose } from "./mocap.js";
+import { GOAL_HALF_WIDTH } from "./penalty-kick.js";
 
 // The keeper's dive, authored as one connected action:
 //   load    - hips sink, the near foot steps out towards the ball, hands drop;
@@ -16,7 +17,13 @@ import { createMocapPose } from "./mocap.js";
 
 const V = (x = 0, y = 0, z = 0) => new Vector3(x, y, z);
 const G = 9.81;
+const SLIDE = 0.15; // seconds for the grass to take his speed away
 const pulse = (t, a, b) => (t <= a || t >= b ? 0 : Math.sin(((t - a) / (b - a)) * Math.PI) ** 2);
+
+// Nobody lands out beside the goal: lying at full length, the top of his head
+// comes to rest about level with the post.
+const HEAD_FROM_HIPS = 0.9;
+const MIN_RUN = 0.32; // a body at speed needs at least this much turf to stop
 
 const LYING = 0.24; // hip height on the turf (the trunk then settles onto it exactly)
 
@@ -48,17 +55,27 @@ export function diveFlight(dims, plan, stretch, startY) {
   const fall = (vy3 + Math.sqrt(vy3 * vy3 + 2 * G * Math.max(0.01, y3 - yL))) / G;
   const T4 = T3 + Math.max(0.03, fall);
   const y1 = Math.min(startY - 0.12 * dims.scale, y2 + 0.02);
-  return { s, T1, T2, T3, T4, T5: T4 + 0.16, T6: T4 + 0.46, x2, x3, v, foot, y1, y2, y3, vy2, vy3, yL, alpha3, low };
+  // How far he still travels after the reach: what the fall and the slide give
+  // him, or what is left of the goal, whichever is less.
+  const natural = v * (T4 - T3) + Math.min(v, 4.2) * SLIDE;
+  const room = Math.max(MIN_RUN, GOAL_HALF_WIDTH - HEAD_FROM_HIPS * dims.scale - s * (plan.x0 + s * x3));
+  const run = natural > room ? room : null;
+  return { s, run, T1, T2, T3, T4, T5: T4 + 0.16, T6: T4 + 0.46, x2, x3, v, foot, y1, y2, y3, vy2, vy3, yL, alpha3, low };
 }
 
 // Sideways distance covered by the hips.
 function across(f, a) {
   if (a <= 0) return 0;
   if (a < f.T2) return f.x2 * (a / f.T2) ** ((f.v * f.T2) / f.x2);
-  const hit = f.x2 + f.v * (f.T4 - f.T2);
+  if (f.run != null && a > f.T3) {
+    // Near the post he spends his speed over what is left of the goal,
+    // spread from the reach to the end of the slide so he never hits a wall.
+    const span = f.T4 + 0.3 - f.T3;
+    return f.x3 + f.run * (1 - (1 - Math.min(1, (a - f.T3) / span)) ** ((f.v * span) / f.run));
+  }
   if (a < f.T4) return f.x2 + f.v * (a - f.T2);
-  const slide = 0.15; // the grass takes his speed away
-  return hit + Math.min(f.v, 4.2) * slide * (1 - Math.exp(-(a - f.T4) / slide));
+  const hit = f.x2 + f.v * (f.T4 - f.T2);
+  return hit + Math.min(f.v, 4.2) * SLIDE * (1 - Math.exp(-(a - f.T4) / SLIDE));
 }
 
 function hermite(p0, v0, p1, v1, h, u) {
