@@ -216,7 +216,7 @@ export function keeperDive(dims, plan, t, outcome = null) {
   const T5 = T4 + 0.22; // settle
 
   const p0 = ready.pelvis.pos.clone();
-  const pLoad = V(x0 + s * 0.1, p0.y - 0.09, z0 + 0.02);
+  const pLoad = V(x0 + s * 0.1, p0.y - 0.14 * dims.scale, z0 + 0.02);
   const pTake = V(x0 + s * 0.32, p0.y - 0.02 + (plan.kind === "high-dive" ? 0.12 : 0), z0 - 0.02);
   const pExt = ext.pelvis.clone();
   const landX = pExt.x + s * (plan.kind === "low-dive" ? 0.15 : 0.32);
@@ -249,13 +249,19 @@ export function keeperDive(dims, plan, t, outcome = null) {
     Math.min(handTarget.y, Math.max(reachable.y, 0.12)),
     handTarget.z,
   );
-  const landHands = V(handCentre.x + s * 0.12, 0.2 * dims.scale, z0 - 0.3);
   const perp = V(-up.y, up.x, 0).normalize(); // across the body line
   // Hands lead the dive: at push-off they are already reaching along the line
   // of flight, at full stretch the arms are straight from the shoulders.
   const armLong = dims.upperArm + dims.forearm + dims.hand * 0.55;
   const shoulderLine = dims.torso * 0.92;
   const upTake = vlerp(upLoad, upExt, 0.6).normalize();
+  // Touch-down: arms still long, sliding out ahead of the shoulders. Then the
+  // lower forearm settles on the turf and the top hand plants in front of the
+  // chest, ready to push up.
+  const landUp = V(s, 0, 0);
+  const landHands = pLand.clone().add(landUp.clone().multiplyScalar(shoulderLine + armLong * 0.9)).setY(0.13 * dims.scale).setZ(z0 - 0.26);
+  const chestAt = pSettle.clone().add(landUp.clone().multiplyScalar(dims.torso * 0.72));
+  const T6 = T4 + 0.42;
   const leadHands = pTake.clone().add(upTake.clone().multiplyScalar(shoulderLine + armLong * 0.82)).setZ(z0 - 0.3);
   for (const [k, sideK] of [["L", -1], ["R", 1]]) {
     const startHand = ready["hand" + k].pos.clone();
@@ -264,7 +270,10 @@ export function keeperDive(dims, plan, t, outcome = null) {
     const spread = perp.clone().multiplyScalar(0.11 * sideK * (s > 0 ? -1 : 1));
     // The body is placed so the ball sits at the end of straight arms.
     const extHand = handCentre.clone().add(spread).add(V(0, plan.ty > 1.4 && top > 0 ? 0.04 : 0, 0));
-    const landHand = landHands.clone().add(V(-sideK * 0.0 + spread.x * 0.6, spread.y * 0.4, 0.06 * sideK));
+    const landHand = landHands.clone().add(V(0, top * 0.07 * dims.scale, top * -0.05));
+    const restHand = top > 0
+      ? V(chestAt.x + s * 0.06, 0.075 * dims.scale, z0 - 0.52)
+      : V(chestAt.x + s * 0.36, 0.06 * dims.scale, z0 - 0.4);
     const pos = track([
       [0, startHand],
       [T1, startHand.clone().add(V(s * 0.12, -0.08, 0))],
@@ -272,14 +281,18 @@ export function keeperDive(dims, plan, t, outcome = null) {
       [T3 * 0.94, extHand],
       [T3 + 0.08, extHand],
       [T4, landHand],
-      [T5, landHand],
+      [T4 + 0.1, landHand.clone().add(V(s * 0.03, -0.03, 0))],
+      [T6, restHand],
     ], a);
     // Past the stretch the hands travel with the flying body (arms stay long)
     // until they reach for the turf.
     const carry = smooth((a - T3 * 0.94) / 0.05) * (1 - smooth((a - (T4 - 0.12)) / 0.12));
     pos.addScaledVector(pelvis.clone().sub(pExt), carry);
     const palm = a < T3 + 0.1 ? V(s * 0.15, 0.05, -1) : V(0, -0.6, -0.5);
-    spec["hand" + k] = hand(pos, V(-s * 0.2, -0.8, 0.6), palm, up.clone().add(V(0, 0, -0.25)));
+    const rest = smooth((a - T4 - 0.06) / 0.3);
+    const elbow = vlerp(V(-s * 0.2, -0.8, 0.6), top > 0 ? V(-s * 0.25, 0.9, -0.25) : V(-s * 0.5, -0.25, -0.8), rest);
+    const fingers = vlerp(up.clone().add(V(0, 0, -0.25)), top > 0 ? V(s * 0.35, -0.1, -1) : V(s, 0, -0.25), rest);
+    spec["hand" + k] = hand(pos, elbow, vlerp(palm, V(0, -1, -0.1), rest), fingers);
   }
 
   // Legs: power step, push-off, trail through the air, land behind.
@@ -990,7 +1003,10 @@ export function poseKicker(dims, plan, t, outcome = null) {
   const layerWeight = lerp(runBase, 0.95, strikeIn) * (strikeIn > 0 ? strikeOut : 1);
   let pose = strikeIn < 1 ? blendMocap(layers, kickerMocap) : null;
   if (strikeIn > 0) {
-    sampleMocapTime(kickClipName, kickClip.keyTime + (t - plan.contactTime), kickerStrike);
+    // The harder the shot, the faster the leg whips through the ball.
+    const tau = t - plan.contactTime;
+    const whip = 1 + 0.4 * (plan.power ?? 0.7) * Math.exp(-((tau / 0.17) ** 2));
+    sampleMocapTime(kickClipName, kickClip.keyTime + tau * whip, kickerStrike);
     const mirror = kickClip.foot !== kickK;
     const strikePose = mirror ? mirrorMocapPose(kickerStrike, kickerStrikeMirror) : kickerStrike;
     const swingYaw = mirror ? -kickClip.swingYaw : kickClip.swingYaw;
