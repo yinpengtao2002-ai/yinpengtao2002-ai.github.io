@@ -1,5 +1,6 @@
 import { setDatasetValue } from "../ui/dataset.js";
 import * as THREE from "three";
+import { openGraphicsContext } from "./graphics-context.js";
 import { createMatchActors } from "./match-actors.js";
 import { createStadium } from "./stadium.js";
 import { KEEPER_Z as KEEPER_LINE_Z } from "../game/penalty-kick.js";
@@ -1600,6 +1601,19 @@ export function getPostprocessingBloomStatePlan(state, tuning = SCENE_TUNING.pos
   };
 }
 
+// Reads the scene with NaN and infinite channels replaced by black. The bits are
+// tested because some GPU compilers assume NaN never happens and drop isnan().
+export function guardTexel(shader) {
+  var read = "texture2D( tDiffuse, vUv )";
+  if (!shader.includes(read)) throw new Error("Post shader no longer reads the scene as expected");
+  return `
+    vec4 finiteTexel(vec4 c){
+      uvec4 e = floatBitsToUint(c) & uvec4(0x7f800000u);
+      return mix(c, vec4(0.0, 0.0, 0.0, 1.0), equal(e, uvec4(0x7f800000u)));
+    }
+  ` + shader.replace(read, "finiteTexel( " + read + " )");
+}
+
 function createPostprocessingPipeline(renderer, scene, camera, tuning = SCENE_TUNING.postprocessing) {
   if (!tuning.enabled) return null;
 
@@ -1611,21 +1625,23 @@ function createPostprocessingPipeline(renderer, scene, camera, tuning = SCENE_TU
     tuning.baseRadius,
     tuning.threshold,
   );
+  // The blur would spread a single invalid pixel over half the picture.
+  bloomPass.materialHighPassFilter.fragmentShader = guardTexel(bloomPass.materialHighPassFilter.fragmentShader);
   var smaaPass = new SMAAPass();
   var outputPass = new OutputPass();
   // Broadcast grade: gentle vignette and lifted blacks, applied in linear space.
   var gradePass = new ShaderPass({
     uniforms: { tDiffuse: { value: null }, uVignette: { value: 0.32 }, uLift: { value: 0.012 } },
     vertexShader: "varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }",
-    fragmentShader: `uniform sampler2D tDiffuse; uniform float uVignette; uniform float uLift; varying vec2 vUv;
+    fragmentShader: guardTexel(`uniform sampler2D tDiffuse; uniform float uVignette; uniform float uLift; varying vec2 vUv;
       void main(){
-        vec4 c = texture2D(tDiffuse, vUv);
+        vec4 c = texture2D( tDiffuse, vUv );
         vec2 d = vUv - 0.5; d.x *= 1.25;
         float v = 1.0 - uVignette * smoothstep(0.25, 0.95, dot(d, d) * 2.4);
         vec3 col = c.rgb * v;
         col = col + uLift * (1.0 - col);
         gl_FragColor = vec4(col, c.a);
-      }`,
+      }`),
   });
 
   composer.addPass(renderPass);
@@ -2011,6 +2027,7 @@ export function createSkyEnvironment(tuning = SCENE_TUNING.environment) {
 
 export function createGoalkeeperScene(canvas, onAssetsChanged) {
   var tuning = SCENE_TUNING;
+  openGraphicsContext(canvas);
   var renderer = new THREE.WebGLRenderer({
     canvas,
     antialias: true,

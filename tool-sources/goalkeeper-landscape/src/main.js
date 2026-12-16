@@ -28,7 +28,7 @@ async function mountGoalkeeperGame(mountId) {
     setKeeperBootState(stage, "ready");
   } catch (error) {
     if (window.goalkeeperActiveMountId !== mountId) return;
-    setKeeperBootState(stage, window.goalkeeperBootStatus === "three-scene" ? "graphics" : "engine");
+    setKeeperBootState(stage, error?.bootState || "engine");
     releaseGoalkeeperMount(window, mountId);
     window.goalkeeperBootStatus = "failed";
     window.goalkeeperBootError = String(error?.stack || error?.message || error);

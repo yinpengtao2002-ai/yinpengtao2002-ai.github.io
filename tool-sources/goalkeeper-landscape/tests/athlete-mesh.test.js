@@ -28,6 +28,14 @@ describe("designed kit meshes", () => {
       for (const piece of pieces) expect(seen.has(REGION[piece]), piece).toBe(true);
     });
 
+    it(`${name}: every vertex faces somewhere`, () => {
+      const { normal } = load(name).kit.attributes;
+      for (let v = 0; v < normal.count; v++) {
+        const length = Math.hypot(normal.getX(v), normal.getY(v), normal.getZ(v));
+        expect(length).toBeGreaterThan(0.5);
+      }
+    });
+
     it(`${name}: neither sock nor boot follows the other leg`, () => {
       const { kit, bones } = load(name);
       const { position: p, skinIndex: i, skinWeight: w } = kit.attributes;

@@ -17,6 +17,20 @@ export async function loadSculptedMesh(url) {
   return parseSculptedMesh(await res.arrayBuffer());
 }
 
+// A vertex on a knife-sharp fold can average out to no normal at all, which
+// lights as NaN. Give it the facing of a triangle it belongs to.
+function restoreLostNormals(pos, normal, index) {
+  const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
+  const lost = (v) => Math.hypot(normal[v * 3], normal[v * 3 + 1], normal[v * 3 + 2]) < 0.5;
+  for (let i = 0; i < index.length; i += 3) {
+    const tri = [index[i], index[i + 1], index[i + 2]];
+    if (!tri.some(lost)) continue;
+    [a, b, c].forEach((p, k) => p.fromArray(pos, tri[k] * 3));
+    const face = b.sub(a).cross(c.sub(a)).normalize();
+    if (face.lengthSq() > 0.5) for (const v of tri) if (lost(v)) face.toArray(normal, v * 3);
+  }
+}
+
 // -> { kit: BufferGeometry, bodyIndex, bodyAo, bones }
 export function parseSculptedMesh(buffer) {
   const bytes = new Uint8Array(buffer);
@@ -48,6 +62,7 @@ export function parseSculptedMesh(buffer) {
     region[v * 2] = regions[v];
     region[v * 2 + 1] = nrm[v * 4 + 3] / 127;
   }
+  restoreLostNormals(pos, normal, index);
   const g = new THREE.BufferGeometry();
   g.setAttribute("position", new THREE.BufferAttribute(pos, 3));
   g.setAttribute("normal", new THREE.BufferAttribute(normal, 3));
@@ -183,7 +198,9 @@ vec3 bumpNormal(vec3 pos, vec3 n, float h, float face) {
   vec2 d = vec2(dFdx(h), dFdy(h));
   vec3 sx = dFdx(pos), sy = dFdy(pos), r1 = cross(sy, n), r2 = cross(n, sx);
   float det = dot(sx, r1) * face;
-  return normalize(abs(det) * n - sign(det) * (d.x * r1 + d.y * r2));
+  vec3 b = abs(det) * n - sign(det) * (d.x * r1 + d.y * r2);
+  float l = dot(b, b);
+  return l > 0.0 ? b * inversesqrt(l) : n;
 }
 // Anti-aliased edge and a detail fade for patterns finer than a pixel.
 float edge(float d) { return clamp(0.5 - d / max(fwidth(d), 1e-5), 0.0, 1.0); }
@@ -311,6 +328,8 @@ vec3 print(vec3 c, vec2 uv, float m) { vec4 t = texture2D(uGraphics, uv); return
       .replace("vec4 diffuseColor = vec4( diffuse, opacity );", KIT_PAINT)
       .replace("#include <roughnessmap_fragment>", "float roughnessFactor = rough;")
       .replace("#include <metalnessmap_fragment>", "float metalnessFactor = metal;")
+      // Across a thin edge the two sides' normals can cancel: face the camera there.
+      .replace("#include <normal_fragment_begin>", "#include <normal_fragment_begin>\nif (!(dot(vNormal, vNormal) > 1e-6)) normal = nonPerturbedNormal = normalize(vViewPosition);")
       .replace("#include <normal_fragment_maps>", "#include <normal_fragment_maps>\nnormal = bumpNormal(-vViewPosition, normal, bumpH, faceDirection);")
       .replace("#include <lights_physical_fragment>", "#include <lights_physical_fragment>\nmaterial.sheenColor = (base * 0.6 + 0.12) * sheenAmt;\nmaterial.clearcoat = coat;")
       .replace("#include <aomap_fragment>", "reflectedLight.indirectDiffuse *= vAo; reflectedLight.indirectSpecular *= vAo * vAo; reflectedLight.directSpecular *= mix(0.35, 1.0, vAo);");
