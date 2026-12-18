@@ -1,9 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
+import { readRouteStylesheets } from "./helpers/site-stylesheets.mjs";
 
 const articleReader = await readFile(new URL("../src/components/content/ArticleReader.tsx", import.meta.url), "utf8");
-const globals = await readFile(new URL("../src/app/globals.css", import.meta.url), "utf8");
+// What an article page loads, in cascade order: globals.css, then article.css.
+const globals = await readRouteStylesheets("article");
 
 function cssRule(selector) {
   const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
