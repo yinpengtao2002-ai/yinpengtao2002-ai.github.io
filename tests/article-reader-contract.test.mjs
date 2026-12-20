@@ -2,6 +2,11 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { readRouteStylesheets } from "./helpers/site-stylesheets.mjs";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import ReactMarkdown from "react-markdown";
+import remarkGfm from "remark-gfm";
+import { remarkHtmlLineBreaks } from "../src/lib/markdown/remarkHtmlLineBreaks.ts";
 
 const articleReader = await readFile(new URL("../src/components/content/ArticleReader.tsx", import.meta.url), "utf8");
 // What an article page loads, in cascade order: globals.css, then article.css.
@@ -73,4 +78,20 @@ test("article reader exposes reading progress and active table-of-contents state
   assert.match(progressBar, /background:\s*linear-gradient/);
 
   assert.match(globals, /@media\s*\(prefers-reduced-motion:\s*reduce\)\s*\{[\s\S]*\.article-reading-progress span\s*\{[\s\S]*transition:\s*none/s);
+});
+
+test("article markdown renders Notion table line breaks without enabling other HTML", () => {
+  assert.match(articleReader, /remarkPlugins=\{\[[^\n]*remarkHtmlLineBreaks\]\}/);
+
+  const render = (markdown) => renderToStaticMarkup(
+    createElement(ReactMarkdown, { remarkPlugins: [remarkGfm, remarkHtmlLineBreaks] }, markdown),
+  );
+
+  const table = render("| 阶段 | 特征 |\n| --- | --- |\n| **1. 冲动**<br>Impulsive | 甲<br/>乙<BR />丙 |");
+  assert.match(table, /<strong>1\. 冲动<\/strong><br\/>\s*Impulsive/);
+  assert.match(table, /甲<br\/>\s*乙<br\/>\s*丙/);
+  assert.doesNotMatch(table, /&lt;br/i);
+
+  assert.match(render("`<br>`"), /<code>&lt;br&gt;<\/code>/);
+  assert.doesNotMatch(render("文字 <img src=x onerror=alert(1)>"), /<img/);
 });

@@ -106,6 +106,8 @@ function createPitch() {
       .replace("#include <common>", `#include <common>
 varying vec3 vPitchPos;
 uniform float uGoalZ;
+// pow() of a negative number is undefined, and some drivers return NaN.
+float sq(float x){ return x * x; }
 float pitchHash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float pitchNoise(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.0-2.0*f);
   return mix(mix(pitchHash(i), pitchHash(i+vec2(1,0)), f.x), mix(pitchHash(i+vec2(0,1)), pitchHash(i+vec2(1,1)), f.x), f.y); }
@@ -168,14 +170,14 @@ float pitchLines(vec2 p){
   vec3 grass = diffuseColor.rgb * stripe * (0.9 + 0.2 * n);
   // Floodlight pools: overlapping lamps leave a soft brighter field towards
   // the middle of each half and darker edges.
-  float pools = 0.94 + 0.08 * exp(-pow(p.x / 30.0, 2.0)) + 0.03 * sin(p.x * 0.21 + p.y * 0.09);
+  float pools = 0.94 + 0.08 * exp(-sq(p.x / 30.0)) + 0.03 * sin(p.x * 0.21 + p.y * 0.09);
   grass *= pools;
   // Grazing sheen off the blade tips.
   grass *= 1.0 + 0.16 * pow(1.0 - clamp(toEye.y, 0.0, 1.0), 3.0);
   grass *= mix(0.82, 1.0, inside);
   // Wear in the goalmouth and around the spot.
-  float mouth = exp(-pow(p.x / 2.6, 2.0) - pow((p.y - (uGoalZ - 1.4)) / 1.6, 2.0));
-  float spotWear = exp(-pow(p.x / 0.9, 2.0) - pow((p.y - (uGoalZ - 11.0)) / 1.1, 2.0));
+  float mouth = exp(-sq(p.x / 2.6) - sq((p.y - (uGoalZ - 1.4)) / 1.6));
+  float spotWear = exp(-sq(p.x / 0.9) - sq((p.y - (uGoalZ - 11.0)) / 1.1));
   float wear = clamp((mouth * 0.75 + spotWear * 0.65) * (0.55 + 0.9 * pitchNoise(p * 2.3)), 0.0, 1.0);
   grass = mix(grass, vec3(0.32, 0.27, 0.17) * (0.8 + 0.4 * n), wear * 0.55);
   float lines = pitchLines(p);
@@ -442,6 +444,38 @@ function seatTexture(colors) {
   }, { repeat: true });
 }
 
+// Triangles without area have no facing, so lighting them divides by zero. One
+// such pixel is enough for the bloom to black out half the picture.
+export function dropFlatTriangles(geometry) {
+  const { position, normal } = geometry.attributes;
+  const keep = [];
+  for (let i = 0; i < position.count; i += 3) {
+    if (Math.hypot(normal.getX(i), normal.getY(i), normal.getZ(i)) > 0.5) keep.push(i, i + 1, i + 2);
+  }
+  if (keep.length < position.count) geometry.setIndex(keep);
+  return geometry;
+}
+
+// Stepped deck of one tier as a single extruded profile, in (depth, height).
+export function createDeckGeometry(tier, length) {
+  const rowDepth = tier.depth / tier.rows;
+  const rise = tier.rise / tier.rows;
+  const back = tier.d0 + tier.depth;
+  const foot = Math.min(0, tier.h0 - 0.6);
+  const shape = new THREE.Shape();
+  shape.moveTo(tier.d0, tier.h0 - 0.6);
+  for (let r = 0; r < tier.rows; r++) {
+    shape.lineTo(tier.d0 + r * rowDepth, tier.h0 + r * rise);
+    shape.lineTo(tier.d0 + (r + 1) * rowDepth, tier.h0 + r * rise);
+  }
+  shape.lineTo(back, tier.h0 + tier.rise + 0.35);
+  shape.lineTo(back + 0.6, tier.h0 + tier.rise + 0.35);
+  shape.lineTo(back + 0.6, foot);
+  shape.lineTo(tier.d0 + tier.depth * 0.55, foot);
+  shape.closePath();
+  return dropFlatTriangles(new THREE.ExtrudeGeometry(shape, { depth: length, bevelEnabled: false }));
+}
+
 // A straight stand along an edge. `frame` maps (u along, d depth, h height) -> world.
 function buildStand(opts, seats, group, materials) {
   const { length, tiers, place, yaw, team } = opts;
@@ -449,20 +483,7 @@ function buildStand(opts, seats, group, materials) {
     const rows = tier.rows;
     const rowDepth = tier.depth / rows;
     const rise = tier.rise / rows;
-    // Stepped deck as a single extruded profile.
-    const shape = new THREE.Shape();
-    shape.moveTo(tier.d0, tier.h0 - 0.6);
-    for (let r = 0; r < rows; r++) {
-      shape.lineTo(tier.d0 + r * rowDepth, tier.h0 + r * rise);
-      shape.lineTo(tier.d0 + (r + 1) * rowDepth, tier.h0 + r * rise);
-    }
-    shape.lineTo(tier.d0 + tier.depth, tier.h0 + tier.rise + 0.35);
-    shape.lineTo(tier.d0 + tier.depth + 0.6, tier.h0 + tier.rise + 0.35);
-    shape.lineTo(tier.d0 + tier.depth + 0.6, Math.min(0, tier.h0 - 0.6));
-    shape.lineTo(tier.d0 + tier.depth * 0.55, Math.min(0, tier.h0 - 0.6));
-    shape.lineTo(tier.d0, tier.h0 - 0.6);
-    shape.closePath();
-    const geo = new THREE.ExtrudeGeometry(shape, { depth: length, bevelEnabled: false });
+    const geo = createDeckGeometry(tier, length);
     // Shape lives in (depth, height); extrusion runs along the stand.
     const mesh = new THREE.Mesh(geo, materials.concrete);
     mesh.receiveShadow = true;

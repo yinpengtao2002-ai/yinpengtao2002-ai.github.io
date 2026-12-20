@@ -78,6 +78,23 @@ describe("AI keeper and AI taker", () => {
     expect(right).toBeLessThan(230);
   });
 
+  it("against a ball down the middle either holds his ground or goes full length", () => {
+    const random = makeRandom(21);
+    let gone = 0;
+    for (let i = 0; i < 300; i++) {
+      const strike = playerStrike({ yaw: 0, loft: 0.4 }, 0.7, 0, random);
+      const { target, stays, guessRight } = chooseAiDive(strike, "hard", random);
+      expect(stays).toBe(guessRight);
+      if (stays) expect(Math.abs(target.x)).toBeLessThan(0.75);
+      else {
+        gone++;
+        expect(Math.abs(target.x)).toBeGreaterThan(2.7);
+      }
+    }
+    expect(gone).toBeGreaterThan(130);
+    expect(gone).toBeLessThan(240);
+  });
+
   it("gives every AI penalty a run-up, a real strike and a mix of feints", () => {
     const random = makeRandom(5);
     const penalties = Array.from({ length: 120 }, () => createAiPenalty(random, { difficulty: "medium" }));

@@ -400,17 +400,17 @@ export function createMatchActors(scene) {
       shots.push({
         name: "射门特写",
         from: Math.max(first, contact - 0.55),
-        to: Math.min(last, contact + 0.3),
+        to: Math.min(last, contact + 0.5),
         speed: 0.3,
         camera: "strike",
       });
     }
     shots.push({
-      name: "门线慢镜",
+      name: "门前慢镜",
       from: Math.max(first, contact - 0.12),
       to: Math.min(last, outcome + (full ? 0.9 : 0.55)),
       speed: full ? 0.36 : 0.45,
-      camera: "goal-line",
+      camera: "goal-front",
       side: -side,
     });
     shots.push({
@@ -522,18 +522,30 @@ export function createMatchActors(scene) {
       camTarget.x = lerp(camTarget.x, ball.x * 0.72, chase);
       camTarget.y = lerp(camTarget.y, clamp(0.55 + ball.y * 0.55, 0.9, 1.7), chase);
       camTarget.z = lerp(camTarget.z, Math.min(ball.z, KEEPER_Z), chase);
+      // Once he has touched it, the picture stays with the keeper.
+      if (rec.keeperTouch) {
+        const held = smooth((t - rec.keeperTouch.t - 0.05) / 0.4);
+        camTarget.x = lerp(camTarget.x, keeperPos.x * 0.85, held);
+        camTarget.z = lerp(camTarget.z, KEEPER_Z, held);
+      }
       camera.fov = lerp(lerp(40, 31, pan), 22, chase);
     } else if (shot.camera === "strike") {
       // Low, in front of the ball and off to the side: plant foot, swing, contact.
       const startSide = Math.sign(rec.frames[0].kicker[0] || 1);
-      camPos.set(-startSide * 2.1, 0.62, SPOT.z + 2.3);
-      camTarget.set(SPOT.x - startSide * 0.15, 0.55, SPOT.z - 0.45);
-      camera.fov = 34;
-    } else if (shot.camera === "goal-line") {
+      // Wide enough for the whole swing, and it travels with his follow-through.
+      const hips = kicker.joints.pelvis.position;
+      const past = smooth((t - rec.contactTime + 0.1) / 0.45);
+      camPos.set(-startSide * 3.1, 0.55, SPOT.z + 3.1);
+      camTarget.set(lerp(SPOT.x, hips.x, 0.35 + 0.4 * past), 0.86, lerp(SPOT.z - 0.3, hips.z, 0.6 * past));
+      camera.fov = 36;
+    } else if (shot.camera === "goal-front") {
       const side = shot.side || 1;
-      camPos.set(side * 10.8, 1.05, KEEPER_Z - 1.5);
-      camTarget.set(lerp(keeperPos.x, ball.x, 0.5) * 0.75, 1.0, KEEPER_Z - 0.35);
-      camera.fov = 27;
+      // In front of the goal and off to one side, low: a dive is seen along its
+      // whole length. (From the goal line itself it is seen head-on, as a heap.)
+      camPos.set(side * 4.6, 0.95, KEEPER_Z - 7.4);
+      const held = smooth((t - (rec.keeperTouch?.t ?? rec.outcomeTime ?? t)) / 0.25);
+      camTarget.set(lerp(lerp(keeperPos.x, ball.x, 0.35) * 0.85, keeperPos.x, held), lerp(1.0, 0.8, held), KEEPER_Z - 0.3);
+      camera.fov = 24;
     } else {
       const side = shot.side || 1;
       camPos.set(-side * 1.6, 2.35, 10.6);

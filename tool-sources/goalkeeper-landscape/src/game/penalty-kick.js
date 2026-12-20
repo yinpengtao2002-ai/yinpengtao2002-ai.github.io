@@ -243,9 +243,11 @@ export function playerStrike(aim, power, timingOffset, random = Math.random) {
 // ---------------------------------------------------------------------------
 // AI keeper against the player's strike.
 
+const CENTRAL_BALL = 0.75; // closer to the middle than this, he saves it standing
+
 export function chooseAiDive(strikeResult, difficulty, random = Math.random, tells = {}) {
   const read = difficulty === "extreme" ? 0.6 : difficulty === "hard" ? 0.55 : difficulty === "easy" ? 0.4 : 0.48;
-  const stays = random() < 0.12;
+  const gamble = random();
   // Where the ball will cross the keeper's line.
   const t = strikeResult.strike.flightTime * ((KEEPER_Z - SPOT.z) / (GOAL_LINE_Z - SPOT.z));
   const v = strikeResult.strike.velocity;
@@ -257,6 +259,11 @@ export function chooseAiDive(strikeResult, difficulty, random = Math.random, tel
   // A slow ball gives the keeper time to react rather than guess.
   const slowBonus = clamp((20.5 - strikeResult.speed) / 5, 0, 1) * 0.68;
   let guessRight = random() < read + slowBonus + (tells.obvious ? 0.15 : 0);
+  // Straight down the middle there is no corner to read: either he holds his
+  // ground, or he has gone, and a keeper who has gone has gone all the way.
+  const central = Math.abs(atKeeper.x) < CENTRAL_BALL;
+  const stays = gamble < (central ? read * 0.69 + slowBonus * 0.5 : 0.12);
+  if (central) guessRight = stays;
   let dive;
   if (stays) {
     dive = { x: clamp(atKeeper.x, -0.6, 0.6) * (guessRight ? 1 : 0.2), y: clamp(atKeeper.y, 0.3, 2.0) };
@@ -269,8 +276,9 @@ export function chooseAiDive(strikeResult, difficulty, random = Math.random, tel
     };
     if (Math.abs(dive.x) < 0.9) dive.x = Math.sign(dive.x || 1) * 0.9 + gaussian(random) * 0.1;
   } else {
-    const side = -(Math.sign(atKeeper.x) || (random() < 0.5 ? 1 : -1));
-    dive = { x: side * lerp(1.6, 3.0, random()), y: lerp(0.3, 1.9, random()) };
+    // Sold on a corner: a full-length dive towards it, never a token lean.
+    const side = central ? (random() < 0.5 ? 1 : -1) : -Math.sign(atKeeper.x);
+    dive = { x: side * lerp(2.75, 3.35, random()), y: lerp(0.3, 1.9, random()) };
   }
   // Keepers commit at or just before contact; the best wait a touch longer.
   const delay = lerp(-0.08, 0.06, random()) + (difficulty === "extreme" ? 0.03 : 0);

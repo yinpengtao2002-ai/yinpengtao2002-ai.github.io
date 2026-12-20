@@ -71,7 +71,10 @@ export class AvatarKeeperBody {
   }
 
   setDive(target, startTime, options = {}) {
-    this.plan = planKeeperDive(this.dims, this.x0, this.z0, target, startTime, options);
+    this.plan = planKeeperDive(this.dims, this.x0, this.z0, target, startTime, {
+      ...options,
+      stance: { splitAt: this.splitAt, taunt: true, tauntEnd: this.tauntEnd },
+    });
     return this.plan;
   }
 

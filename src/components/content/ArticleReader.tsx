@@ -14,6 +14,7 @@ import mermaid from "mermaid";
 import { Children, isValidElement, useEffect, useLayoutEffect, useMemo, useState } from "react";
 import type { ContentItem } from "@/lib/data/generated/content";
 import { normalizeMarkdownStrongEmphasis } from "@/lib/markdown/normalizeStrongEmphasis";
+import { remarkHtmlLineBreaks } from "@/lib/markdown/remarkHtmlLineBreaks";
 
 type TocHeading = {
     id: string;
@@ -316,7 +317,7 @@ export default function ArticleReader({ article, sectionLabel, backHref }: Artic
                 {/* Article Body */}
                 <article className="notion-article">
                     <ReactMarkdown
-                        remarkPlugins={[remarkGfm, [remarkMath, { singleDollarTextMath: false }]]}
+                        remarkPlugins={[remarkGfm, [remarkMath, { singleDollarTextMath: false }], remarkHtmlLineBreaks]}
                         rehypePlugins={[rehypeKatex]}
                         components={{
                             h1: ({ children }) => (
