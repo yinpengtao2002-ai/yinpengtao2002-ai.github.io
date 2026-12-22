@@ -1,5 +1,15 @@
 # Checkmi maintenance
 
+## 海外损益与版本比较上线 · 2026-12-23
+
+同步源项目 2026-12-22 的版本，与公司电脑版同一份代码。源项目当时有未提交的改动，本次发布内容另存为快照 9d26242b947470615315f48c3a9483b9430f3e47，在源仓库打了标签 `website-2026-12-23`，不影响它的分支和工作区。
+
+- 新增海外损益（一张总表生成各国损益表、分组与合计、历史记录）、海外版本比较、NPV；去掉“下载项目 / 打开项目”和基础数据生成损益。其余页签按源项目标注“维护中”。
+- 网站以展示为主：飞书取数和导出到飞书依赖只接受本机网页的取数程序，网站上按钮保留但不可用；导入、导出 Excel 可用。不要为此放宽取数程序的来源限制。
+- 构建产物里有中文文件名的模块，同步脚本和测试已支持。
+
+下面各节是历史记录，与本节冲突时以本节为准。
+
 ## Contribution decimals and current documentation · 2026-10-05
 
 Source be8d3e1c9dc6a9aabcc62a0b96b0a279639793d1 fixes contribution-table per-car amounts at two decimals (16.60 rather than16.6). Shared compact summaries remain unchanged; small amounts still use yuan and tiny nonzero values retain enough precision. No calculation, input, desktop code or installer changes.

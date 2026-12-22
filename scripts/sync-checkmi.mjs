@@ -23,10 +23,11 @@ for (const asset of assets) {
   if (!/^assets\/[a-zA-Z0-9._-]+\.(js|css)$/.test(asset)) throw new Error("Unexpected asset path");
 }
 // Include lazy-loaded export chunks as well as the HTML's entry assets.
+// Chunk names may be Chinese (a lazily loaded template keeps its file name).
 // Only accept regular, flat build assets; never follow symlinks or source directories.
 const generatedAssets = await readdir(path.join(build, "assets"), { withFileTypes: true });
 for (const entry of generatedAssets) {
-  if (!entry.isFile() || !/^[a-zA-Z0-9._-]+\.(js|css)$/.test(entry.name)) {
+  if (!entry.isFile() || !/^[\p{L}\p{N}._-]+\.(js|css)$/u.test(entry.name)) {
     throw new Error(`Unexpected generated asset: ${entry.name}`);
   }
 }
@@ -46,7 +47,7 @@ for (const { file } of payloads) {
 }
 const assetDirectory = path.join(destination, "assets");
 for (const name of await readdir(assetDirectory)) {
-  if (!/^[a-zA-Z0-9._-]+\.(js|css)$/.test(name) || assets.includes(`assets/${name}`)) continue;
+  if (!/^[\p{L}\p{N}._-]+\.(js|css)$/u.test(name) || assets.includes(`assets/${name}`)) continue;
   const target = path.resolve(assetDirectory, name);
   if (!target.startsWith(assetDirectory + path.sep)) throw new Error("Obsolete asset path outside /checkmi/assets");
   if ((await stat(target)).isFile()) await unlink(target);

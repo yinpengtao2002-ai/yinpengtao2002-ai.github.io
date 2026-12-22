@@ -50,13 +50,12 @@ test("checkmi release contains matching assets, downloadable template and busine
   const bundle = (await Promise.all(release.files
     .filter((file) => file.file.endsWith(".js"))
     .map((file) => read(`public/checkmi/${file.file}`)))).join("\n");
-  assert.ok(bundle.includes("基础数据生成损益"));
-  assert.ok(bundle.includes("当前项目未配置 Mapping 规则"));
-  assert.ok(bundle.includes("应用生成的损益"));
-  assert.ok(bundle.includes("上传基础数据文件"));
-  assert.ok(bundle.includes("本项目车型"));
-  assert.ok(!bundle.includes("多个车型、版型和年度"));
-  assert.ok(!bundle.includes("待接入系统规则"));
+  for (const text of ["海外损益", "版本比较", "损益明细", "科目与数据", "导入 Excel", "下载示例总表"]) {
+    assert.ok(bundle.includes(text), text);
+  }
+  // Removed upstream on 2026-12-18: Mapping generation and project files.
+  assert.ok(!bundle.includes("基础数据生成损益"));
+  assert.ok(!bundle.includes("下载项目"));
   assert.ok(bundle.includes("./templates/车型损益表_空白公式模板.xlsx"));
   assert.ok(bundle.includes("./业务逻辑说明.md"));
   const template = await readFile(new URL("../public/checkmi/templates/经营测算_标准底表.xlsx", import.meta.url));
@@ -68,18 +67,10 @@ test("checkmi release contains matching assets, downloadable template and busine
   const pnl = await readFile(new URL(`../public/checkmi/${pnlPath}`, import.meta.url));
   assert.equal(pnl.subarray(0, 2).toString(), "PK");
   const businessRules = await read("public/checkmi/业务逻辑说明.md");
-  assert.match(businessRules, /三行浅色高亮文字/);
-  assert.match(businessRules, /加权售价\/BOM/);
   assert.match(businessRules, /科目与数据/);
-  assert.match(businessRules, /最细规则优先/);
-  assert.match(businessRules, /一个测算项目只对应一款车型/);
-  assert.match(businessRules, /模板不包含车型列/);
-  assert.match(businessRules, /Modena、Lemans、Kunlun、Ultra/);
-  assert.match(businessRules, /普通测算用户不上传 Mapping/);
+  assert.match(businessRules, /## 11\. 海外损益/);
+  assert.match(businessRules, /国内的修改只在本次页面会话中有效/);
   assert.match(businessRules, /总额分摊/);
-  assert.match(businessRules, /不展示投资总额/);
-  assert.match(businessRules, /下载项目 \/ 打开项目/);
-  assert.match(businessRules, /现金流是完整项目的独立上传快照/);
 });
 
 test("checkmi publishes lazy Excel-export imports alongside the entry bundle", async () => {
@@ -89,7 +80,7 @@ test("checkmi publishes lazy Excel-export imports alongside the entry bundle", a
   for (const file of files) {
     if (!file.endsWith(".js")) continue;
     const code = await read(`public/checkmi/${file}`);
-    for (const match of code.matchAll(/import\(["'`](\.\/[a-zA-Z0-9._-]+\.js)["'`]\)/g)) {
+    for (const match of code.matchAll(/import\(["'`](\.\/[\p{L}\p{N}._-]+\.js)["'`]\)/gu)) {
       dynamicImports++;
       assert.ok(files.has(`assets/${match[1].slice(2)}`), `Unpublished dynamic import in ${file}: ${match[1]}`);
     }

@@ -29,6 +29,7 @@ for (const pathname of ["/", "/sitemap.xml"]) {
   const response = await request(pathname);
   assert.equal(response.status, 200, pathname);
   assert.match(response.headers.get("content-security-policy"), /connect-src 'self';/);
-  assert.doesNotMatch(await response.text(), /\/checkmi\b/);
+  // The homepage links here since 2026-12-22; the page still stays out of the sitemap.
+  if (pathname === "/sitemap.xml") assert.doesNotMatch(await response.text(), /\/checkmi\b/);
 }
-console.log("PASS homepage and sitemap remain available without a checkmi entry");
+console.log("PASS homepage is available and the sitemap has no checkmi entry");

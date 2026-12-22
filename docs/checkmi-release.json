@@ -1,12 +1,12 @@
 {
   "source": "BC economics dashboard",
-  "sourceCommit": "be8d3e1c9dc6a9aabcc62a0b96b0a279639793d1",
+  "sourceCommit": "9d26242b947470615315f48c3a9483b9430f3e47",
   "basePath": "/checkmi/",
   "files": [
     {
       "file": "index.html",
       "bytes": 668,
-      "sha256": "5c41d4cc92e86fc2dd8793f8b9bfb931337f20bafd304c67169863b77d071e9d"
+      "sha256": "e4cbffc29c4cd036bc193744146a10fadf5d5f9d6360c717784a8e2f12227750"
     },
     {
       "file": "favicon.svg",
@@ -15,8 +15,8 @@
     },
     {
       "file": "业务逻辑说明.md",
-      "bytes": 32216,
-      "sha256": "665dedb4354bcb0e6e98922e3880392e2dffb5625d05a29f1893947f1d170691"
+      "bytes": 84478,
+      "sha256": "5331b54895237ee0a9343fad4a60f695fd8e3df9929bb98fec0930c19bc554e0"
     },
     {
       "file": "templates/经营测算_标准底表.xlsx",
@@ -25,43 +25,28 @@
     },
     {
       "file": "templates/车型损益表_空白公式模板.xlsx",
-      "bytes": 71263,
-      "sha256": "cd9f7c0e0944e289affd568c7ee41b385284947166a58f588996d0958ae34600"
+      "bytes": 77720,
+      "sha256": "22b31868e96d726c8a34a9bb719123a60d03c22687afbad88b8dfcf92794c886"
     },
     {
-      "file": "assets/index-CqKUiu_M.js",
-      "bytes": 995811,
-      "sha256": "7868486feae3c7149345cbe7835de6674d8a61bd7a1b630e005e64d1d3f7924d"
+      "file": "assets/index-Dwy1A-i0.js",
+      "bytes": 1276584,
+      "sha256": "153b03a5b6995701f91c9d2786aa3005cb0e3bf1795d2a064dc69bb180f5f1bb"
     },
     {
-      "file": "assets/index-OAwxBsLl.css",
-      "bytes": 114596,
-      "sha256": "d8c2d97b1fc09dbf96b8ef8edf86b9c77bab2da27ae738ccfcc5a0bbd64d1805"
+      "file": "assets/index-D3_pJtOc.css",
+      "bytes": 171792,
+      "sha256": "4f9528c2cac811f4541312ed43a5899244188469c053b8befe9ad0ce8281bc90"
     },
     {
-      "file": "assets/LineChart-BMOsE3Fz.js",
-      "bytes": 288,
-      "sha256": "c0bbb382fefab60ffbd0992a6c8abdbb02574883570d984ce66dbc3e8f6cef7b"
+      "file": "assets/account-presets-BxaLhzAh.js",
+      "bytes": 1641,
+      "sha256": "3754f69e05684f6867d291bc7d2719fb45fcb7602e12f68baf8faedfb5f4fd03"
     },
     {
-      "file": "assets/account-attribution-B-adiMPh.css",
-      "bytes": 2153,
-      "sha256": "d3be2ab8df331a79834a51b06850090030222b5131f5b3ff7a4ace105e2b7e2c"
-    },
-    {
-      "file": "assets/account-attribution-DMpvIZ0J.js",
-      "bytes": 14061,
-      "sha256": "320bcd0487139e9b4f3ae993f7493b6ceff2d8427dd2ba0aa5da6a7a8e6366d0"
-    },
-    {
-      "file": "assets/app-Bl0EwOYq.css",
-      "bytes": 3916,
-      "sha256": "151d814a2b67a1a0f4bba9a40d095ecb270430f133acc7c7a7c6266ab6869679"
-    },
-    {
-      "file": "assets/app-BluprLUB.js",
-      "bytes": 24489,
-      "sha256": "ee366c906101e1f9a77c4d9c273b80761d52d2496cbcf2f0a1a184a670e12e7b"
+      "file": "assets/account-visibility-CIEk6Wbl.js",
+      "bytes": 457,
+      "sha256": "a260b6584613e91b718eaddee015ff508ec552f970eeb9bab1cd3fb70b6b93c3"
     },
     {
       "file": "assets/benchmark-comparison-B_gDgqir.css",
@@ -69,89 +54,119 @@
       "sha256": "dab496b2be4f6b89daf946f7c0fe9e0db62cc3534008cf96f16c87b03d1a3820"
     },
     {
-      "file": "assets/benchmark-comparison-DTGSSQrH.js",
-      "bytes": 13470,
-      "sha256": "ac04a38ce4bc8047f0498618008986800dd4651a792fe6853315ebf7eabe3463"
+      "file": "assets/benchmark-comparison-DLZqNbBy.js",
+      "bytes": 13489,
+      "sha256": "3d35f58e9da7b456f266c68e54810ce72e85d2059185f28fcfe940e29aa79cca"
     },
     {
-      "file": "assets/cash-view-CN5Fqnt8.js",
-      "bytes": 6421,
-      "sha256": "04c22e7c4274b9dae1a3ba2f740acea4d95d0754d44261f80f6a547d121d7166"
+      "file": "assets/copy-CwdYvFWL.js",
+      "bytes": 226,
+      "sha256": "1f78983ee83984fceffeb4496ba31094cbaad6777efa74a5b49c75f1c67d1418"
     },
     {
-      "file": "assets/data-import-B6Cm7kPK.css",
-      "bytes": 6548,
-      "sha256": "e4ebcaea25d51d7d6cd7e2c20802e95b79aed47c35dbf5b9c3ebdb8c19f4145a"
+      "file": "assets/data-import-B0xfhz6n.css",
+      "bytes": 2109,
+      "sha256": "cab115e32466f31509a816a9f0140954eb83c9816690b002d8cac424a763cd08"
     },
     {
-      "file": "assets/data-import-x_Mth8XV.js",
-      "bytes": 16340,
-      "sha256": "7a399ba700ce7d53f80b1d34d4f3b565cea63d3fed9855753e06e28d12ffcfe5"
+      "file": "assets/data-import-BL9AQpP1.js",
+      "bytes": 7171,
+      "sha256": "93c93bca7c00ea5b438da125678fe70ff3ca0becdac436322386ab3727d0ae5c"
     },
     {
-      "file": "assets/dataset-editor-CHiXdpxN.js",
-      "bytes": 5360,
-      "sha256": "a06cb91251b0a2c85516017e946fd84261c6a45dd6108d759b37e9de51276395"
+      "file": "assets/dataset-editor-CH34ErOw.css",
+      "bytes": 32458,
+      "sha256": "4f2ca843193adacd4ff84e1b6caaf21a6d69c687c62400581c58f58791393c5e"
     },
     {
-      "file": "assets/dataset-editor-Ck3lKK_v.js",
-      "bytes": 32201,
-      "sha256": "1395adea6ac82fa3f6605326837f7f91ac1c4da4ae2c0de2abf2218dcf2aaa34"
+      "file": "assets/dataset-editor-CoyHVNJ2.js",
+      "bytes": 78904,
+      "sha256": "b2c2822a241b231c900f87daa484c70bea0260bbdc678221312dbc2564450b7b"
     },
     {
-      "file": "assets/dataset-editor-DHlJdAD9.css",
-      "bytes": 23430,
-      "sha256": "ccea4b46cd5795ca62db7f8902ac1529719ac87c9a1e73f86f168d3f64165c97"
-    },
-    {
-      "file": "assets/dist-js-CIa2px2x.js",
-      "bytes": 7425,
-      "sha256": "edb31b7204242df01d3e51beca21688f84cb80ad6b1bdc877b5412bdd010051e"
-    },
-    {
-      "file": "assets/dist-js-DvcnVXoB.js",
-      "bytes": 1246,
-      "sha256": "e89008635a4f514d9da363529e9d94f64d0d2bec21aeb15f29e1ea22c593bc97"
-    },
-    {
-      "file": "assets/exceljs.min-fVUzsvMy.js",
+      "file": "assets/exceljs.min-DL2fnkTR.js",
       "bytes": 929915,
-      "sha256": "28862b93e33baa0e8a424ba528ea1b5807ae790d5cce076b678064fcb80fc091"
+      "sha256": "e25c1bdae5a4447bb1b1edba0fb3e3a80779f614978f00030c25216977cf0523"
     },
     {
-      "file": "assets/export-pnl-template-CY0QWABt.js",
-      "bytes": 9962,
-      "sha256": "f060f8831d460d6818f1e81a3dec6be07b51a51353b0ed7f033f2c171073cd13"
+      "file": "assets/export-pnl-template-B2OusBoy.js",
+      "bytes": 11632,
+      "sha256": "04e7fc304011e0f3d0f23a7fad17548554979e321ff92861fd11ae5b2bbab8a3"
     },
     {
-      "file": "assets/export-profit-loss-BiAb68rY.js",
-      "bytes": 7949,
-      "sha256": "49e49bf48dbf9d3df72e5220b9450f74ea84db82e26cef8646feb6d5604f368a"
+      "file": "assets/export-profit-loss-C6qxVTm7.js",
+      "bytes": 8054,
+      "sha256": "088dae8c4056d69e30ded89617aa263e52d049ba313f05d9c0057965df9e01f0"
     },
     {
-      "file": "assets/file-spreadsheet-Bhe8v4Lo.js",
+      "file": "assets/file-spreadsheet-BFSRhhzD.js",
       "bytes": 418,
-      "sha256": "555ecc1f909d244e0279fada63c7b1b0a999f21f96bfb8d433f223858d759091"
+      "sha256": "8cd1ae767f528c0e4eb355232569ee351860eb3e60f1a4db2112e957de04f989"
     },
     {
-      "file": "assets/pnl-export-eligibility-CWGci6cd.js",
-      "bytes": 1211,
-      "sha256": "a072612c5167e288e7e18b239200effcaa910b0e1529ce0b9cd743beaf10d8b3"
+      "file": "assets/npv-view-C_Y4Ux-5.css",
+      "bytes": 6792,
+      "sha256": "46f497110016e64810418ca58ee303aa0e2cf282ffb6bc6ed5c0dd65ef4cb324"
     },
     {
-      "file": "assets/profit-loss-ThL_VzMJ.js",
-      "bytes": 11958,
-      "sha256": "57147f338fdaa788c392efc6d84e46146f43bc7cfa71c6eb3b596da81c948706"
+      "file": "assets/npv-view-DjXP-n5A.js",
+      "bytes": 26971,
+      "sha256": "9c538cbe6ce824c021d56e3a0880bcccfd28c2e983df32eed5f8a841e35b368d"
     },
     {
-      "file": "assets/scenario-charts-DTuTTemN.js",
-      "bytes": 12849,
-      "sha256": "6e3eaeaad88fb75b892c8012dfcad7e05cbe0cde28bc98d658ee423e443793db"
+      "file": "assets/overseas-export-BaupKnUm.js",
+      "bytes": 12456,
+      "sha256": "5bc10b20717c8348e2a003e526509271fddbefec62cb3672d418c039ccfa3a44"
     },
     {
-      "file": "assets/window-C7fShgMP.js",
-      "bytes": 14328,
-      "sha256": "e6146a875c0729a13b2b3c91cde12b54806aa7304648e8e6c5459ec9d298cb1b"
+      "file": "assets/overseas-feishu-DRbflnKJ.js",
+      "bytes": 1049,
+      "sha256": "215894bf395ccb1e584f9004c975ecef82b3f5c610ce246b1f8b3dae81e42cb4"
+    },
+    {
+      "file": "assets/overseas-formula-wqC2ES5C.js",
+      "bytes": 6921,
+      "sha256": "a151bb7c7b3f74f7a96a02b12e00c6bae68a413e7e3f3f80c653fb87f703ecb5"
+    },
+    {
+      "file": "assets/overseas-pnl-DvE5-QFg.js",
+      "bytes": 42524,
+      "sha256": "c5015c185b0e11a0ef5d197926591640ad8651ea248394990b67ce4e27fc1158"
+    },
+    {
+      "file": "assets/pnl-export-eligibility-Dg1J2512.js",
+      "bytes": 1260,
+      "sha256": "18aa957d3c4f5d872f0a3d63a4f3374687fcf838ad955fa8a91add03543e3da4"
+    },
+    {
+      "file": "assets/pnl-template-review-BLrKNeaK.js",
+      "bytes": 183,
+      "sha256": "d4f541022d9a4711b789eb642918d31479724bbb006cee3a0e3b9b278ef55b9c"
+    },
+    {
+      "file": "assets/profit-loss-B-adiMPh.css",
+      "bytes": 2153,
+      "sha256": "d3be2ab8df331a79834a51b06850090030222b5131f5b3ff7a4ace105e2b7e2c"
+    },
+    {
+      "file": "assets/profit-loss-BrFX4Be6.js",
+      "bytes": 27727,
+      "sha256": "6c980b2e44491aaa2ecc2cdc97ae31f7a1293eb44f6dded9faad5a78ff09dfa5"
+    },
+    {
+      "file": "assets/sheet-grid-C2vDEVJG.js",
+      "bytes": 15382,
+      "sha256": "6b4c5fec9394ff0a9ec703d127e0c94cac4848f0c0838e3916941f873fced131"
+    },
+    {
+      "file": "assets/sheet-grid-D7qnj1Y0.css",
+      "bytes": 7222,
+      "sha256": "e1453209cc77bbb911740eb8f146e7d2433536ea3cef15c3f7896f578da55615"
+    },
+    {
+      "file": "assets/车型损益表_空白公式模板-CNF2pY3M.js",
+      "bytes": 103689,
+      "sha256": "ff8bff6b33c45c160a4f7f0e186ca076a3549bf40eed3cdd70ff6bc410755238"
     }
   ]
 }
