@@ -80,13 +80,13 @@ export function keeperReady(dims, x0, z0, t, extra = {}) {
   spec.chest.x = 0.08;
   spec.neck.x = -0.1;
   spec.head.x = -0.08;
-  const wide = 0.27 + (extra.splitWiden || 0);
+  const wide = 0.215 + (extra.splitWiden || 0);
   for (const [k, side] of [["L", -1], ["R", 1]]) {
     // Keeper faces -Z: his left is world -X.
     const lift = extra.handsHigh ? 0.25 : 0;
     // Set position: hands open, out wide and in front of the hips, palms to the ball.
-    const ready = V(px + side * (0.43 + 0.02 * Math.sin(t * 2.1 + side)), 1.04 * dims.scale + lift + bounce * 0.5, z0 - 0.34);
-    const spread = V(px + side * (0.82 + 0.05 * Math.sin(t * 3.2)), 1.42 * dims.scale + 0.06 * Math.sin(t * 3.2 + side), z0 - 0.12);
+    const ready = V(px + side * (0.37 + 0.02 * Math.sin(t * 2.1 + side)), 0.78 * dims.scale + lift + bounce * 0.5, z0 - 0.31);
+    const spread = V(px + side * (0.66 + 0.05 * Math.sin(t * 3.2)), 1.02 * dims.scale + 0.06 * Math.sin(t * 3.2 + side), z0 - 0.12);
     spec["hand" + k] = hand(
       vlerp(ready, spread, taunt),
       V(side * 1, -0.35, 0.6),
@@ -104,14 +104,14 @@ export function keeperReady(dims, x0, z0, t, extra = {}) {
 
 // Where the keeper's body goes to put both hands on a target point.
 export function reachPosture(dims, x0, z0, tx, ty, travelLimit = null) {
-  const reachArm = dims.upperArm + dims.forearm + dims.hand * 0.6;
+  const reachArm = dims.armReach + dims.hand * 0.6;
   const L = reachArm + dims.torso * 0.92;
   const dx = tx - x0;
   const side = dx === 0 ? 1 : Math.sign(dx);
   const lateral = Math.abs(dx);
   // Up to chest height he goes flat; for a high ball he stays steeper, because
   // legs can only throw the hips so far off the ground.
-  const pelvisY = clamp(0.32 + 0.5 * (Math.min(ty, 1.2) - 0.12) + 0.36 * Math.max(0, ty - 1.2), 0.3, dims.pelvisHeight * 1.25);
+  const pelvisY = clamp(0.32 + 0.5 * (Math.min(ty, 1.2) - 0.12) + 0.36 * Math.max(0, ty - 1.2), 0.3, 1.19 * dims.scale);
   const dy = ty - pelvisY;
   const flat = Math.sqrt(Math.max(0, L * L - dy * dy));
   let px = tx - side * flat;
@@ -135,7 +135,7 @@ export function planKeeperDive(dims, x0, z0, target, startTime, options = {}) {
   const lateral = Math.abs(dx);
   const side = dx === 0 ? (options.side || 1) : Math.sign(dx);
   let kind = "dive";
-  if (lateral < 0.72 * dims.scale) kind = target.y > 1.72 ? "jump" : target.y < 0.55 ? "smother" : "block";
+  if (lateral < 0.72 * dims.scale) kind = target.y > 1.72 ? "jump" : target.y < 0.38 ? "smother" : "block";
   else if (target.y < 0.45) kind = "low-dive";
   else if (target.y > 1.55) kind = "high-dive";
   let reachT = kind === "low-dive" ? 0.34 : kind === "high-dive" ? 0.44 : kind === "dive" ? 0.4 : kind === "jump" ? 0.36 : 0.28;
@@ -187,7 +187,7 @@ export function keeperDive(dims, plan, t, outcome = null) {
   }
   const ext = reachPosture(dims, x0, z0, plan.tx, plan.ty, plan.maxTravel);
   // When the target is out of range the hands stop at full stretch.
-  const armSpan = dims.upperArm + dims.forearm + dims.hand * 0.6 + dims.torso * 0.92;
+  const armSpan = dims.armReach + dims.hand * 0.6 + dims.torso * 0.92;
   const reachable = V(ext.pelvis.x, ext.pelvis.y, 0).addScaledVector(ext.up, armSpan);
   const centre = V(
     s > 0 ? Math.min(plan.tx, reachable.x) : Math.max(plan.tx, reachable.x),
@@ -284,7 +284,7 @@ export function bakeGloveKeeper(dims, frames, options) {
   // stepping feet, hands staying in the set position.
   let stance = stanceFor(frames[0].glove.x);
   let smoothY = frames[0].glove.y;
-  const wide = 0.33;
+  const wide = 0.25;
   const feet = { L: { x: stance - wide, lift: 0, from: stance - wide, to: stance - wide, t0: -1 }, R: { x: stance + wide, lift: 0, from: stance + wide, to: stance + wide, t0: -1 } };
   for (let i = 0; i < frames.length; i++) {
     const f = frames[i];
@@ -455,7 +455,7 @@ export function buildKickerPlan(input) {
   const supportOffset = V(leftX * 0.24, 0, -0.06);
   const plantFoot = ball.clone().add(supportOffset);
   // The last stride is the longest: the plant foot lands half a metre ahead of the hips.
-  const endPelvis = plantFoot.clone().add(dirRun.clone().multiplyScalar(-0.5));
+  const endPelvis = plantFoot.clone().add(dirRun.clone().multiplyScalar(-0.44));
   const start = endPelvis.clone().add(dirRun.clone().multiplyScalar(-runDistance));
   const sd = input.shotDir || { x: 0, y: 0, z: 1 };
   const plan = {
@@ -759,10 +759,10 @@ export function poseKicker(dims, plan, t, outcome = null) {
   let pose = strikeIn < 1 ? blendMocap(layers, kickerMocap) : null;
   if (strikeIn > 0) {
     // Eyes on the ball until it is gone, then after it towards the goal.
-    const eyes = V(pelvis.x, pelvis.y + 0.65 * dims.scale, pelvis.z);
+    const eyes = V(pelvis.x, pelvis.y + dims.eyes, pelvis.z);
     const atBall = plan.ball.clone().setY(0.11).sub(eyes).normalize();
     const atGoal = V(plan.shotDir.x, 0.02, plan.shotDir.z).normalize();
-    const struck = strikePose(dims, plan, tau, vlerp(atBall, atGoal, smooth((tau - 0.06) / 0.3)));
+    const struck = strikePose(dims, plan, tau, vlerp(atBall, atGoal, smooth((tau + 0.02) / 0.16)));
     struck.quats[0].premultiply(strikeTurn.setFromAxisAngle(UP, -yaw));
     if (!pose) pose = struck;
     else {

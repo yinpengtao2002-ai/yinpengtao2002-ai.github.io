@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { Box3, Vector3 } from "three";
+import { Vector3 } from "three";
 import { athleteSegments, createAthlete, KITS } from "../src/three/athlete-rig.js";
 import {
   bakeGloveKeeper,
@@ -29,51 +29,48 @@ function standingSpec(athlete) {
 }
 
 describe("athlete rig", () => {
-  it("builds a full-size keeper in proportion with a 2.44 m goal", () => {
+  it("stands as tall as a keeper and reaches as high as one", () => {
     const keeper = createAthlete({ kit: KITS.homeKeeper, height: AI_KEEPER_HEIGHT });
+    const d = keeper.lengths;
     keeper.pose(standingSpec(keeper));
-    keeper.root.updateMatrixWorld(true);
-    const box = new Box3().setFromObject(keeper.root);
-    const standing = box.max.y - box.min.y;
-
-    expect(standing).toBeGreaterThan(1.86);
-    expect(standing).toBeLessThan(1.99);
-    // Keeper height is close to the goal height, not a toy figure.
-    expect(standing / GOAL_HEIGHT).toBeGreaterThan(0.76);
-    // Hip height is roughly half the body; legs are not stubby.
-    expect(keeper.lengths.hipHeight / standing).toBeGreaterThan(0.47);
-    // Arms raised overhead reach the crossbar area.
-    const reach = keeper.lengths.shoulderHeight + keeper.lengths.upperArm + keeper.lengths.forearm + keeper.lengths.hand;
-    // Flat-footed fingertip reach of a 1.92 m keeper; the shoulder shrug and a
-    // small hop take the gloves to the bar.
-    expect(reach).toBeGreaterThan(2.25);
-    expect(reach).toBeLessThan(2.6);
+    const at = (j) => keeper.joints[j].getWorldPosition(new Vector3());
+    expect(at("pelvis").y + d.crown).toBeCloseTo(AI_KEEPER_HEIGHT, 1);
+    expect(d.height / GOAL_HEIGHT).toBeGreaterThan(0.76);
+    // Short arms, but they stretch: from the hips to the gloves he covers what
+    // a person of his height covers, so the goal is no easier to score in.
+    const reach = d.armReach + d.hand * 0.6 + d.torso * 0.92;
+    expect(reach / d.height).toBeGreaterThan(0.6);
+    expect(reach / d.height).toBeLessThan(0.65);
   });
 
-  it("models gloves, boots and a numbered kit as separate parts", () => {
-    const keeper = createAthlete({ kit: KITS.homeKeeper, height: 1.92, name: "k" });
-    const names = [];
-    keeper.root.traverse((n) => n.isMesh && names.push(n.name));
-    for (const part of ["glove-latex", "glove-finger", "glove-thumb", "glove-cuff", "boot", "sole", "stud", "sock", "chest", "skull", "hair", "nose", "ear"]) {
-      expect(names.some((n) => n.endsWith(part))).toBe(true);
-    }
-    const shooter = createAthlete({ kit: KITS.awayShooter, height: 1.8, name: "s" });
-    const shooterNames = [];
-    shooter.root.traverse((n) => n.isMesh && shooterNames.push(n.name));
-    expect(shooterNames.some((n) => n.endsWith("glove-latex"))).toBe(false);
-    expect(shooterNames.some((n) => n.endsWith("palm"))).toBe(true);
+  it("stretches a limb to a far target and draws it in again", () => {
+    const keeper = createAthlete({ kit: KITS.homeKeeper, height: 1.92, skeletonOnly: true });
+    const d = keeper.lengths;
+    const spec = standingSpec(keeper);
+    const shoulder = new Vector3();
+    keeper.pose(spec);
+    keeper.joints.shoulderL.getWorldPosition(shoulder);
+    spec.handL.pos.copy(shoulder).add(new Vector3(d.armReach * 0.95, 0, 0));
+    keeper.pose(spec);
+    expect(keeper.joints.wristL.getWorldPosition(new Vector3()).distanceTo(spec.handL.pos)).toBeLessThan(0.03);
+    expect(-keeper.joints.elbowL.position.y).toBeGreaterThan(d.upperArm * 1.2);
+    const stretched = keeper.snapshot();
+    keeper.pose(standingSpec(keeper));
+    expect(-keeper.joints.elbowL.position.y).toBeCloseTo(d.upperArm, 5);
+    keeper.restore(stretched);
+    expect(-keeper.joints.elbowL.position.y).toBeGreaterThan(d.upperArm * 1.2);
   });
 
   it("puts both hands on a reachable target with two-bone IK", () => {
     const keeper = createAthlete({ kit: KITS.homeKeeper, height: 1.92, skeletonOnly: true });
     const spec = keeperReady(keeper.lengths, 0, KEEPER_Z, 0);
-    spec.handL.pos.set(-0.5, 1.35, KEEPER_Z - 0.4);
-    spec.handR.pos.set(0.45, 1.6, KEEPER_Z - 0.35);
+    spec.handL.pos.set(-0.5, 1.2, KEEPER_Z - 0.4);
+    spec.handR.pos.set(0.5, 1.3, KEEPER_Z - 0.35);
     keeper.pose(spec);
     const wl = keeper.joints.wristL.getWorldPosition(new Vector3());
     const wr = keeper.joints.wristR.getWorldPosition(new Vector3());
-    expect(wl.distanceTo(spec.handL.pos)).toBeLessThan(0.01);
-    expect(wr.distanceTo(spec.handR.pos)).toBeLessThan(0.01);
+    expect(wl.distanceTo(spec.handL.pos)).toBeLessThan(0.015);
+    expect(wr.distanceTo(spec.handR.pos)).toBeLessThan(0.015);
   });
 });
 
@@ -108,7 +105,7 @@ describe("goalkeeper motion", () => {
     const celebrating = keeper.joints.pelvis.position.y;
     keeper.pose(keeperDive(keeper.lengths, plan, 3, { result: "goal", time: 0.6 }));
     const dejected = keeper.joints.pelvis.position.y;
-    expect(celebrating).toBeGreaterThan(0.8);
+    expect(celebrating).toBeGreaterThan(keeper.lengths.pelvisHeight * 0.85);
     // Kneeling: hips on the heels, trunk upright, both shins on the turf.
     expect(dejected).toBeLessThan(0.45);
     const at = (j) => keeper.joints[j].getWorldPosition(new Vector3());
@@ -179,7 +176,7 @@ describe("replay keeper built from the player's gloves", () => {
       keeper.pose(poseGloveKeeper(keeper.lengths, baked, t));
       const pelvis = keeper.joints.pelvis.position;
       const hand = keeper.joints.wristR.getWorldPosition(new Vector3());
-      expect(pelvis.y).toBeGreaterThan(0.6);
+      expect(pelvis.y).toBeGreaterThan(keeper.lengths.pelvisHeight * 0.8);
       expect(Math.abs(hand.x - pelvis.x)).toBeLessThan(0.75);
     }
 

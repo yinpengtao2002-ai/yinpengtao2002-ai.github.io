@@ -2,6 +2,8 @@
 // the player's direction + power + timing turns into a strike, and how the AI
 // keeper commits against the player's kick.
 
+import { holdMargin } from "./ball-difficulty.js";
+
 export const SPOT = Object.freeze({ x: 0, y: 0.11, z: -6.35 });
 export const GOAL_LINE_Z = 4.65;
 export const GOAL_HALF_WIDTH = 3.66;
@@ -243,38 +245,44 @@ export function playerStrike(aim, power, timingOffset, random = Math.random) {
 // ---------------------------------------------------------------------------
 // AI keeper against the player's strike.
 
+const GLOVES_AHEAD = 0.42; // his hands meet the ball this far in front of him
 const CENTRAL_BALL = 0.75; // closer to the middle than this, he saves it standing
 
 export function chooseAiDive(strikeResult, difficulty, random = Math.random, tells = {}) {
   const read = difficulty === "extreme" ? 0.6 : difficulty === "hard" ? 0.55 : difficulty === "easy" ? 0.4 : 0.48;
   const gamble = random();
   // Where the ball will cross the keeper's line.
-  const t = strikeResult.strike.flightTime * ((KEEPER_Z - SPOT.z) / (GOAL_LINE_Z - SPOT.z));
   const v = strikeResult.strike.velocity;
   const a = strikeResult.strike.curveForce;
+  const drag = 0.035;
+  const travel = (KEEPER_Z - GLOVES_AHEAD - SPOT.z) / v.z;
+  const t = -Math.log(1 - drag * travel) / drag;
   const atKeeper = {
-    x: SPOT.x + v.x * t + 0.5 * a.x * t * t,
-    y: SPOT.y + v.y * t + 0.5 * (GRAVITY + a.y) * t * t,
+    x: SPOT.x + v.x * travel + 0.5 * a.x * t * t,
+    y: SPOT.y + v.y * travel + 0.5 * (GRAVITY + a.y) * t * t,
   };
+  // An easy ball he goes to meet exactly, with both hands behind it.
+  const margin = holdMargin(atKeeper.x, atKeeper.y, strikeResult.speed);
+  const easy = margin >= -0.5;
   // A slow ball gives the keeper time to react rather than guess.
   const slowBonus = clamp((20.5 - strikeResult.speed) / 5, 0, 1) * 0.68;
-  let guessRight = random() < read + slowBonus + (tells.obvious ? 0.15 : 0);
+  let guessRight = random() < read + slowBonus + 0.2 * clamp(margin / 6, 0, 1) + (tells.obvious ? 0.15 : 0);
   // Straight down the middle there is no corner to read: either he holds his
   // ground, or he has gone, and a keeper who has gone has gone all the way.
   const central = Math.abs(atKeeper.x) < CENTRAL_BALL;
-  const stays = gamble < (central ? read * 0.69 + slowBonus * 0.5 : 0.12);
+  const stays = gamble < (central ? read * 0.8 + slowBonus * 0.9 : easy ? 0 : 0.12);
   if (central) guessRight = stays;
   let dive;
   if (stays) {
-    dive = { x: clamp(atKeeper.x, -0.6, 0.6) * (guessRight ? 1 : 0.2), y: clamp(atKeeper.y, 0.3, 2.0) };
+    dive = { x: central ? atKeeper.x : clamp(atKeeper.x, -0.6, 0.6) * (guessRight ? 1 : 0.2), y: clamp(atKeeper.y, 0.12, 2.35) };
   } else if (guessRight) {
     // The slower the ball, the more precisely the keeper can adjust his dive.
-    const miss = 0.1 + 0.3 * clamp((strikeResult.speed - 15) / 11, 0, 1);
+    const miss = easy ? 0 : 0.1 + 0.3 * clamp((strikeResult.speed - 15) / 11, 0, 1);
     dive = {
       x: atKeeper.x + gaussian(random) * miss,
       y: clamp(atKeeper.y + gaussian(random) * miss * 0.8, 0.15, 2.35),
     };
-    if (Math.abs(dive.x) < 0.9) dive.x = Math.sign(dive.x || 1) * 0.9 + gaussian(random) * 0.1;
+    if (!easy && Math.abs(dive.x) < 0.9) dive.x = Math.sign(dive.x || 1) * 0.9 + gaussian(random) * 0.1;
   } else {
     // Sold on a corner: a full-length dive towards it, never a token lean.
     const side = central ? (random() < 0.5 ? 1 : -1) : -Math.sign(atKeeper.x);

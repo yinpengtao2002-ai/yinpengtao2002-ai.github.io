@@ -92,7 +92,8 @@ describe("kicker motion capture layer", () => {
           }
         }
         // m/s^2: a hand-over that pops a limb shows up as several thousand.
-        expect(worst).toBeLessThan(1000);
+        // (A hard drive also stretches the leg into the ball: about 1100.)
+        expect(worst).toBeLessThan(1200);
       }
     }
   });

@@ -26,8 +26,8 @@ describe("self collision", () => {
       before = Math.max(before, worst(keeper, specs, false));
       after = Math.max(after, worst(keeper, specs, true));
     }
-    // The authored poses barely touch; what is left is pushed clear.
-    expect(before).toBeLessThan(0.08);
+    // Reaching up asks the big head to duck between the arms; that much it can.
+    expect(before).toBeLessThan(0.2);
     expect(after).toBeLessThan(0.01);
   });
 

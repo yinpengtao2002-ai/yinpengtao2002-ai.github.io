@@ -1,6 +1,7 @@
 import { Vector3 } from "three";
 import RAPIER from "@dimforge/rapier3d-compat";
 import { AvatarKeeperBody } from "./avatar-keeper-body.js";
+import { holdMargin } from "../game/ball-difficulty.js";
 import { SHOT_3D } from "../game/shot-3d-director.js";
 import { getGloveColliderLayout } from "../config/glove-anatomy.js";
 import { GLOVE_3D } from "../input/glove-controller.js";
@@ -506,10 +507,12 @@ class RapierGoalkeeperWorld {
 
     if (this.outcome === "saved" && this.lastContact?.type === "catch") {
       this.ballBody.setGravityScale(0, true);
+      // Caught off the middle, it rolls into the pocket rather than jumping there.
+      this.catchOffset = this.catchOffset * Math.exp(-dt / 0.045);
       this.ballBody.setTranslation(
         {
-          x: this.gloveTarget.center.x,
-          y: this.gloveTarget.center.y,
+          x: this.gloveTarget.center.x + this.catchSlip.x * this.catchOffset,
+          y: this.gloveTarget.center.y + this.catchSlip.y * this.catchOffset,
           z: this.gloveTarget.center.z - this.ballRadius * 0.45,
         },
         true,
@@ -536,7 +539,7 @@ class RapierGoalkeeperWorld {
           if (!manifold.numSolverContacts() || this.outcome !== "live") return;
           const point=manifold.solverContactPoint(0);
           const pace = length3(previousVelocity || ballVelocity);
-          if (this.opponent.catches(other.handle, new Vector3().copy(ballPosition), pace)) {
+          if (this.opponent.catches(new Vector3().copy(ballPosition), pace)) {
             this.outcome = "saved";
             this.lastContact = {type:"keeper-catch",eventId:this.nextContactEventId(),
               point:vector(point),strength:pace};
@@ -671,15 +674,23 @@ class RapierGoalkeeperWorld {
     var pocketClosest = closestPointOnSegment(this.gloveTarget.center, previousPosition, ballPosition);
     var pocketDelta = subtract3(pocketClosest.point, this.gloveTarget.center);
     var pocketPlanarDistance = Math.hypot(pocketDelta.x, pocketDelta.y);
-    var catchWindow = 0.18;
-    var catchQuality = clamp(1 - pocketPlanarDistance / catchWindow, 0, 1) * clamp(1 - gloveSwipeSpeed / 18, 0.35, 1);
+    // An easy ball stays in the gloves even off their middle, unless they are
+    // swung at it; the harder it is, the more exactly it has to be met, until
+    // it can only be parried.
+    var margin = holdMargin(ballPosition.x, ballPosition.y, length3(ballVelocity));
+    var easy = margin >= 0 && pocketPlanarDistance < clamp(0.1 + margin * 0.05, 0.1, 0.34) && gloveSwipeSpeed < 14;
+    var catchWindow = 0.18 * clamp(1 + margin / 9, 0, 1);
+    var catchQuality = clamp(1 - pocketPlanarDistance / Math.max(0.01, catchWindow), 0, 1) * clamp(1 - gloveSwipeSpeed / 18, 0.35, 1);
+    if (easy) catchQuality = Math.max(catchQuality, clamp(1 - pocketPlanarDistance / 0.6, 0.4, 1));
 
-    if (!best.assisted && catchQuality > 0.58 && incomingSpeed <= 31 && Math.abs(pocketDelta.z) <= this.ballRadius + 0.13) {
+    if ((easy || (!best.assisted && catchQuality > 0.58)) && Math.abs(pocketDelta.z) <= this.ballRadius + (easy ? 0.2 : 0.13)) {
       var catchPosition = {
-        x: this.gloveTarget.center.x,
-        y: this.gloveTarget.center.y,
+        x: pocketClosest.point.x,
+        y: pocketClosest.point.y,
         z: this.gloveTarget.center.z - this.ballRadius * 0.45,
       };
+      this.catchSlip = { x: pocketDelta.x, y: pocketDelta.y };
+      this.catchOffset = 1;
       this.ballBody.setTranslation(catchPosition, true);
       this.ballBody.setGravityScale(0, true);
       this.ballBody.setLinvel({ x: 0, y: 0, z: 0 }, true);

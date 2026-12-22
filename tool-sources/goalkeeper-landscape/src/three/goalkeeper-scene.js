@@ -3470,6 +3470,7 @@ export function createGoalkeeperScene(canvas, onAssetsChanged) {
     if (kick?.key !== followCam.lastKey) {
       followCam.lastKey = kick?.key || "";
       followCam.amount = 0;
+      followCam.side = 0;
     }
     var target = following ? 1 : 0;
     followCam.amount += (target - followCam.amount) * (1 - Math.exp(-(following ? 2.2 : 6) * Math.max(0, dt)));
@@ -3478,9 +3479,11 @@ export function createGoalkeeperScene(canvas, onAssetsChanged) {
     var bx = ball ? ball.x : 0;
     var by = ball ? ball.y : 0.4;
     var a = followCam.amount;
+    // Out to the side the ball goes, so the taker's head never hides the save.
+    if (!followCam.side && following) followCam.side = (snapshot.ball?.velocity?.x || bx) >= 0 ? 1 : -1;
     followCam.pos.set(
-      cameraFraming.position.x + (bx * 0.22 - cameraFraming.position.x) * a,
-      cameraFraming.position.y + (1.75 - cameraFraming.position.y) * a,
+      cameraFraming.position.x + (bx * 0.22 + 1.3 * followCam.side - cameraFraming.position.x) * a,
+      cameraFraming.position.y + (2.2 - cameraFraming.position.y) * a,
       cameraFraming.position.z + 3.2 * a,
     );
     followCam.look.set(

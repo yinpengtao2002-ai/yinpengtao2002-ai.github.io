@@ -62,7 +62,7 @@ function strikeTracks(plan) {
     nearArm: [[-0.42, [0.2, -0.85, -0.3]], [-0.3, [0.28, -0.8, 0.2]], [-0.17, [0.35, -0.72, k(0.6, 0.2)]], [-0.04, [0.5, -0.8, 0.2]], [0.04, [0.6, -0.72, -0.3]], [0.14, [0.72, k(-0.42, -0.75), k(-0.72, -0.3)]], [0.27, [0.75, k(-0.35, -0.75), k(-0.7, -0.25)]], [0.45, [0.6, -0.75, -0.1]], [0.62, [0.35, -0.8, 0.45]], [0.82, [0.3, -0.85, 0.4]], [1.05, [0.24, -0.95, -0.1]], [1.4, [0.16, -0.97, 0.05]]],
     nearElbow: [[-0.42, 1.2], [-0.17, 1.15], [0, 0.75], [0.14, 0.45], [0.28, 0.5], [0.48, 0.9], [0.8, 1.0], [1.1, 0.5], [1.4, 0.35]],
     // the hips' way past the plant foot
-    travel: [[-0.6, -0.5 - 0.43 * v], [-0.45, -0.5 - 0.28 * v], [-0.28, -0.5 - 0.11 * v], [-0.17, -0.5 + 0.02 * (v - 3)], [0, -0.15], [0.1, 0.06], [0.2, k(0.3, 0.2)], [0.36, k(0.68, 0.4)], [0.56, k(1.1, 0.66)], [0.8, k(1.5, 0.92)], [1.05, k(1.74, 1.1)], [1.35, k(1.82, 1.16)]],
+    travel: [[-0.6, -0.44 - 0.43 * v], [-0.45, -0.44 - 0.28 * v], [-0.28, -0.44 - 0.11 * v], [-0.17, -0.44 + 0.02 * (v - 3)], [0, -0.15], [0.1, 0.06], [0.2, k(0.3, 0.2)], [0.36, k(0.68, 0.4)], [0.56, k(1.1, 0.66)], [0.8, k(1.5, 0.92)], [1.05, k(1.74, 1.1)], [1.35, k(1.82, 1.16)]],
     sway: [[-0.42, 0], [-0.17, 0.03], [0, k(0.12, 0.05)], [0.12, k(0.1, 0.04)], [0.36, 0], [0.6, -0.1]],
   };
   // Steps out of the strike: [lift-off, landing, distance past the plant foot]
@@ -96,7 +96,7 @@ export function strikePelvis(dims, plan, tau) {
   const before = softMin(f + 0.15, 0.06);
   return plan.plantFoot.clone().setY(0)
     .addScaledVector(plan.dirRun, before * dims.scale)
-    .addScaledVector(dir, (f - before) * dims.scale)
+    .addScaledVector(dir, (f - before) * dims.step)
     .addScaledVector(plantSide, keyed(tr.sway, tau) * dims.scale)
     .setY(dims.pelvisHeight * keyed(tr.height, tau));
 }
@@ -107,7 +107,7 @@ export function strikeFoot(dims, plan, tau, kicking, from) {
   const { dir, plantSide } = strikeFrame(plan);
   const steps = kicking ? tr.steps.kick : tr.steps.plant;
   const spot = (d) => plan.plantFoot.clone().setY(0)
-    .addScaledVector(dir, d * dims.scale)
+    .addScaledVector(dir, d * dims.step)
     .addScaledVector(plantSide, (kicking ? -0.22 : 0.02) * dims.scale)
     .setY(dims.ankleHeight);
   let at = from;
@@ -133,6 +133,9 @@ export function strikePose(dims, plan, tau, headAt) {
     ...sampleTracks({ turn, pitch, roll, spine, chest, farArm, farElbow, nearArm, nearElbow }, tau),
     ...sampleTracks({ hip, out, knee, toes, turnout }, tau - LEG_LAG),
   };
+  // He folds over the shot, but his face stays up behind it.
+  const over = lerp(1, 0.55, smooth((tau - 0.02) / 0.1));
+  for (const bend of [v.spine, v.chest]) if (bend[0] > 0) bend[0] *= over;
   const { plantSide, yaw } = strikeFrame(plan);
   const m = -plan.footSide; // the kicking side is the body's right (-X) for a right-footer
   // Run-up direction first, then square to the shot.
@@ -158,6 +161,6 @@ export function strikePose(dims, plan, tau, headAt) {
     // The plant leg is solved onto its footprint; this is only its rest shape.
     farLeg: [-0.05, -1, 0.1], farKnee: 0.3,
   }, m, pelvisQ, pose);
-  lookAlong(pose, pelvisQ, headAt, V(0, 1, 0), 0.9);
+  lookAlong(pose, pelvisQ, headAt, V(0, 1, 0), 0.95 + 0.2 * smooth(tau / 0.1));
   return pose;
 }

@@ -1,35 +1,32 @@
 import * as THREE from "three";
 
-// Keeps the limbs of a posed athlete out of his own body. Authored poses, IK
-// and captured motion are all built for a slimmer skeleton than the skinned
-// footballer, so after every pose the arms are checked against the torso,
-// head and thighs and each leg against the other leg; a penetrating limb is
-// swung out at the shoulder or hip just far enough to clear the surface.
-// Sizes are the skinned character's at 1.81 m (kit included) and scale with
-// the athlete.
+// Keeps the limbs of a posed figure out of his own body. Authored poses, IK
+// and captured motion all come from people with smaller heads and longer arms,
+// so after every pose the arms are checked against the torso, head and thighs
+// and each leg against the other leg; a penetrating limb is swung out at the
+// shoulder or hip just far enough to clear the surface, or the head gives way.
+// Sizes are the figure's at BASE_HEIGHT (kit included), scaled with him.
 
 const TORSO = [
-  // joint, centre (joint-local), half extents (x lateral, y along, z depth),
-  // measured from the character mesh (hips, waist, ribcage) plus the kit.
-  // Slimmed athlete build; the loose shirt hangs ~3-4 cm off the waist.
-  ["pelvis", [0, 0.0, 0.035], [0.17, 0.12, 0.125]],
-  ["spine", [0, 0.1, 0.015], [0.16, 0.11, 0.13]],
-  ["chest", [0, 0.08, -0.02], [0.165, 0.13, 0.135]],
+  // joint, centre (joint-local), half extents (x lateral, y along, z depth)
+  ["pelvis", [0, -0.02, 0], [0.195, 0.13, 0.15]],
+  ["spine", [0, 0.07, 0], [0.18, 0.12, 0.14]],
+  ["chest", [0, 0.05, 0], [0.17, 0.13, 0.13]],
 ];
-const HEAD = ["head", [0, 0.1, 0.025], 0.115];
+const HEAD = ["head", [0, 0.272, 0], [0.235, 0.3, 0.245]];
 
 const ARM_POINTS = [
   // [joint a, joint b, t along a->b (or hand offset), radius, swing elbow only]
   ["elbow", null, 0, 0.055],
-  ["elbow", "wrist", 0.5, 0.048],
-  ["wrist", null, 0, 0.045],
-  ["hand", null, 0, 0.05],
+  ["elbow", "wrist", 0.5, 0.052],
+  ["wrist", null, 0, 0.05],
+  ["hand", null, 0, 0.055],
 ];
 const LEG_POINTS = [
-  ["knee", null, 0, 0.065],
-  ["knee", "ankle", 0.5, 0.062],
-  ["ankle", null, 0, 0.05],
-  ["toe", null, 0, 0.048],
+  ["knee", null, 0, 0.08],
+  ["knee", "ankle", 0.5, 0.075],
+  ["ankle", null, 0, 0.068],
+  ["toe", null, 0, 0.066],
 ];
 
 const tmpA = new THREE.Vector3();
@@ -54,10 +51,10 @@ function worldPos(node, out) {
 function limbPoint(joints, side, spec, s, out) {
   const [a, b, t] = spec;
   if (a === "hand") {
-    // Middle of the hand: 9 cm down the wrist's local -Y.
-    return out.set(0, -0.09 * s, 0.01 * s).applyMatrix4(joints["wrist" + side].matrixWorld);
+    // Middle of the hand, down the wrist's local -Y.
+    return out.set(0, -0.11 * s, 0.01 * s).applyMatrix4(joints["wrist" + side].matrixWorld);
   }
-  if (a === "toe") return out.set(0, -0.05 * s, 0.15 * s).applyMatrix4(joints["ankle" + side].matrixWorld);
+  if (a === "toe") return out.set(0, -0.05 * s, 0.18 * s).applyMatrix4(joints["ankle" + side].matrixWorld);
   worldPos(joints[a + side], out);
   if (b) {
     worldPos(joints[b + side], tmpB);
@@ -148,16 +145,13 @@ function worstArm(athlete, side, state) {
     for (const [name, centre, half] of TORSO) {
       consider(ellipsoidPush(joints[name], centre, half, s, tmpP, r, push), tmpP, push, state);
     }
-    if (spec[0] === "elbow") {
-      const [hn, hc, hr] = HEAD;
-      state.currentHead = true;
-      consider(ellipsoidPush(joints[hn], hc, [hr, hr * 1.1, hr], s, tmpP, r, push), tmpP, push, state);
-      state.currentHead = false;
-    }
+    state.currentHead = true;
+    consider(ellipsoidPush(joints[HEAD[0]], HEAD[1], HEAD[2], s, tmpP, r, push), tmpP, push, state);
+    state.currentHead = false;
     for (const leg of ["L", "R"]) {
       worldPos(joints["hip" + leg], thighA);
       worldPos(joints["knee" + leg], thighB);
-      consider(capsulePush(thighA, thighB, 0.095 * s, tmpP, r, lateral, push), tmpP, push, state);
+      consider(capsulePush(thighA, thighB, 0.1 * s, tmpP, r, lateral, push), tmpP, push, state);
     }
   }
   return state.depth;
@@ -172,14 +166,14 @@ function worstLeg(athlete, side, state) {
   worldPos(joints["hip" + other], thighA);
   worldPos(joints["knee" + other], thighB);
   worldPos(joints["ankle" + other], shinB);
-  toeB.set(0, -0.05 * s, 0.15 * s).applyMatrix4(joints["ankle" + other].matrixWorld);
+  toeB.set(0, -0.05 * s, 0.18 * s).applyMatrix4(joints["ankle" + other].matrixWorld);
   lateral.set(side === "L" ? 1 : -1, 0, 0).transformDirection(joints.pelvis.matrixWorld);
   for (const spec of LEG_POINTS) {
     limbPoint(joints, side, spec, s, tmpP);
     const r = spec[3] * s;
-    consider(capsulePush(thighA, thighB, 0.098 * s, tmpP, r, lateral, push), tmpP, push, state);
-    consider(capsulePush(thighB, shinB, 0.065 * s, tmpP, r, lateral, push), tmpP, push, state);
-    consider(capsulePush(shinB, toeB, 0.05 * s, tmpP, r, lateral, push), tmpP, push, state);
+    consider(capsulePush(thighA, thighB, 0.1 * s, tmpP, r, lateral, push), tmpP, push, state);
+    consider(capsulePush(thighB, shinB, 0.075 * s, tmpP, r, lateral, push), tmpP, push, state);
+    consider(capsulePush(shinB, toeB, 0.066 * s, tmpP, r, lateral, push), tmpP, push, state);
   }
   return state.depth;
 }
@@ -221,33 +215,48 @@ function swingElbow(athlete, side, point, delta) {
   wrist.updateMatrixWorld(true);
 }
 
+const DUCK = 0.62; // radians the big head may be moved out of the arms' way
 const headPos = new THREE.Vector3();
-function duckHead(athlete, push) {
+const neckRest = new THREE.Quaternion();
+// Moves the head away from an arm, by `share` of what is asked, as far as the
+// neck has it to give.
+function duckHead(athlete, push, share) {
   const { joints } = athlete;
   const neck = joints.neck;
   worldPos(neck, pivot);
-  headPos.set(0, 0.1 * athlete.lengths.scale, 0.025 * athlete.lengths.scale).applyMatrix4(joints.head.matrixWorld);
-  // The head moves away from the arm by the penetration depth.
-  rotateLimb(neck, pivot, headPos, moved.copy(push).multiplyScalar(-1.3));
+  headPos.set(0, HEAD[1][1] * athlete.lengths.scale, 0).applyMatrix4(joints.head.matrixWorld);
+  rotateLimb(neck, pivot, headPos, moved.copy(push).multiplyScalar(-share));
+  const angle = neck.quaternion.angleTo(neckRest);
+  if (angle > DUCK) {
+    neck.quaternion.copy(rot.copy(neckRest).slerp(neck.quaternion, DUCK / angle));
+    neck.updateMatrixWorld(true);
+  }
 }
 
-function resolveArm(athlete, side, pinned) {
+// `pin` (0..1): how far the hand belongs to its target.
+function resolveArm(athlete, side, pin) {
   const shoulder = athlete.joints["shoulder" + side];
   const s = athlete.lengths.scale;
-  for (let iter = 0; iter < 12; iter++) {
+  for (let iter = 0; iter < 14; iter++) {
     if (worstArm(athlete, side, armState) < 0.004 * s) return;
-    moved.copy(armState.push).multiplyScalar(1.25);
+    const { head, hand } = armState;
+    armPoint.copy(armState.point);
+    armPush.copy(armState.push);
     // A pinned hand keeps its target: an arm beside the head makes the head
-    // duck between the arms, an elbow in the body swings clear; only if that
-    // cannot work (the hand itself is inside the body) does the arm give way.
-    if (pinned && armState.head) duckHead(athlete, armState.push);
-    else if (pinned && !armState.hand && iter < 6) swingElbow(athlete, side, armState.point, moved);
-    else {
+    // duck between the arms, an elbow in the body swings clear. A free arm
+    // goes round by itself, and so does one that is still in the way late on.
+    const hold = pin * (1 - Math.min(1, Math.max(0, (iter - 5) / 4)));
+    if (head) duckHead(athlete, armPush, 0.25 + 0.75 * pin);
+    if (!head && !hand && hold > 0) swingElbow(athlete, side, armPoint, moved.copy(armPush).multiplyScalar(1.25 * hold));
+    const own = hand && !head ? 1 : 1 - hold;
+    if (own > 0) {
       worldPos(shoulder, pivot);
-      rotateLimb(shoulder, pivot, armState.point, moved);
+      rotateLimb(shoulder, pivot, armPoint, moved.copy(armPush).multiplyScalar((head ? 0.9 : 1.25) * own));
     }
   }
 }
+const armPoint = new THREE.Vector3();
+const armPush = new THREE.Vector3();
 
 function resolveLegs(athlete) {
   const { joints, lengths } = athlete;
@@ -265,12 +274,22 @@ function resolveLegs(athlete) {
   }
 }
 
-// options.pinnedHands: { L, R } hands that must stay on their IK targets.
+// Moves a ball of radius r (with the hands round it) out of the face and chest,
+// by `share` of the way.
+export function clearOfBody(athlete, point, r, share) {
+  const s = athlete.lengths.scale;
+  for (const [name, centre, half] of [HEAD, TORSO[2], TORSO[1]]) {
+    if (ellipsoidPush(athlete.joints[name], centre, half, s, point, r * s, push)) point.addScaledVector(push, share);
+  }
+}
+
+// options.pinnedHands: { L, R } how firmly (0..1) the hands stay on their IK targets.
 export function resolveSelfCollisions(athlete, options = {}) {
   athlete.root.updateMatrixWorld(true);
   resolveLegs(athlete);
-  resolveArm(athlete, "L", Boolean(options.pinnedHands?.L));
-  resolveArm(athlete, "R", Boolean(options.pinnedHands?.R));
+  neckRest.copy(athlete.joints.neck.quaternion);
+  resolveArm(athlete, "L", Number(options.pinnedHands?.L || 0));
+  resolveArm(athlete, "R", Number(options.pinnedHands?.R || 0));
 }
 
 // Deepest remaining limb penetration of the current pose (metres).

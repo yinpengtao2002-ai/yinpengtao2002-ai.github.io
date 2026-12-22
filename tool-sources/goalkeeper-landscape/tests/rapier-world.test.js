@@ -126,7 +126,7 @@ describe("Rapier goalkeeper world", () => {
       world.launchShot({
         origin: { ...target, z: 2.35 },
         target: { ...target, z: 4.65 },
-        velocity: { x: 0, y: 0, z: 26 },
+        velocity: { x: 0, y: 0, z: 28.5 },
         angularVelocity: { x: 0, y: 10, z: 0 },
         curveForce: { x: 0, y: 0, z: 0 },
         radius: 0.11,
@@ -470,7 +470,7 @@ describe("Rapier goalkeeper world", () => {
       try {
         const pointer=t=>({x:-.68+4.7*t,y:1.14+.46*t,z:3.15});
         w.setGloveTarget(pointer(0)); w.step(1/30);
-        w.launchShot({origin:{x:.20,y:1.32,z:.42},velocity:{x:0,y:0,z:19},radius:.11});
+        w.launchShot({origin:{x:.20,y:1.32,z:-.87},velocity:{x:0,y:0,z:28},radius:.11});
         for(let f=1;f<=hz;f++) {w.setGloveTarget(pointer(f/hz));w.step(1/hz);}
         const hit=w.getBallState().lastContact;
         expect(hit?.type).toBe("glove");

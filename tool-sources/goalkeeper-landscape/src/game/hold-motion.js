@@ -8,15 +8,17 @@ import { clamp, smooth } from "./body-pose.js";
 // A pose only says how far that has come (`spec.hold`); athlete-rig.js finds
 // the ball between chest and gloves once the trunk is where it will be.
 
-const SECURE = { dive: 0.42, jump: 0.36, block: 0.3, smother: 0.34 };
+const SECURE = { dive: 0.42, jump: 0.4, block: 0.3, smother: 0.34 };
 
 const standing = (kind) => !String(kind).endsWith("dive");
 
-/** Can these hands keep a ball? Distances from its centre to the two palms (m), its speed (m/s). */
-export function canHold(kind, left, right, middle, speed) {
-  const upright = standing(kind);
-  const reach = upright ? 0.32 : 0.3;
-  return Math.max(left, right) < reach && middle < (upright ? 0.26 : 0.24) && speed < (upright ? 26 : 23.5);
+/**
+ * Does he keep it? `margin` (see ball-difficulty.js) says whether the ball is
+ * one to hold; the distances (m) from its centre to the two palms and the
+ * point between them only make sure that both hands really are there.
+ */
+export function canHold(left, right, middle, margin) {
+  return margin >= 0 && Math.max(left, right) < 0.42 && middle < 0.34;
 }
 
 /**

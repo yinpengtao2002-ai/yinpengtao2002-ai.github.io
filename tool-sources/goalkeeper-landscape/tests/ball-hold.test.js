@@ -2,7 +2,8 @@ import { describe, expect, it } from "vitest";
 import { Vector3 } from "three";
 import { bakeGloveKeeper, keeperDive, planKeeperDive, poseGloveKeeper } from "../src/game/athlete-motion.js";
 import { canHold } from "../src/game/hold-motion.js";
-import { KEEPER_Z } from "../src/game/penalty-kick.js";
+import { chooseAiDive, KEEPER_Z, makeRandom, playerStrike } from "../src/game/penalty-kick.js";
+import { holdMargin } from "../src/game/ball-difficulty.js";
 import { createRapierGoalkeeperWorld } from "../src/physics/rapier-world.js";
 import { createAthlete, KITS } from "../src/three/athlete-rig.js";
 import { measureSelfPenetration } from "../src/three/self-collision.js";
@@ -23,11 +24,47 @@ function caughtSave(x, y) {
 }
 
 describe("holding on to the ball", () => {
-  it("only keeps a ball that comes cleanly into both gloves", () => {
-    expect(canHold("dive", 0.18, 0.18, 0.14, 19)).toBe(true);
-    expect(canHold("dive", 0.1, 0.42, 0.2, 19)).toBe(false); // one hand
-    expect(canHold("dive", 0.18, 0.18, 0.14, 27)).toBe(false); // too hot
-    expect(canHold("block", 0.2, 0.2, 0.15, 25)).toBe(true);
+  it("depends on pace and angle: slow or central balls are held, fast ones in the corner are not", () => {
+    expect(holdMargin(0, 1.2, 26)).toBeGreaterThan(0);
+    expect(holdMargin(0.6, 0.3, 24)).toBeGreaterThan(0);
+    expect(holdMargin(3, 0.3, 14)).toBeGreaterThan(0);
+    expect(holdMargin(1.6, 1, 19)).toBeGreaterThan(0);
+    expect(holdMargin(3, 0.3, 19)).toBeLessThan(0);
+    expect(holdMargin(-2.8, 2.1, 22)).toBeLessThan(0);
+    // Never easier for being further away or faster.
+    for (let x = 0; x < 3.6; x += 0.1) expect(holdMargin(x + 0.1, 1, 20)).toBeLessThanOrEqual(holdMargin(x, 1, 20));
+    expect(canHold(0.2, 0.2, 0.15, 1)).toBe(true);
+    expect(canHold(0.1, 0.5, 0.25, 1)).toBe(false); // one hand
+    expect(canHold(0.2, 0.2, 0.15, -1)).toBe(false);
+  });
+
+  it("holds every easy kick he has read, the same way every time", async () => {
+    const world = await createRapierGoalkeeperWorld();
+    const random = makeRandom(31);
+    let easy = 0, hard = 0;
+    for (let i = 0; i < 90; i++) {
+      const kick = playerStrike({ yaw: (random() * 2 - 1) * 0.5, loft: 0.05 + random() * 0.75 }, 0.05 + random() * 0.7, 0.09, random);
+      const body = world.setPenaltyKeeper({ x0: 0, z0: KEEPER_Z });
+      for (let j = 0; j < 20; j++) world.step(1 / 60);
+      const dive = chooseAiDive(kick, "medium", random);
+      world.drivePenaltyDive(dive.target, body.clock + dive.delay, { arrival: dive.arrival });
+      world.launchShot(kick.strike);
+      let last = null;
+      for (let j = 0; j < 150 && !world.getBallState().lastContact; j++) {
+        last = world.getBallState();
+        world.step(1 / 60);
+      }
+      const { x, y, z } = last.velocity;
+      const margin = holdMargin(last.position.x, last.position.y, Math.hypot(x, y, z));
+      const type = world.getBallState().lastContact?.type;
+      if (dive.guessRight && margin > 0.5 && !["frame", undefined].includes(type)) { easy++; expect(type).toBe("keeper-catch"); }
+      if (margin < -0.5) { hard++; expect(type).not.toBe("keeper-catch"); }
+      world.setPenaltyKeeper(null);
+      world.resetBall();
+    }
+    expect(easy).toBeGreaterThan(20);
+    expect(hard).toBeGreaterThan(5);
+    world.dispose();
   });
 
   it("starts where the ball was caught, and never lets it jump or leave his arms", () => {
@@ -42,12 +79,15 @@ describe("holding on to the ball", () => {
         keeper.root.updateMatrixWorld(true);
         const now = keeper.ball.clone();
         if (!last) expect(now.distanceTo(new Vector3(ball.x, ball.y, ball.z))).toBeLessThan(0.08);
-        // No faster than arms can bring it in, and never into the turf.
-        else expect(now.distanceTo(last) * 120).toBeLessThan(7);
+        // No faster than arms can bring it in (falling with him is no effort),
+        // and never into the turf.
+        const own = now.clone().sub(at(keeper, "pelvis"));
+        if (last) expect(own.distanceTo(last) * 120).toBeLessThan(6);
         expect(now.y).toBeGreaterThan(0.11);
-        last = now;
+        last = own;
         if (t > time + 0.6) {
-          expect(now.distanceTo(at(keeper, "chest", [0, 0.035, 0]))).toBeLessThan(0.28);
+          // In front of a round belly, no further.
+          expect(now.distanceTo(at(keeper, "chest", [0, 0.035, 0]))).toBeLessThan(0.29);
           for (const side of ["L", "R"]) expect(now.distanceTo(at(keeper, "wrist" + side))).toBeLessThan(0.24);
         }
       }
@@ -75,8 +115,8 @@ describe("holding on to the ball", () => {
   it("stands up again with the ball in his arms after a dive", () => {
     const { plan, time, outcome } = caughtSave(2.6, 1.2);
     keeper.pose(keeperDive(keeper.lengths, plan, time + 2.6, outcome));
-    expect(keeper.joints.pelvis.position.y).toBeGreaterThan(0.75);
-    expect(keeper.ball.y).toBeGreaterThan(1);
+    expect(keeper.joints.pelvis.position.y).toBeGreaterThan(keeper.lengths.pelvisHeight * 0.85);
+    expect(keeper.ball.y).toBeGreaterThan(keeper.lengths.pelvisHeight * 1.15);
   });
 
   it("replays the player's own catch the same way, and a parry without one", () => {

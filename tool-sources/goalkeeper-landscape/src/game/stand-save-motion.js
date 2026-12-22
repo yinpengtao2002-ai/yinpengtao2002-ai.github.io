@@ -18,14 +18,15 @@ const G = 9.81;
 export function standSaveTiming(dims, plan) {
   const T3 = plan.reachT;
   if (plan.kind !== "jump") return { T1: T3 * 0.45, T2: T3 * 0.6, T3, T4: T3 + 0.22 };
-  const T2 = T3 * 0.6;
-  const y2 = dims.pelvisHeight * 1.05;
-  const peak = clamp(plan.ty - 1.02 * dims.scale, y2 + 0.09, dims.pelvisHeight + 0.42);
+  // Off the ground early: short legs, a high ball.
+  const T2 = T3 * 0.42;
+  const y2 = dims.pelvisHeight * 1.12;
+  const peak = clamp(plan.ty - 1.04 * dims.scale, y2 + 0.09, dims.pelvisHeight + 0.8);
   const air = T3 - T2;
   const vy2 = (peak - y2) / air + 0.5 * G * air;
   const yL = dims.pelvisHeight * 0.96;
   const T4 = T2 + (vy2 + Math.sqrt(vy2 * vy2 + 2 * G * (y2 - yL))) / G;
-  return { T1: T3 * 0.34, T2, T3, T4, y2, vy2, yL };
+  return { T1: T3 * 0.22, T2, T3, T4, y2, vy2, yL };
 }
 
 const pelvisQ = new Quaternion();
@@ -105,9 +106,9 @@ export function standSavePose(dims, plan, a, ready, outcome) {
     pelvis.y = h * keyed([[0, y0 / h], [T1, 0.66], [T3, 0.5], [T4, 0.43], [T4 + 0.2, 0.43], [T4 + 0.5, 0.68], [END, 0.92], [END + 0.2, 0.96]], a);
     pelvis.z += keyed([[0, 0], [T3, -0.12], [T4, -0.2], [END, -0.14]], a);
     alpha = keyed([[0, 0], [T3, 0.1], [T4, 0.05], [END, 0]], a);
-    lean = keyed([[0, 0.17], [T1, 0.6], [T3, 0.85], [T4, 1.12], [T4 + 0.2, 1.1], [T4 + 0.48, 0.6], [END, 0.14]], a);
-    spine = keyed([[0, [0.02, 0, 0]], [T3, [0.24, 0, 0]], [T4, [0.36, 0, 0]], [T4 + 0.25, [0.34, 0, 0]], [END, [0.04, 0, 0]]], a);
-    chest = keyed([[0, [0.08, 0, 0]], [T3, [0.2, 0, 0]], [T4, [0.34, 0, 0]], [T4 + 0.25, [0.3, 0, 0]], [END, [0.06, 0, 0]]], a);
+    lean = keyed([[0, 0.17], [T1, 0.42], [T3, 0.56], [T4, 0.92], [T4 + 0.2, 0.92], [T4 + 0.48, 0.6], [END, 0.14]], a);
+    spine = keyed([[0, [0.02, 0, 0]], [T3, [0.24, 0, 0]], [T4, [0.26, 0, 0]], [T4 + 0.25, [0.26, 0, 0]], [END, [0.04, 0, 0]]], a);
+    chest = keyed([[0, [0.08, 0, 0]], [T3, [0.2, 0, 0]], [T4, [0.22, 0, 0]], [T4 + 0.25, [0.2, 0, 0]], [END, [0.06, 0, 0]]], a);
     nearArm = keyed([[0, [0.5, -0.8, 0.45]], [T3, [0.12, -0.55, 0.85]], [T4, [0.2, -0.75, 0.65]], [T4 + 0.25, [0.2, -0.75, 0.65]], [END, [0.4, -0.85, 0.4]]], a);
     farArm = nearArm.map((c, i) => (i ? c : -c));
     nearElbow = keyed([[0, 1], [T3, 0.25], [T4, 1.5], [T4 + 0.3, 1.5], [END, 1.2]], a);
@@ -125,9 +126,11 @@ export function standSavePose(dims, plan, a, ready, outcome) {
     const recoil = (give / 0.07) * Math.exp(1 - give / 0.07); // the shot knocks him back a touch
     pelvis.x += s * keyed([[0, 0], [T3, shift], [END, shift]], a);
     pelvis.y = h * keyed([[0, y0 / h], [T3, clamp(0.84 - (1.2 - ty) * 0.16, 0.7, 0.92)], [T4, 0.8], [END, 0.9], [END + 0.2, 0.95]], a);
-    pelvis.z += keyed([[0, 0], [T3, -0.1], [T4, -0.04], [END, 0]], a) + 0.05 * recoil;
+    // His face stays behind the gloves when the ball comes at it.
+    const face = smooth((ty - 0.75) / 0.35);
+    pelvis.z += keyed([[0, 0], [T3, -0.1 + 0.1 * face], [T4, -0.04 + 0.06 * face], [END, 0]], a) + 0.05 * recoil;
     alpha = keyed([[0, 0], [T3, 0.1], [END, 0]], a);
-    lean = keyed([[0, 0.17], [T3, 0.34], [T4, 0.3], [END, 0.14]], a) - 0.16 * recoil;
+    lean = keyed([[0, 0.17], [T3, 0.34 - 0.24 * face], [T4, 0.3 - 0.08 * face], [END, 0.14]], a) - 0.16 * recoil;
     spine = keyed([[0, [0.02, 0, 0]], [T3, [0.08, 0, 0]], [T4, [0.16, 0, 0]], [END, [0.04, 0, 0]]], a);
     chest = keyed([[0, [0.08, 0, 0]], [T3, [0.06, 0, 0]], [T4, [0.2, 0, 0]], [END, [0.06, 0, 0]]], a);
     nearArm = keyed([[0, [0.5, -0.8, 0.45]], [T3, [0.2, -0.2, 1]], [T4, [0.5, -0.55, 0.8]], [END, [0.46, -0.85, 0.35]]], a);
@@ -177,7 +180,7 @@ export function standSavePose(dims, plan, a, ready, outcome) {
     farLeg, farKneeTo: [-0.15, 0.2, 1], farKnee, farAnkle: [0.5, 0.1],
   }, m, pelvisQ, pose);
 
-  const eyes = pelvis.clone().addScaledVector(up, 0.62 * k);
+  const eyes = pelvis.clone().addScaledVector(up, dims.eyes);
   const look = V(tx, ty, z0 - 0.5 - 12 * clamp(T3 - a, 0, 0.5))
     .lerp(V(tx * 1.2, 0.5, z0 - 4.5), smooth((a - T3 - 0.15) / 0.4))
     .sub(eyes).normalize();
@@ -194,7 +197,8 @@ export function standSavePose(dims, plan, a, ready, outcome) {
     const out = (side === near ? s : -s) * 0.11;
     spec["hand" + side] = {
       pos: V(tx + out, ty + (smother ? -0.03 : -0.04), z0 - 0.42 + 0.5 * Math.max(0, a - T3)),
-      pole: V(Math.sign(out), -0.6, 0.6).normalize(),
+      pole: V(Math.sign(out), smother ? 0.8 : jump ? 0 : -0.7, smother ? 0.2 : 0.45).normalize(),
+      guide: 0.9,
       palm: smother ? V(-Math.sign(out) * 0.3, 0.55, -0.8).normalize() : V(-Math.sign(out) * 0.25, 0.05, -1).normalize(),
       finger: smother ? V(0, -0.7, -0.6).normalize() : V(-Math.sign(out) * 0.1, 1, -0.2).normalize(),
       pin,

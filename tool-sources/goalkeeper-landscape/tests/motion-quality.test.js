@@ -56,8 +56,8 @@ describe("the strike", () => {
     const pose = (t) => kicker.pose(poseKicker(kicker.lengths, p, p.contactTime + t));
     pose(-0.12);
     const back = at(kicker, "ankleR");
-    expect(SPOT.z - back.z).toBeGreaterThan(0.75);
-    expect(back.y).toBeGreaterThan(0.45);
+    expect(SPOT.z - back.z).toBeGreaterThan(kicker.lengths.pelvisHeight);
+    expect(back.y).toBeGreaterThan(kicker.lengths.pelvisHeight * 0.6);
     expect(knee(kicker, "R")).toBeGreaterThan(1.6);
     pose(-0.05);
     // The thigh is already coming through while the shin still trails.
@@ -73,7 +73,7 @@ describe("the strike", () => {
     const pose = (t) => kicker.pose(poseKicker(kicker.lengths, p, p.contactTime + t));
     pose(0.24);
     expect(at(kicker, "ankleL").y).toBeGreaterThan(kicker.lengths.ankleHeight + 0.08);
-    expect(at(kicker, "ankleR").y).toBeGreaterThan(0.65);
+    expect(at(kicker, "ankleR").y).toBeGreaterThan(kicker.lengths.pelvisHeight * 0.9);
     pose(-0.17);
     const before = at(kicker, "pelvis").z;
     pose(0.8);
@@ -192,8 +192,8 @@ describe("every save", () => {
     for (const save of SAVES) {
       const plan = planSave(save);
       poseSave(plan, plan.landT + 2, "save");
-      expect(at(keeper, "pelvis").y).toBeGreaterThan(0.9);
-      expect(at(keeper, "head").y).toBeGreaterThan(1.5);
+      expect(at(keeper, "pelvis").y).toBeGreaterThan(keeper.lengths.pelvisHeight * 0.85);
+      expect(at(keeper, "head").y).toBeGreaterThan(keeper.lengths.shoulderHeight * 0.95);
     }
   });
 });

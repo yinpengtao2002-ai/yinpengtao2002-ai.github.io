@@ -1,9 +1,10 @@
 import * as THREE from "three";
 import { createAthlete, KITS, restoreAthlete, snapshotAthlete } from "./athlete-rig.js";
-import { createSkinnedVisual, loadAthleteLibrary } from "./skinned-athlete.js";
+import { createFigure, loadFigure } from "./toy-figure.js";
+import { prepareFace } from "./toy-paint.js";
 import { CAST } from "./athlete-cast.js";
 import { bakeGloveKeeper, keeperReady, poseGloveKeeper, poseKeeperSave, poseKicker } from "../game/athlete-motion.js";
-import { AI_KEEPER_BUILD, AI_KEEPER_HEIGHT } from "../physics/avatar-keeper-body.js";
+import { AI_KEEPER_HEIGHT } from "../physics/avatar-keeper-body.js";
 import { AIM, GOAL_LINE_Z, KEEPER_Z, SPOT, aimToIntent } from "../game/penalty-kick.js";
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -27,10 +28,10 @@ export function replayDepth(z) {
 }
 
 export function createMatchActors(scene, { lean = false } = {}) {
-  const awayShooter = createAthlete({ kit: KITS.awayShooter, height: 1.81, name: "away-shooter", build: 1.0 });
-  const homeShooter = createAthlete({ kit: KITS.homeShooter, height: 1.79, name: "home-shooter", build: 0.98 });
-  const aiKeeper = createAthlete({ kit: KITS.awayKeeper, height: AI_KEEPER_HEIGHT, name: "ai-keeper", build: AI_KEEPER_BUILD });
-  const userKeeper = createAthlete({ kit: KITS.homeKeeper, height: 1.93, name: "user-keeper", build: 1.05 });
+  const awayShooter = createAthlete({ kit: KITS.awayShooter, height: 1.81, name: "away-shooter" });
+  const homeShooter = createAthlete({ kit: KITS.homeShooter, height: 1.79, name: "home-shooter" });
+  const aiKeeper = createAthlete({ kit: KITS.awayKeeper, height: AI_KEEPER_HEIGHT, name: "ai-keeper" });
+  const userKeeper = createAthlete({ kit: KITS.homeKeeper, height: 1.93, name: "user-keeper" });
   for (const a of [awayShooter, homeShooter, aiKeeper, userKeeper]) {
     a.root.visible = false;
     scene.add(a.root);
@@ -38,9 +39,8 @@ export function createMatchActors(scene, { lean = false } = {}) {
   aiKeeper.pose(keeperReady(aiKeeper.lengths, 0, KEEPER_Z, 0));
   userKeeper.pose(keeperReady(userKeeper.lengths, 0, USER_KEEPER_Z, 0));
 
-  // ---- skinned characters ------------------------------------------------------
-  // The rigs keep driving everything (IK, replays, colliders); once the skinned
-  // footballers have loaded they take over the visuals and copy the rig pose.
+  // ---- the figures ---------------------------------------------------------------
+  // Skeletons move from the start; the figures are put on them once loaded.
   const athleteList = [awayShooter, homeShooter, aiKeeper, userKeeper];
   const skins = new Map();
   const currentLooks = new Map([
@@ -53,8 +53,7 @@ export function createMatchActors(scene, { lean = false } = {}) {
     for (const visual of skins.values()) visual.setHairShadow(on);
   }
   function applyLook(athlete, look) {
-    // Once the skinned body is on, the hidden rig only needs the shirt number.
-    athlete.setLook(skins.has(athlete) ? { number: look.number } : look);
+    athlete.setLook(look);
     currentLooks.set(athlete, look);
     skins.get(athlete)?.setLook(look);
   }
@@ -105,7 +104,7 @@ export function createMatchActors(scene, { lean = false } = {}) {
         const s = athlete.lengths.scale;
         const isBody = joint === "pelvis";
         const h = Math.max(0, tmpJoint.y - (isBody ? 0.2 * s : athlete.lengths.ankleHeight));
-        const size = isBody ? 0.95 + h * 0.5 : 0.36 + h * 0.8;
+        const size = isBody ? 0.86 + h * 0.5 : 0.42 + h * 0.8;
         mesh.position.set(tmpJoint.x, 0.004, tmpJoint.z + (isBody ? 0 : 0.03));
         mesh.scale.set(size * (isBody ? 1 : 0.8), 1, size);
         mesh.material.opacity = (isBody ? 0.32 : 0.55) * Math.max(0, 1 - h / (isBody ? 1.4 : 0.5));
@@ -114,35 +113,23 @@ export function createMatchActors(scene, { lean = false } = {}) {
   }
 
   function syncSkins() {
-    for (const [athlete, visual] of skins) if (athlete.root.visible) visual.sync(athlete);
+    for (const [athlete, visual] of skins) if (athlete.root.visible) visual.sync();
     updateContactShadows();
   }
-  const skinsReady = loadAthleteLibrary(undefined, { lean })
+  const skinsReady = loadFigure()
     .then((library) => {
       if (disposed) return false;
       for (const athlete of athleteList) {
-        const visual = createSkinnedVisual(library, {
-          kit: athlete.kit,
-          height: athlete.lengths.height,
-          name: athlete.root.name,
-          look: currentLooks.get(athlete),
-          lean,
-          hairShadow,
-        });
-        athlete.root.traverse((node) => {
-          if (node.isMesh) node.visible = false;
-        });
-        athlete.root.add(visual.model);
-        visual.setLook(currentLooks.get(athlete));
+        const visual = createFigure(library, athlete, { look: currentLooks.get(athlete), lean, hairShadow });
         skins.set(athlete, visual);
-        visual.sync(athlete);
+        visual.sync();
       }
-      // Get the rest of the squad ready between frames, never during a kick.
+      // Paint the rest of the squad's faces between frames, never during a kick.
       const waiting = [...CAST.home, ...CAST.away];
       const idle = window.requestIdleCallback || ((f) => setTimeout(f, 60));
       const next = () => {
         if (disposed || !waiting.length) return;
-        library.person(waiting.shift(), library.meshes.player);
+        prepareFace(waiting.shift());
         idle(next);
       };
       idle(next);
@@ -575,7 +562,7 @@ export function createMatchActors(scene, { lean = false } = {}) {
       const hips = kicker.joints.pelvis.position;
       const past = smooth((t - rec.contactTime + 0.1) / 0.45);
       camPos.set(-startSide * 3.1, 0.55, SPOT.z + 3.1);
-      camTarget.set(lerp(SPOT.x, hips.x, 0.35 + 0.4 * past), 0.86, lerp(SPOT.z - 0.3, hips.z, 0.6 * past));
+      camTarget.set(lerp(SPOT.x, hips.x, 0.35 + 0.4 * past), 0.8, lerp(SPOT.z - 0.3, hips.z, 0.6 * past));
       camera.fov = 36;
       lens = { focus: 5.2, range: 9, radius: 11 };
     } else if (shot.camera === "goal-front") {
@@ -602,7 +589,7 @@ export function createMatchActors(scene, { lean = false } = {}) {
       const away = lerp(4.1, 3.6, drift);
       camPos.set(shot.anchor.x + off, 1.12, shot.anchor.z + dir * away);
       // Room above his head for the scoreboard.
-      camTarget.set(shot.anchor.x, 1.38 + 0.35 * (p.y - 0.95), shot.anchor.z);
+      camTarget.set(shot.anchor.x, 1.3 + (p.y < 0.6 ? 1.6 : 0.7) * (p.y - 0.6), shot.anchor.z);
       camera.fov = 27;
       lens = { focus: away + 0.9, range: 5, radius: 15 };
     } else {

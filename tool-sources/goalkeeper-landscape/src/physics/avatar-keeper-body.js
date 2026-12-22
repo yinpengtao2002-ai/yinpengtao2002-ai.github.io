@@ -1,6 +1,7 @@
 import { Quaternion, Vector3 } from "three";
 import { athleteSegments, createAthlete, KITS } from "../three/athlete-rig.js";
 import { keeperDive, keeperReady, planKeeperDive } from "../game/athlete-motion.js";
+import { holdMargin } from "../game/ball-difficulty.js";
 import { canHold } from "../game/hold-motion.js";
 
 const up = new Vector3(0, 1, 0);
@@ -11,7 +12,6 @@ const palmL = new Vector3();
 const palmR = new Vector3();
 
 export const AI_KEEPER_HEIGHT = 1.92;
-export const AI_KEEPER_BUILD = 1.04;
 
 // The opponent keeper's collision body. Every limb is a kinematic capsule that
 // follows the same procedural animation the player sees on screen, so a save
@@ -20,7 +20,7 @@ export class AvatarKeeperBody {
   constructor(world, R, options = {}) {
     this.world = world;
     this.R = R;
-    this.athlete = createAthlete({ kit: KITS.awayKeeper, height: AI_KEEPER_HEIGHT, build: AI_KEEPER_BUILD, skeletonOnly: true, name: "keeper-physics" });
+    this.athlete = createAthlete({ kit: KITS.awayKeeper, height: AI_KEEPER_HEIGHT, skeletonOnly: true, name: "keeper-physics" });
     this.dims = this.athlete.lengths;
     this.x0 = options.x0 ?? 0;
     this.z0 = options.z0 ?? 4.23;
@@ -86,14 +86,14 @@ export class AvatarKeeperBody {
     this.outcome = outcome && this.caught ? { ...outcome, caught: this.caught } : outcome;
   }
 
-  // First touch: a ball that comes cleanly between both gloves stays there,
-  // whether it is they, the forearms or the chest that stop it.
-  catches(handle, ball, speed) {
-    if (!this.plan || this.outcome || !/^(glove|forearm|body)/.test(this.parts.get(handle)?.key)) return false;
-    palmL.set(0, -0.09, 0.02).multiplyScalar(this.dims.scale).applyMatrix4(this.athlete.joints.wristL.matrixWorld);
-    palmR.set(0, -0.09, 0.02).multiplyScalar(this.dims.scale).applyMatrix4(this.athlete.joints.wristR.matrixWorld);
+  // First touch: an easy ball that comes between both gloves stays there,
+  // whichever part of him it touches first.
+  catches(ball, speed) {
+    if (!this.plan || this.outcome) return false;
+    palmL.set(0, -0.11, 0.02).multiplyScalar(this.dims.scale).applyMatrix4(this.athlete.joints.wristL.matrixWorld);
+    palmR.set(0, -0.11, 0.02).multiplyScalar(this.dims.scale).applyMatrix4(this.athlete.joints.wristR.matrixWorld);
     mid.addVectors(palmL, palmR).multiplyScalar(0.5);
-    if (!canHold(this.plan.kind, palmL.distanceTo(ball), palmR.distanceTo(ball), mid.distanceTo(ball), speed)) return false;
+    if (!canHold(palmL.distanceTo(ball), palmR.distanceTo(ball), mid.distanceTo(ball), holdMargin(ball.x - this.x0, ball.y, speed))) return false;
     this.caught = { time: this.clock, ball: { x: ball.x, y: ball.y, z: ball.z } };
     this.setOutcome({ result: "save", time: this.clock });
     return true;

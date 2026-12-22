@@ -25,19 +25,22 @@ const pulse = (t, a, b) => (t <= a || t >= b ? 0 : Math.sin(((t - a) / (b - a)) 
 
 // Nobody lands out beside the goal: lying at full length, the top of his head
 // comes to rest about level with the post.
-const HEAD_FROM_HIPS = 0.9;
+const HEAD_FROM_HIPS = 1.12;
 const MIN_RUN = 0.32; // a body at speed needs at least this much turf to stop
 
-const LYING = 0.24; // hip height on the turf (the trunk then settles onto it exactly)
+const LYING = 0.2; // hip height on the turf (the trunk then settles onto it exactly)
 
 /** Timing and ballistics of one dive. `stretch` is the body at full reach. */
 export function diveFlight(dims, plan, stretch, startY) {
   const s = plan.side;
   const T3 = plan.reachT;
-  const T1 = T3 * 0.36;
-  // A high ball is met later in the flight: he has to climb to it first.
-  const T2 = T3 * (plan.kind === "high-dive" ? 0.58 : 0.68);
-  const air = T3 - T2;
+  const y3 = stretch.pelvis.y;
+  // His legs are short, so a high ball is mostly flown to: he leaves the
+  // ground as early as the climb needs, still rising a little at the reach.
+  const climb = Math.max(0, y3 - 0.96 * dims.pelvisHeight);
+  const air = T3 * clamp((Math.sqrt(1.3 * 1.3 + 2 * G * climb) - 1.3) / G / T3, plan.kind === "high-dive" ? 0.42 : 0.32, 0.6);
+  const T2 = T3 - air;
+  const T1 = T2 * 0.53;
   const x3 = Math.max(0.25, Math.abs(stretch.pelvis.x - plan.x0));
   // Share of the way covered while still pushing, so the speed built up on the
   // ground is the speed he flies at.
@@ -46,18 +49,17 @@ export function diveFlight(dims, plan, stretch, startY) {
   // Down at a low ball only the arms go below the line of the body.
   const alpha3 = Math.min(1.5, Math.atan2(Math.abs(stretch.up.x), stretch.up.y));
   // Near foot lands where the leg is long but not locked at take-off.
-  const foot = clamp(x2 - 0.52 * dims.scale, 0.27, 0.62);
-  const leg = 0.95 * (dims.thigh + dims.shin);
+  const foot = clamp(x2 - 0.38 * dims.scale, 0.2, 0.55);
+  const leg = 1.2 * (dims.thigh + dims.shin); // stretched by the push
   const reachY = dims.ankleHeight + Math.sqrt(Math.max(0.1, leg * leg - (x2 - foot) ** 2)) - 0.04;
   const low = plan.kind === "low-dive";
-  const y3 = stretch.pelvis.y;
-  const y2 = clamp(Math.min(reachY, y3 + (low ? 0.16 : 0.03)), 0.42 * dims.scale, reachY);
+  const y2 = clamp(Math.min(reachY, y3 + (low ? 0.16 : 0.03)), 0.68 * dims.pelvisHeight, reachY);
   const vy2 = (y3 - y2) / air + 0.5 * G * air;
   const vy3 = vy2 - G * air;
   const yL = LYING * dims.scale;
   const fall = (vy3 + Math.sqrt(vy3 * vy3 + 2 * G * Math.max(0.01, y3 - yL))) / G;
   const T4 = T3 + Math.max(0.03, fall);
-  const y1 = Math.min(startY - 0.12 * dims.scale, y2 + 0.02);
+  const y1 = Math.min(startY - 0.11 * dims.scale, y2 + 0.02);
   // How far he still travels after the reach: what the fall and the slide give
   // him, or what is left of the goal, whichever is less.
   const natural = v * (T4 - T3) + Math.min(v, 4.2) * SLIDE;
@@ -152,9 +154,9 @@ export function divePose(dims, plan, a, ready, stretch, grip, outcome) {
   let chest = keyed([[0, [0.08, 0, 0]], [T1, [0.14, 0.14, 0.04]], [T2, [-0.04, 0.02, 0.14]], [T3, [-0.17, -0.12, high ? 0.2 : 0.14]], [T4, [-0.04, 0, -0.08]], [T5, [0.1, 0.05, -0.1]], [T6, [0.16, 0.1, -0.04]]], a);
 
   // --- arms: [towards the ball, up the body, forward] -----------------------
-  let nearArm = keyed([[0, [0.5, -0.8, 0.45]], [T1, [0.42, -0.72, 0.5]], [T2 * 0.88, [0.75, 0.4, 0.6]], [T3, [0.1, 1, 0.26]], [T4, [0.12, 1, 0.3]], [T5, [0.1, 1, 0.3]], [T6, [0.06, 0.9, 0.5]]], a);
+  let nearArm = keyed([[0, [0.5, -0.8, 0.45]], [T1, [0.42, -0.72, 0.5]], [T2 * 0.88, [0.75, 0.4, 0.6]], [T3, [0.22, 1, 0.3]], [T4, [0.3, 1, 0.42]], [T5, [0.28, 1, 0.5]], [T6, [0.16, 0.8, 0.7]]], a);
   let nearElbow = keyed([[0, 1], [T1, 1.25], [T2 * 0.88, 0.75], [T3, 0.1], [T4, 0.14], [T5, 0.28], [T6, 0.62]], a);
-  let farArm = keyed([[0, [-0.5, -0.8, 0.45]], [T1, [-0.4, -0.75, 0.55]], [T2 * 0.88, [0.1, 0.4, 1]], [T3, [0.02, 1, 0.34]], [T4 - 0.04, [0.02, 1, 0.42]], [T5, [0.02, 0.3, 1]], [T6, [-0.05, 0.02, 1]]], a);
+  let farArm = keyed([[0, [-0.5, -0.8, 0.45]], [T1, [-0.4, -0.75, 0.55]], [T2 * 0.88, [0.1, 0.4, 1]], [T3, [-0.1, 1, 0.5]], [T4 - 0.04, [-0.12, 0.62, 0.9]], [T5, [-0.05, 0.25, 1]], [T6, [-0.05, 0.02, 1]]], a);
   let farElbow = keyed([[0, 1], [T1, 1.3], [T2 * 0.88, 0.85], [T3, 0.12], [T4 - 0.04, 0.22], [T5, 0.42], [T6, 0.6]], a);
 
   // --- legs ----------------------------------------------------------------
@@ -195,7 +197,7 @@ export function divePose(dims, plan, a, ready, stretch, grip, outcome) {
     const g = (keys) => keyed(keys, r);
     const mix = (from, to) => from.map((c, i) => lerp(c, to[i], on));
     pelvis.x = g([[0, pelvis.x], [0.34, plan.x0 + s * (restX - 0.04 * k)], [0.8, homeX], [1.3, homeX]]);
-    pelvis.y = g([[0, f.yL], [0.14, 0.24 * k], [0.36, 0.5 * k], [0.62, 0.66 * k], [0.95, dims.pelvisHeight * 0.92], [1.3, dims.pelvisHeight * 0.9], [2.1, dims.pelvisHeight * 0.94]]) - 0.05 * k * pump;
+    pelvis.y = g([[0, f.yL], [0.14, 0.22 * k], [0.36, 0.56 * dims.pelvisHeight], [0.62, 0.72 * dims.pelvisHeight], [0.95, dims.pelvisHeight * 0.92], [1.3, dims.pelvisHeight * 0.9], [2.1, dims.pelvisHeight * 0.94]]) - 0.05 * k * pump;
     pelvis.z = g([[0, plan.z0 - 0.22], [0.36, plan.z0 - 0.12], [0.8, plan.z0 - 0.04]]);
     alpha = g([[0, alpha], [0.2, 1.1], [0.4, 0.5], [0.66, 0.12], [0.9, 0]]);
     lean = g([[0, lean], [0.2, 0.42], [0.38, 0.86], [0.62, 0.62], [0.92, 0.12], [1.2, 0.06]]) * (caught ? 0.8 : 1) + 0.16 * pump;
@@ -225,7 +227,7 @@ export function divePose(dims, plan, a, ready, stretch, grip, outcome) {
     slam = pulse(r, 0.12, 0.46);
     const seat = smooth((r - 1.0) / 0.5);
     pelvis.x = lerp(pelvis.x, plan.x0 + s * (restX - 0.1 * k), kneel);
-    pelvis.y = lerp(f.yL, lerp(0.46, 0.375, seat) * k, smooth((r - 0.62) / 0.42));
+    pelvis.y = lerp(f.yL, lerp(0.38, 0.31, seat) * k, smooth((r - 0.62) / 0.42));
     alpha = lerp(alpha, 0, kneel);
     lean = lerp(lean, g([[0.62, 0.1], [0.95, 0.62], [1.5, 0.2], [2.4, 0.26]]), kneel);
     roll = lerp(lerp(roll, 0.72, on), 0, kneel);
@@ -253,7 +255,7 @@ export function divePose(dims, plan, a, ready, stretch, grip, outcome) {
   }, m, pelvisQ, pose);
 
   // --- eyes: on the ball all the way into the gloves, then where it went -----
-  const eyes = pelvis.clone().addScaledVector(up, 0.62 * k);
+  const eyes = pelvis.clone().addScaledVector(up, dims.eyes);
   const incoming = V(plan.tx, plan.ty, plan.z0 - 0.5 - 12 * clamp(T3 - a, 0, 0.5));
   const away = V(plan.x0 + s * (restX + 0.4), 0.4, plan.z0 - 4.5);
   const look = incoming.lerp(away, smooth((a - T3 - 0.12) / 0.35)).sub(eyes).normalize();
@@ -274,10 +276,10 @@ export function divePose(dims, plan, a, ready, stretch, grip, outcome) {
   for (const side of [near, far]) {
     const isNear = side === near;
     const rest = V(
-      lerp(chestX + s * (isNear ? 0.2 : 0.04), homeX + s * (isNear ? 0.42 : 0.1) * k, smooth(rise / 0.3)),
+      lerp(chestX + s * (isNear ? 0.2 : 0.04), homeX + s * (isNear ? 0.34 : 0.08) * k, smooth(rise / 0.3)),
       0.052 * k + 0.32 * slam * (isNear ? 0 : 1) * k,
       // Clear of the knees that come up under him.
-      plan.z0 - ((isNear ? 0.62 : 0.72) + (isNear ? 0.12 : 0) * smooth(rise / 0.12) + (isNear ? 0 : 0.06) * slam) * k,
+      plan.z0 - ((isNear ? 0.5 : 0.58) + (isNear ? 0.12 : 0) * smooth(rise / 0.12) + (isNear ? 0 : 0.06) * slam) * k,
     );
     const ground = isNear ? (rise > 0 ? plantHand * smooth(rise / 0.3) : 0) : plantHand;
     const ball = grip[side].pos.clone().add(carried);
@@ -307,7 +309,7 @@ export function divePose(dims, plan, a, ready, stretch, grip, outcome) {
     if (rise > 0) {
       // The far foot comes under him first, the near one closes up.
       const u = isNear ? (rise - 0.42) / 0.36 : (rise - 0.1) / 0.28;
-      const stand = V(homeX + sign * 0.27 * k, ankle, plan.z0 - (isNear ? -0.02 : 0.1) * k);
+      const stand = V(homeX + sign * 0.2 * k, ankle, plan.z0 - (isNear ? -0.02 : 0.1) * k);
       pos = stand.add(V(0, 0.07 * pulse(u, 0, 1), 0));
       toe = V(sign * 0.22, 0, -1);
     } else if (isNear) {
