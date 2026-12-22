@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { Vector3 } from "three";
-import { createAthlete, KITS } from "../src/three/athlete-rig.js";
+import { bootSoleMinY, createAthlete, KITS } from "../src/three/athlete-rig.js";
 import { bakeGloveKeeper, buildKickerPlan, planKeeperDive, poseGloveKeeper, poseKeeperSave, poseKicker } from "../src/game/athlete-motion.js";
 import { GOAL_HALF_WIDTH, KEEPER_Z, SPOT } from "../src/game/penalty-kick.js";
 
@@ -128,6 +128,54 @@ describe("the dive", () => {
         }
       }
     }
+  });
+
+  describe("waiting for the kick while the player's gloves wander", () => {
+    const booted = createAthlete({ kit: KITS.awayKeeper, height: 1.92, build: 1.04 });
+    const bake = (gloveX) => {
+      const frames = Array.from({ length: 280 }, (_, i) => {
+        const t = i / 60;
+        return { t, glove: { x: t < 3.1 ? gloveX(t) : 2, y: 1.1, z: 3.8 }, ball: { x: 2, y: 1, z: t < 3 ? SPOT.z : SPOT.z + (t - 3) * 19 } };
+      });
+      return bakeGloveKeeper(booted.lengths, frames, { contactTime: 3, outcomeTime: 3.6, outcome: "goal", z0: KEEPER_Z });
+    };
+    const watch = (baked, to) => {
+      const out = [];
+      for (let t = 0; t < to; t += 1 / 120) {
+        booted.pose(poseGloveKeeper(booted.lengths, baked, t));
+        out.push({ hips: at(booted, "pelvis"), L: at(booted, "ankleL"), R: at(booted, "ankleR"), soleL: bootSoleMinY(booted, "L"), soleR: bootSoleMinY(booted, "R") });
+      }
+      return out;
+    };
+    const slow = (t) => 3 * Math.sin(t * 2.2);
+
+    it("lifts one boot at a time and never skates on the other", () => {
+      const seen = watch(bake(slow), 2.65);
+      const travel = Math.max(...seen.map((f) => f.hips.x)) - Math.min(...seen.map((f) => f.hips.x));
+      expect(travel).toBeGreaterThan(0.5);
+      expect(Math.max(...seen.map((f) => Math.max(f.soleL, f.soleR)))).toBeGreaterThan(0.025);
+      for (let i = 1; i < seen.length; i++) {
+        expect(Math.min(seen[i].soleL, seen[i].soleR)).toBeLessThan(0.02);
+        expect(seen[i].L.distanceTo(seen[i].R)).toBeGreaterThan(0.3);
+        for (const side of ["L", "R"]) {
+          if (seen[i]["sole" + side] < 0.008) expect(Math.abs(seen[i][side].x - seen[i - 1][side].x) * 120).toBeLessThan(1);
+        }
+      }
+    });
+
+    it("stands his ground when the gloves are only waved about", () => {
+      const xs = watch(bake((t) => 3 * Math.sin(t * 9)), 2.65).map((f) => f.hips.x);
+      expect(Math.max(...xs) - Math.min(...xs)).toBeLessThan(0.45);
+    });
+
+    it("moves his weight smoothly and is set when the ball is struck", () => {
+      for (const path of [slow, (t) => [-3, 3, 0, -2, 2.6, -1][Math.floor(t / 0.45) % 6], (t) => (t < 1.2 ? -2.5 : 2.5)]) {
+        const baked = bake(path);
+        const hips = watch(baked, 3).map((f) => f.hips.x);
+        for (let i = 2; i < hips.length; i++) expect(Math.abs(hips[i] - 2 * hips[i - 1] + hips[i - 2]) * 120 ** 2).toBeLessThan(25);
+        expect(Math.abs(hips[hips.length - 1] - hips[hips.length - 12])).toBeLessThan(0.06);
+      }
+    });
   });
 
   it("stretches to the ball with the far knee driven up, not like a plank", () => {

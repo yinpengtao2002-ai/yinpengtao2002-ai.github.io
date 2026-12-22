@@ -1,5 +1,5 @@
 import { Quaternion, Vector3 } from "three";
-import { frameQuaternion } from "../three/athlete-rig.js";
+import { frameQuaternion, heelRise } from "../three/athlete-rig.js";
 import { diveFlight, divePose } from "./dive-motion.js";
 import { standSavePose, standSaveTiming } from "./stand-save-motion.js";
 import { STRIKE_PLANT, bootSpeed, strikeFoot, strikePelvis, strikePose } from "./strike-motion.js";
@@ -222,8 +222,89 @@ function leaveStance(save, ready, plan, a) {
 // Glove-driven keeper (replays of the user's own saves)
 
 const REPLAY_REACH = 3.5; // hands just inside the post
-const STANCE_RANGE = 1.1; // how far he wanders from the middle of his line
+const STANCE_RANGE = 0.7; // how far he wanders from the middle of his line
 const DIVE_RANGE = 2.3; // hips, from the stance to the stretch
+
+// Shuffling along the line. The player's gloves cross the goal in a tenth of a
+// second and may be waved about; the keeper answers only where they settle, with
+// whole side steps: the leading foot goes out, the other closes up behind it.
+const STANCE_WIDE = 0.215; // as in his ready stance, half the distance between his feet
+const INTENT_TIME = 0.25; // waving faster than about this is ignored
+const FOOT_TIME = 0.17;
+const CLOSE_AT = 0.15; // when the trailing foot follows
+const SHUFFLE_TIME = CLOSE_AT + FOOT_TIME;
+const SHUFFLE_LENGTH = 0.36;
+const PUSH_TIME = 0.1; // the trailing heel comes up before its foot leaves
+const SHUFFLE_FROM = 0.24; // not worth a step
+const SPLIT_LEAD = 0.28; // the split step starts this long before it lands
+const TURN_PAUSE = 0.24; // he settles before going back the other way
+const HEEL_PITCH = 0.75; // boot tilt with the heel fully up
+
+// Where the gloves are heading once the waving is averaged out. Run forwards and
+// backwards, so the body neither lags behind the hands nor jumps with them.
+function settledTrace(frames, count, read) {
+  const values = [];
+  for (let i = 0; i < count; i++) values.push(read(frames[i]));
+  const pass = (i, from) => {
+    const k = 1 - Math.exp(-Math.abs(frames[i].t - frames[from].t) / INTENT_TIME);
+    values[i] = values[from] + (values[i] - values[from]) * k;
+  };
+  for (let i = 1; i < count; i++) pass(i, i - 1);
+  for (let i = count - 2; i >= 0; i--) pass(i, i + 1);
+  return values;
+}
+
+// The side steps he takes before `settleBy`, when he must be set to dive.
+function planShuffles(frames, wanted, settleBy) {
+  const start = wanted[0] ?? 0;
+  const shuffles = [];
+  let x = start;
+  let freeAt = frames[0].t;
+  let lastSide = 0;
+  for (let i = 0; i < wanted.length; i++) {
+    const t = frames[i].t;
+    if (t < freeAt) continue;
+    if (t + SHUFFLE_TIME > settleBy) break;
+    const gap = wanted[i] - x;
+    const side = Math.sign(gap);
+    const moving = side === lastSide && t - freeAt < 0.05;
+    if (Math.abs(gap) < (moving ? SHUFFLE_FROM / 2 : SHUFFLE_FROM)) continue;
+    if (lastSide && side !== lastSide && t - freeAt < TURN_PAUSE) continue;
+    const length = side * Math.min(SHUFFLE_LENGTH, Math.abs(gap));
+    shuffles.push({ t0: t, from: x, length, side });
+    x += length;
+    lastSide = side;
+    freeAt = t + SHUFFLE_TIME;
+  }
+  return { start, shuffles, end: x };
+}
+
+// Like `bump`, but easing in and out, for the weight of the body.
+const swell = (t, a, b) => bump(t, a, b) ** 2;
+
+function shuffleAt({ start, shuffles }, t) {
+  const out = { stance: start, footL: start - STANCE_WIDE, footR: start + STANCE_WIDE, liftL: 0, liftR: 0, heelL: 0, heelR: 0, push: 0 };
+  for (const s of shuffles) {
+    const a = t - s.t0;
+    // The hips start with the push and run on through the close.
+    out.stance += s.length * smooth((a + 0.06) / (SHUFFLE_TIME + 0.1));
+    out.push += s.side * swell(a, -0.08, SHUFFLE_TIME + 0.06) * Math.min(1, Math.abs(s.length) / SHUFFLE_LENGTH);
+    const size = Math.min(1, 0.4 + 0.6 * Math.abs(s.length) / SHUFFLE_LENGTH);
+    for (const [k, side] of [["L", -1], ["R", 1]]) {
+      const leading = side === s.side;
+      const off = leading ? 0 : CLOSE_AT;
+      const u = clamp((a - off) / FOOT_TIME, 0, 1);
+      // Up first, then across, then down: a boot on the grass does not slide.
+      out["foot" + k] += s.length * smooth((u - 0.1) / 0.8);
+      // Quick and low: the boots skim the grass.
+      out["lift" + k] += (leading ? 0.05 : 0.04) * Math.sin(u * Math.PI) * size;
+      // He pushes off the ball of the trailing foot, and both land toes first.
+      const from = leading ? off : off - PUSH_TIME;
+      out["heel" + k] += (leading ? 0.45 : 1) * bump(a, from, off + FOOT_TIME + 0.03) * size;
+    }
+  }
+  return out;
+}
 
 export function bakeGloveKeeper(dims, frames, options) {
   // frames: [{t, glove:{x,y,z}, ball?:{x,y,z}}]
@@ -276,51 +357,40 @@ export function bakeGloveKeeper(dims, frames, options) {
   // He also keeps to the part of his line from which he can still reach it.
   const hips = reachPosture(dims, 0, z0, final.x, final.y, Infinity).pelvis.x;
   const stanceFor = (gloveX) => clamp(clamp(gloveX * 0.85, -STANCE_RANGE, STANCE_RANGE), hips - DIVE_RANGE, hips + DIVE_RANGE);
-  const standing = stanceFor(at(commit - 0.1).x);
-  commit = Math.min(commit, arrival - clamp(0.26 + 0.12 * (Math.abs(final.x - standing) - 0.7), 0.26, 0.38));
-  commit = Math.min(commit, arrival - Math.min(0.7, diveTime(Math.abs(hips - standing))));
-
-  // Pre-movement: a rate-limited, low-passed shuffle along the line with
-  // stepping feet, hands staying in the set position.
-  let stance = stanceFor(frames[0].glove.x);
-  let smoothY = frames[0].glove.y;
-  const wide = 0.25;
-  const feet = { L: { x: stance - wide, lift: 0, from: stance - wide, to: stance - wide, t0: -1 }, R: { x: stance + wide, lift: 0, from: stance + wide, to: stance + wide, t0: -1 } };
-  for (let i = 0; i < frames.length; i++) {
-    const f = frames[i];
-    const dt = i ? Math.max(0, f.t - frames[i - 1].t) : 0;
-    if (f.t < commit) {
-      const goal = stanceFor(f.glove.x);
-      const step = 2.0 * dt;
-      stance += clamp(goal - stance, -step, step);
-      smoothY += (f.glove.y - smoothY) * (1 - Math.exp(-4 * dt));
-    }
-    for (const [k, side] of [["L", -1], ["R", 1]]) {
-      const ft = feet[k];
-      const target = stance + side * wide;
-      if (ft.t0 < 0 && Math.abs(target - ft.x) > 0.16) {
-        ft.from = ft.x;
-        ft.to = target;
-        ft.t0 = f.t;
-      }
-      if (ft.t0 >= 0) {
-        const u = clamp((f.t - ft.t0) / 0.17, 0, 1);
-        ft.x = lerp(ft.from, ft.to, smooth(u));
-        ft.lift = 0.07 * Math.sin(u * Math.PI);
-        if (u >= 1) ft.t0 = -1;
-      } else ft.lift = 0;
-    }
-    out.push({ t: f.t, stance, y: smoothY, footL: feet.L.x, footR: feet.R.x, liftL: feet.L.lift, liftR: feet.R.lift, gloveX: f.glove.x });
+  // Where he stands decides how early he must go, and going earlier leaves less
+  // time to get there: settle the two against each other.
+  let footwork;
+  let count;
+  const latest = commit;
+  const splitAt = contact - 0.04;
+  for (let round = 0; round < 6; round++) {
+    count = Math.max(1, frames.findIndex((f) => f.t >= commit));
+    footwork = planShuffles(frames, settledTrace(frames, count, (f) => stanceFor(f.glove.x)), Math.min(commit - 0.06, splitAt - SPLIT_LEAD));
+    const standing = footwork.end;
+    const needed = Math.min(
+      latest,
+      arrival - clamp(0.26 + 0.12 * (Math.abs(final.x - standing) - 0.7), 0.26, 0.38),
+      arrival - Math.min(0.7, diveTime(Math.abs(hips - standing))),
+    );
+    if (needed >= commit - 1e-6) break;
+    commit = needed;
   }
-  const x0 = out.reduce((best, f) => (f.t <= commit ? f.stance : best), out[0].stance);
+  const gloveX = settledTrace(frames, count, (f) => f.glove.x);
+  const gloveY = settledTrace(frames, count, (f) => f.glove.y);
+  for (let i = 0; i < frames.length; i++) {
+    const k = Math.min(i, count - 1);
+    out.push({ t: frames[i].t, y: gloveY[k], gloveX: gloveX[k], ...shuffleAt(footwork, frames[i].t) });
+  }
+  const x0 = footwork.end;
   const plan = planKeeperDive(dims, x0, z0, { x: final.x, y: final.y }, commit, {
     arrival: arrival - commit,
     minReach: 0.18,
     // The replay must show the save the gloves actually made.
     maxTravel: Math.max(1.62 * dims.scale, Math.abs(final.x - x0) - 0.9),
     side: Math.sign(final.x - x0) || 1,
+    stance: { splitAt },
   });
-  return { frames: out, dive: plan, commit, arrival, z0, options };
+  return { frames: out, footwork, dive: plan, commit, arrival, z0, splitAt, options };
 }
 
 function sampleBaked(frames, t) {
@@ -335,19 +405,42 @@ function sampleBaked(frames, t) {
 }
 
 function preMovePose(dims, baked, t) {
-  const f = sampleBaked(baked.frames, t);
+  // The steps are worked out for this very moment, so slow motion stays smooth.
+  const f = { ...sampleBaked(baked.frames, t), ...shuffleAt(baked.footwork, t) };
   const z0 = baked.z0;
   const crouch = clamp((0.95 - f.y) / 0.7, 0, 1) * 0.6;
-  const spec = keeperReady(dims, f.stance, z0, t, { crouch });
-  // Lean toward where the player is hovering, without reaching for it.
-  const lean = clamp((f.gloveX - f.stance) * 0.12, -0.12, 0.12);
+  const effort = Math.abs(f.push);
+  // Low and level while he moves: the legs work, the head does not bob.
+  const spec = keeperReady(dims, f.stance, z0, t, { crouch: Math.min(0.8, crouch + 0.3 * effort), splitAt: baked.splitAt });
+  spec.pelvis.pos.y -= 0.035 * effort;
+  // Lean toward where the player is hovering, without reaching for it, and
+  // into the push; the neck gives it back so that his eyes stay on the ball.
+  const lean = clamp((f.gloveX - f.stance) * 0.05, -0.08, 0.08) + 0.07 * f.push;
   spec.chest.z = -lean;
+  spec.neck.z = lean * 0.6;
   spec.pelvis.pos.x += lean * 0.25;
+  const rise = 0.5 + 0.5 * Math.sin(t * Math.PI * 2 * 1.9);
+  // Between shuffles he treads lightly from foot to foot, until he sets himself.
+  const tread = Math.sin(t * Math.PI * 2 * 1.35) * (1 - smooth(effort * 1.3)) * (1 - smooth((t - baked.splitAt + 0.5) / 0.25));
+  spec.pelvis.pos.x += 0.022 * tread;
+  const hop = bump(t, baked.splitAt - 0.24, baked.splitAt);
+  const widen = 0.08 * bump(t, baked.splitAt - 0.12, baked.splitAt + 0.24);
   for (const [k, side] of [["L", -1], ["R", 1]]) {
-    const foot = spec["foot" + k];
-    foot.pos.x = side < 0 ? f.footL : f.footR;
-    foot.pos.y += side < 0 ? f.liftL : f.liftR;
-    spec["hand" + k].pos.y += clamp((f.y - 1.1) * 0.25, -0.15, 0.2);
+    const step = spec["foot" + k];
+    // Waiting, he is up on his toes: the heels come off the grass in time with
+    // the bounce of his knees.
+    const heel = clamp(0.16 + 0.1 * rise + 0.45 * Math.max(0, -side * tread) + 0.75 * f["heel" + k] + 0.5 * hop, 0, 1);
+    step.pos.x = f["foot" + k] + side * widen;
+    step.pos.y += f["lift" + k] + 0.035 * hop + heelRise(dims, HEEL_PITCH * heel);
+    step.up = V(0, Math.cos(HEEL_PITCH * heel), -Math.sin(HEEL_PITCH * heel));
+    step.toe = V(side * 0.22, -Math.tan(HEEL_PITCH * heel), -1).normalize();
+    step.loose = true;
+    // The knee drives over the foot that is going out.
+    if (side === Math.sign(f.push)) step.pole = V(side * (0.35 + 0.35 * effort), 0, -1).normalize();
+    const arm = spec["hand" + k].pos;
+    arm.y += clamp((f.y - 1.1) * 0.25, -0.15, 0.2) - 0.03 * effort;
+    // The hands trail the hips a touch, as loose arms do.
+    arm.x -= 0.035 * f.push;
   }
   return spec;
 }
@@ -388,6 +481,7 @@ function blendSpecs(a, b, t) {
       finger: A.finger && B.finger ? vlerp(A.finger, B.finger, t).normalize() : B.finger || A.finger,
       toe: A.toe && B.toe ? vlerp(A.toe, B.toe, t).normalize() : B.toe || A.toe,
       up: A.up && B.up ? vlerp(A.up, B.up, t).normalize() : B.up || A.up,
+      loose: A.loose || B.loose,
       pin: lerp(A.pin || 0, B.pin || 0, t),
     };
   }

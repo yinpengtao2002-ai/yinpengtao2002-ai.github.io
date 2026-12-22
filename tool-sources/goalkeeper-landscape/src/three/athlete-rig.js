@@ -242,6 +242,18 @@ const pinPole = new THREE.Vector3();
 const SOLE = [[0.062, -0.106, 0.12], [-0.062, -0.106, 0.12], [0.034, -0.106, -0.075], [-0.034, -0.106, -0.075], [0.03, -0.098, 0.215], [-0.03, -0.098, 0.215], [0, -0.078, 0.252], [0, -0.082, -0.1]];
 
 /** Lowest world Y of the sole. */
+// How far the ankle must come up for a boot tipped onto its toes by `pitch`
+// (radians, heel up) to rest on the same ground as a flat one.
+export function heelRise(lengths, pitch) {
+  let flat = Infinity;
+  let tipped = Infinity;
+  for (const [, y, z] of SOLE) {
+    flat = Math.min(flat, y);
+    tipped = Math.min(tipped, y * Math.cos(pitch) - z * Math.sin(pitch));
+  }
+  return (flat - tipped) * lengths.scale;
+}
+
 export function bootSoleMinY(athlete, side) {
   const ankle = athlete.joints["ankle" + side];
   let low = Infinity;
@@ -274,7 +286,9 @@ function clearBootSolesAbovePitch(athlete, spec, freeLegs) {
       if (soleY < ground - eps) dy = ground - soleY;
       // Lower floating soles only for feet that should be on the pitch
       // (support / post-land). Never pull airborne free legs or high IK steps.
-      if (dy === 0 && !airborne && groundedTarget && soleY > ground + eps) {
+      // `loose` marks a light step: its lift and heel are authored.
+      const loose = Boolean(foot?.loose);
+      if (dy === 0 && !airborne && !loose && groundedTarget && soleY > ground + eps) {
         dy = ground - soleY;
       }
       if (dy === 0) continue;
@@ -286,7 +300,7 @@ function clearBootSolesAbovePitch(athlete, spec, freeLegs) {
       solveLimb(joints["hip" + suffix], joints["knee" + suffix], lengths.thigh, lengths.shin, anklePos, pole, "leg");
       // Airborne: always keep mocap foot orient while clearing sole/stud digs.
       // Flattening a free flight foot to plant-up fights the save clip.
-      const keepMocapOrient = airborne;
+      const keepMocapOrient = airborne || loose;
       if (keepMocapOrient) {
         setJointWorldQuaternion(ankle, ankleSaveQ);
       } else {
