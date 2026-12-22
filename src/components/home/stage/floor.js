@@ -1,0 +1,177 @@
+import * as THREE from "three";
+
+/**
+ * 地面的倒影和水。先从地面下方把场景倒着画一遍（mirror），再由墙地那张纸的材质取用：
+ * 离地面越远的东西倒影越糊；有水的屏再加波纹，水从中间漫开。
+ * 倒影贴图按成品颜色存（isXRRenderTarget），这样倒着画时每种材质不用另编一套着色器。
+ */
+const RINGS = 5;
+
+const HEADER = `
+uniform sampler2D uMirror, uMirrorDepth;
+uniform float uGloss, uBlur, uWater, uCalm, uTime;
+uniform vec2 uScreen, uRange;
+uniform vec4 uRings[${RINGS}];
+uniform int uTaps;
+varying vec3 vWorld;
+
+float hash(vec2 p) { return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); }
+float noise(vec2 p) {
+  vec2 i = floor(p), f = fract(p);
+  f = f * f * (3. - 2. * f);
+  return mix(mix(hash(i), hash(i + vec2(1., 0.)), f.x), mix(hash(i + vec2(0., 1.)), hash(i + vec2(1., 1.)), f.x), f.y);
+}
+// 水面的坡度：几道方向不同的细浪，加上落进水里的圈
+vec2 waves(vec2 p) {
+  vec2 q = p + vec2(noise(p * .7 + uTime * .12), noise(p * .7 + 9. - uTime * .1)) * 1.6;
+  vec2 slope = vec2(0.);
+  slope += vec2(.35, .94) * cos(dot(q, vec2(.35, .94)) * 3.1 + uTime * 1.1) * .5;
+  slope += vec2(-.62, .78) * cos(dot(q, vec2(-.62, .78)) * 5.3 - uTime * 1.4) * .32;
+  slope += vec2(.88, .47) * cos(dot(q, vec2(.88, .47)) * 8.7 + uTime * 1.9) * .2;
+  slope += vec2(-.2, .98) * cos(dot(q, vec2(-.2, .98)) * 13.1 - uTime * 2.3) * .13;
+  slope *= uCalm;
+  for (int i = 0; i < ${RINGS}; i++) {
+    vec4 ring = uRings[i];
+    if (ring.w <= 0.) continue;
+    vec2 away = p - ring.xy;
+    float d = max(length(away), .001), front = d - ring.z * 1.5;
+    slope += away / d * sin(front * 9.) * exp(-front * front * 2.2) * ring.w / (1. + d * .5);
+  }
+  return slope;
+}
+vec3 mirrorColor(vec2 at) {
+  vec3 c = texture2D(uMirror, clamp(at, .002, .998)).rgb;
+  c = mix(c / 12.92, pow((c + .055) / 1.055, vec3(2.4)), step(.04045, c));
+  float low = min(c.r, min(c.g, c.b));
+  c += low < .04 ? sqrt(low / 6.25) - low : .04;
+  return c * (1. + smoothstep(.82, 1., dot(c, vec3(.3, .6, .1))) * .9);
+}
+float mirrorGap(vec2 at, float here) {
+  float z = texture2D(uMirrorDepth, clamp(at, .002, .998)).r;
+  return clamp(uRange.x * uRange.y / (uRange.y - z * (uRange.y - uRange.x)) - here, 0., 14.);
+}`;
+
+const SHADE = `
+{
+  // 地面到墙是弯过去的：倒影沿弯角慢慢收掉，水只到地面为止
+  float level = 1. - smoothstep(.0, 1.15, vWorld.y), even = 1. - smoothstep(.0, .1, vWorld.y);
+  float wet = 0.;
+  if (level > 0. && uWater > .001) {
+    float spill = noise(vWorld.xz * .55) * 2.4 + noise(vWorld.xz * 2.1) * .5, reach = uWater * 34. - 3.;
+    wet = 1. - smoothstep(reach - .5, reach, length(vWorld.xz * vec2(.8, 1.)) + spill);
+  }
+  if (level > 0. && uGloss + wet > .003) {
+    vec2 at = gl_FragCoord.xy / uScreen;
+    at.x = 1. - at.x;
+    float here = vViewPosition.z;
+    vec2 slope = wet * even > 0. ? waves(vWorld.xz) * wet * even * smoothstep(-4.6, -2.4, vWorld.z) : vec2(0.);
+    vec3 toEye = normalize(cameraPosition - vWorld);
+    float gap = (mirrorGap(at, here) + mirrorGap(at + vec2(.004, .006), here) + mirrorGap(at + vec2(-.004, .006), here) + mirrorGap(at - vec2(0., .008), here)) * .25;
+    float throwing = gap / (gap + here);
+    at += vec2(-slope.x, slope.y * 2.2) * throwing * .16;
+    float spread = uBlur * (1. - wet * .75) * throwing;
+    int taps = wet > .5 ? min(uTaps, 5) : uTaps; // 水里的倒影本来就清楚，少取几次
+    vec3 seen = vec3(0.);
+    float turn = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715)))) * 6.2832;
+    for (int i = 0; i < 16; i++) {
+      if (i >= taps) break;
+      float a = float(i) * 2.39996 + turn, r = sqrt((float(i) + .5) / float(taps)) * spread;
+      seen += mirrorColor(at + vec2(cos(a) * uScreen.y / uScreen.x, sin(a) * 1.7) * r);
+    }
+    seen /= float(taps);
+    float facing = clamp(dot(toEye, normalize(vec3(-slope.x * .22, 1., -slope.y * .22))), 0., 1.);
+    float share = (.03 + .97 * pow(1. - facing, 4.)) * mix(uGloss, 1., wet) * level;
+    vec3 deep = outgoingLight * mix(vec3(1.), diffuseColor.rgb * .55 + .3, wet * even);
+    outgoingLight = mix(deep, seen, clamp(share, 0., .92));
+  }
+  // 水把光晃到墙上
+  if (uWater > .01 && level < 1.) {
+    vec2 q = vec2(vWorld.x, vWorld.y * 1.7) * .75;
+    q += vec2(noise(q * 1.3 + uTime * .25), noise(q * 1.3 + 7. - uTime * .22)) * 1.5;
+    float shine = pow(1. - abs(sin(q.x * 2.1 + uTime * .3) * cos(q.y * 2.6 - uTime * .24)), 5.);
+    outgoingLight += outgoingLight * shine * uWater * (1. - level) * (1. - smoothstep(.6, 5.5, vWorld.y)) * .15;
+  }
+}
+#include <opaque_fragment>`;
+
+export function createFloor(material) {
+    const target = new THREE.WebGLRenderTarget(4, 4, { depthTexture: new THREE.DepthTexture(4, 4, THREE.UnsignedIntType) });
+    target.texture.colorSpace = THREE.SRGBColorSpace;
+    target.isXRRenderTarget = true;
+    const blank = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1);
+    blank.needsUpdate = true;
+    const uniforms = {
+        uMirror: { value: blank }, uMirrorDepth: { value: blank }, uGloss: { value: 0 }, uBlur: { value: 0 }, uWater: { value: 0 }, uCalm: { value: 1 }, uTime: { value: 0 },
+        uScreen: { value: new THREE.Vector2(1, 1) }, uRange: { value: new THREE.Vector2(1, 260) }, uTaps: { value: 12 },
+        uRings: { value: Array.from({ length: RINGS }, () => new THREE.Vector4(0, 0, 0, 0)) },
+    };
+    material.onBeforeCompile = (shader) => {
+        Object.assign(shader.uniforms, uniforms);
+        shader.vertexShader = shader.vertexShader
+            .replace("#include <common>", "#include <common>\nvarying vec3 vWorld;")
+            .replace("#include <begin_vertex>", "#include <begin_vertex>\nvWorld = (modelMatrix * vec4(position, 1.)).xyz;");
+        shader.fragmentShader = shader.fragmentShader.replace("#include <common>", `#include <common>\n${HEADER}`).replace("#include <opaque_fragment>", SHADE);
+    };
+
+    const below = new THREE.PerspectiveCamera();
+    below.matrixAutoUpdate = false;
+    const flipX = new THREE.Matrix4().makeScale(-1, 1, 1), flipY = new THREE.Matrix4().makeScale(1, -1, 1);
+    const strength = new Float32Array(RINGS);
+    let scale = 0.5, nextRing = 0;
+
+    return {
+        /** scale 是倒影贴图相对画布的大小，0 表示不画倒影。 */
+        setQuality(value, taps) { scale = value; uniforms.uTaps.value = taps; },
+        /** 水面上起一圈波纹。 */
+        ripple(x, z, power = 1) {
+            uniforms.uRings.value[nextRing].set(x, z, 0, power);
+            strength[nextRing] = power;
+            nextRing = (nextRing + 1) % RINGS;
+        },
+        update({ gloss, blur, water, calm, time, dt }) {
+            uniforms.uGloss.value = scale ? gloss : 0;
+            uniforms.uBlur.value = blur;
+            uniforms.uWater.value = scale ? water : 0;
+            uniforms.uCalm.value = calm;
+            uniforms.uTime.value = time;
+            uniforms.uRings.value.forEach((ring, i) => {
+                if (ring.w <= 0) return;
+                ring.z += dt;
+                ring.w = strength[i] * Math.max(0, 1 - ring.z / 3.2) * Math.min(1, ring.z * 6);
+                if (ring.z > 3.2) ring.w = 0;
+                else if (!ring.w) ring.w = 1e-4;
+            });
+        },
+        /** 在正常画面之前调用。 */
+        render(renderer, scene, camera) {
+            renderer.getDrawingBufferSize(uniforms.uScreen.value);
+            const { uGloss, uWater, uMirror, uMirrorDepth, uScreen, uRange } = uniforms, gloss = uGloss.value, water = uWater.value;
+            if (!scale || gloss + water < 0.003) return false;
+            const width = Math.max(1, Math.round(uScreen.value.x * scale)), height = Math.max(1, Math.round(uScreen.value.y * scale));
+            if (target.width !== width || target.height !== height) target.setSize(width, height);
+            uRange.value.set(camera.near, camera.far);
+            // 沿地面翻过来看；左右再翻一次，三角形的正反面就不会颠倒
+            below.matrixWorldInverse.copy(camera.matrixWorldInverse).multiply(flipY).premultiply(flipX);
+            below.matrix.copy(below.matrixWorldInverse).invert();
+            below.matrixWorldNeedsUpdate = true;
+            below.projectionMatrix.copy(camera.projectionMatrix).multiply(flipX).premultiply(flipX);
+            below.projectionMatrixInverse.copy(below.projectionMatrix).invert();
+            uGloss.value = 0;
+            uWater.value = 0;
+            uMirror.value = uMirrorDepth.value = blank;
+            renderer.setRenderTarget(target);
+            renderer.render(scene, below);
+            renderer.setRenderTarget(null);
+            uGloss.value = gloss;
+            uWater.value = water;
+            uMirror.value = target.texture;
+            uMirrorDepth.value = target.depthTexture;
+            return true;
+        },
+        dispose() {
+            target.dispose();
+            target.depthTexture.dispose();
+            blank.dispose();
+        },
+    };
+}

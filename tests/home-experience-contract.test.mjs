@@ -184,3 +184,15 @@ test("the phone's opening ball follows the 3D route and stays clear of the lette
     assert.ok(Math.hypot(bx - nx, by - ny - 0.42) < 0.01, `hop ${i} from ${x},${y}`);
   });
 });
+
+test("blocks never pass through each other, the floor or the wall on the way between screens", async () => {
+  const { findClipping, legs, NAMES } = await import("../scripts/home-stage-collision.mjs");
+  const routes = JSON.parse(await read("../src/components/home/stage/routes.json"));
+  for (const [layout, mobile] of [["desktop", false], ["phone", true]]) {
+    for (const leg of legs(mobile)) {
+      assert.equal(routes[layout][leg.key].length, NAMES.length);
+      // 改了 poses.js 或 motion.js 之后运行 node scripts/plan-home-stage.mjs 重新编排
+      assert.deepEqual(findClipping(leg, routes[layout][leg.key], mobile, 60), [], `${layout} ${leg.key}`);
+    }
+  }
+});

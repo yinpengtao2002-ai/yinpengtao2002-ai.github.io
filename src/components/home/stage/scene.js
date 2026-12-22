@@ -1,10 +1,13 @@
 import * as THREE from "three";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { createBackdropGeometry, createBlockGeometries, createTray } from "./blocks.js";
+import { createFloor } from "./floor.js";
 import { createLightPattern } from "./light.js";
+import { blendHop, flyBlock, HOP_FADE, parkSpread, resolvePose, trayX } from "./motion.js";
 import {
-    BRIDGE_HOPS, BRIDGE_LABELS, CAMERAS, CHART_KINDS, chartPose, HERO_HOP, heroHops, hopAlong, INK, LETTERS, LIGHTS, MOBILE_DISTANCE, MOBILE_SHIFT_Y, SCENE, scenePoses, SHIFT_X, SHIFT_Y, WALL,
+    BRIDGE_HOP, BRIDGE_HOPS, BRIDGE_LABELS, CAMERAS, CHART_KINDS, chartPose, FLOORS, HERO_HOP, heroHops, hopAlong, INK, LETTERS, LIGHTS, MOBILE_DISTANCE, MOBILE_SHIFT_Y, SCENE, scenePoses, SHIFT_X, SHIFT_Y, WALL,
 } from "./poses.js";
+import ROUTES from "./routes.json" with { type: "json" };
 import { clamp, ease, fadeSections, lerp, MOBILE_WIDTH, resetStage, scrollTarget, wallProgress } from "./shared.js";
 
 const PI = Math.PI;
@@ -16,12 +19,14 @@ const BRIDGE_ORDER = ["A", "d1", "d2", "d3", "d4", "B"];
 const Z_AXIS = new THREE.Vector3(0, 0, 1);
 
 /**
- * 四档画质：[最高像素比, 主灯阴影图, 光斑图, 软阴影, 补光也投影子]。
+ * 四档画质：[最高像素比, 主灯阴影图, 光斑图, 软阴影, 补光也投影子, 倒影大小, 倒影取样数]。
  * 跑不动就往下换；最后一档还慢就交给录好的动画（film.js）。
  * 手机屏幕小，阴影图减半看不出差别，像素比则要保住，不然一眼就糊。
  */
-const DESKTOP_TIERS = [[2, 2048, 1024, true, true], [1.25, 1024, 768, true, true], [1, 1024, 512, false, false], [0.55, 512, 256, false, false]];
-const PHONE_TIERS = [[2, 1024, 768, true, true], [1.6, 1024, 512, true, false], [1.25, 512, 512, false, false], [1, 512, 256, false, false]];
+const DESKTOP_TIERS = [[2, 2048, 1024, true, true, 0.5, 12], [1.25, 1024, 768, true, true, 0.5, 8], [1, 1024, 512, false, false, 0.35, 5], [0.55, 512, 256, false, false, 0, 1]];
+const PHONE_TIERS = [[2, 1024, 768, true, true, 0.45, 9], [1.6, 1024, 512, true, false, 0.4, 5], [1.25, 512, 512, false, false, 0, 1], [1, 512, 256, false, false, 0, 1]];
+/** 大屏最多画这么多像素（约等于 14 寸笔记本的高清屏），再多看不出差别，显卡却要多花一半力气。 */
+const MOST_PIXELS = 4.6e6;
 const LAST_TIER = DESKTOP_TIERS.length - 1;
 /** 画面淡入要多久（秒，和 HomeStage.module.css 一致）。这段时间里积木保持静态画面的样子，淡完才动起来。 */
 const REVEAL = 0.4;
@@ -130,20 +135,21 @@ export function mountHomeStage(root, onCrash) {
     });
     plaster.colorSpace = THREE.SRGBColorSpace;
     plaster.anisotropy = 8;
-    const wall = new THREE.MeshStandardMaterial({ color: "#fff", roughness: 0.95, map: plaster });
+    const wall = new THREE.MeshStandardMaterial({ color: "#fff", roughness: 0.95, map: plaster, dithering: true });
+    const floor = createFloor(wall);
     const backdrop = new THREE.Mesh(createBackdropGeometry(), wall);
     backdrop.receiveShadow = true;
     scene.add(backdrop);
 
-    // 积木：上漆木头
+    // 积木：上了一层亮漆的木头
     const grain = noiseTexture(256, () => 118 + Math.random() * 22);
     grain.repeat.set(2, 2);
-    const painted = (color) => new THREE.MeshPhysicalMaterial({ color, roughness: 0.52, clearcoat: 0.28, clearcoatRoughness: 0.42, bumpMap: grain, bumpScale: 0.25 });
+    const painted = (color) => new THREE.MeshPhysicalMaterial({ color, roughness: 0.5, clearcoat: 0.7, clearcoatRoughness: 0.16, bumpMap: grain, bumpScale: 0.2 });
     const part = {};
     const blocks = createBlockGeometries().map(([name, geometry, color], index) => {
         const mesh = new THREE.Mesh(geometry, painted(color));
         mesh.castShadow = mesh.receiveShadow = true;
-        mesh.userData = { name, index, lift: 0, speed: 0 };
+        mesh.userData = { name, index, lift: 0, raised: 0, speed: 0 };
         scene.add(mesh);
         part[name] = mesh;
         return mesh;
@@ -164,25 +170,16 @@ export function mountHomeStage(root, onCrash) {
     let poses = [];
     let chartPoses = [];
     let hops = [];
-    const euler = new THREE.Euler();
-    function resolvePose(definition) {
-        const spread = Math.max(1, innerWidth / innerHeight / 1.6);
-        return blocks.map((mesh, i) => {
-            const side = i % 2 ? 1 : -1;
-            const offstage = [side * ((side < 0 ? 25 : 17) + (i % 4) * 1.6) * spread, 0.9, -3 + (i % 5) * 1.3];
-            const v = definition[mesh.userData.name] || offstage;
-            return {
-                p: new THREE.Vector3(v[0], v[1], v[2]),
-                q: new THREE.Quaternion().setFromEuler(euler.set(v[3] || 0, v[4] || 0, v[5] || 0)),
-                s: v[6] || 1,
-            };
-        });
-    }
+    let routes = {}, above = [];
+    const sizes = blocks.map((mesh) => { mesh.geometry.computeBoundingBox(); return [mesh.userData.name, -mesh.geometry.boundingBox.min.y]; });
     const chart = { from: 0, to: 0, t: 1, drawn: true };
     function buildPoses() {
-        poses = scenePoses(mobile).map(resolvePose);
-        chartPoses = CHART_KINDS.map((_, kind) => resolvePose(chartPose(kind, mobile)));
-        poses[SCENE.charts] = resolvePose(chartPose(chart.to, mobile));
+        const spread = parkSpread(mobile, width / height), resolve = (definition) => resolvePose(definition, sizes, spread);
+        poses = scenePoses(mobile).map(resolve);
+        chartPoses = CHART_KINDS.map((_, kind) => resolve(chartPose(kind, mobile)));
+        poses[SCENE.charts] = resolve(chartPose(chart.to, mobile));
+        routes = ROUTES[mobile ? "phone" : "desktop"];
+        above = routes.above;
         hops = heroHops(mobile);
     }
     chartFace.draw(CHART_KINDS[0]);
@@ -197,14 +194,14 @@ export function mountHomeStage(root, onCrash) {
         canvasHeight = host.clientHeight || innerHeight;
         mobile = width <= MOBILE_WIDTH;
         height = mobile ? sections[0].firstElementChild.clientHeight : canvasHeight;
-        const ratio = Math.min(devicePixelRatio, tiers()[tier][0]), size = `${width}x${canvasHeight}@${ratio}`;
+        const ratio = Math.min(devicePixelRatio, tiers()[tier][0], Math.max(1, Math.sqrt(MOST_PIXELS / (width * canvasHeight)))), size = `${width}x${canvasHeight}@${ratio}`;
         if (size !== drawnSize) {
             drawnSize = size;
             renderer.setPixelRatio(ratio);
             renderer.setSize(width, canvasHeight, false);
         }
         camera.aspect = width / height;
-        const shape = `${mobile}:${Math.max(1, width / height / 1.6).toFixed(1)}`;
+        const shape = `${mobile}:${Math.max(1, width / height / 2.4).toFixed(1)}`;
         if (shape !== builtFor) {
             builtFor = shape;
             buildPoses();
@@ -212,7 +209,8 @@ export function mountHomeStage(root, onCrash) {
     }
     function setTier(next) {
         tier = next;
-        const [, shadowSize, patternSize, softShadow, fillShadow] = tiers()[tier];
+        const [, shadowSize, patternSize, softShadow, fillShadow, mirrorScale, mirrorTaps] = tiers()[tier];
+        floor.setQuality(mirrorScale, mirrorTaps);
         renderer.shadowMap.type = softShadow ? THREE.VSMShadowMap : THREE.PCFShadowMap;
         for (const [light, size] of [[sun, shadowSize], [fill, shadowSize / 2]]) {
             light.shadow.mapSize.set(size, size);
@@ -224,7 +222,7 @@ export function mountHomeStage(root, onCrash) {
         }
         fill.castShadow = fillShadow;
         pattern.setSize(patternSize);
-        for (const m of blocks) Object.assign(m.material, tier === LAST_TIER ? { clearcoat: 0, bumpMap: null } : { clearcoat: 0.28, bumpMap: grain });
+        for (const m of blocks) Object.assign(m.material, tier === LAST_TIER ? { clearcoat: 0, bumpMap: null } : { clearcoat: 0.7, bumpMap: grain });
         scene.traverse((o) => { if (o.material) o.material.needsUpdate = true; });
         root.dataset.stageTier = String(tier);
         resize();
@@ -263,8 +261,8 @@ export function mountHomeStage(root, onCrash) {
     const mouse = new THREE.Vector2(), pointer = new THREE.Vector2(), ray = new THREE.Raycaster();
     const toPointer = (e) => pointer.set((e.clientX / width) * 2 - 1, 1 - (e.clientY / canvasHeight) * 2);
     const pick = (from) => { ray.setFromCamera(from, camera); return ray.intersectObjects(blocks, false)[0]?.object || null; };
-    const shot = { state: "idle", t: 0, x: 0, y: 0, keeper: 0, dive: 0, saved: false, taken: 0, scored: 0, cheer: 9, ball: new THREE.Vector3() };
-    const goalPlane = new THREE.Plane(new THREE.Vector3(0, 0, 1), 1.5), hit = new THREE.Vector3();
+    const shot = { state: "idle", t: 0, x: 0, y: 0, keeper: 0, tilt: 0.06, dive: 0, saved: false, passed: false, taken: 0, scored: 0, cheer: 9, ball: new THREE.Vector3() };
+    const goalPlane = new THREE.Plane(new THREE.Vector3(0, 0, 1), 1.6), ground = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), hit = new THREE.Vector3();
 
     addEventListener("pointermove", (e) => { if (e.pointerType !== "touch") mouse.copy(toPointer(e)); }, { signal: listeners.signal, passive: true });
     canvas.addEventListener("click", (e) => {
@@ -272,10 +270,13 @@ export function mountHomeStage(root, onCrash) {
         const block = pick(pointer);
         if (atScene(SCENE.goal)) {
             if (shot.state !== "idle" || !ray.ray.intersectPlane(goalPlane, hit)) return;
-            shot.x = clamp(hit.x, -3.1, 3.1);
-            shot.y = clamp(hit.y, 0.42, 3.6);
-            shot.dive = clamp(Math.random() < 0.62 ? shot.x * (0.75 + Math.random() * 0.4) : -shot.x * 0.7 + Math.random() - 0.5, -1.75, 1.75);
+            // 球不会从门柱和横梁中间穿过去：擦边的算到里侧或外侧
+            const wide = Math.abs(hit.x);
+            shot.x = Math.sign(hit.x) * (wide < 1.96 ? wide : wide < 2.5 ? 1.96 : clamp(wide, 3.04, 3.3));
+            shot.y = hit.y < 2.55 ? Math.max(0.42, hit.y) : wide < 2.5 && hit.y < 3.1 ? 2.55 : clamp(hit.y, 3.64, 3.9);
+            shot.dive = clamp(Math.random() < 0.55 ? shot.x * (0.75 + Math.random() * 0.4) : -shot.x * 0.7 + Math.random() - 0.5, -1.75, 1.75);
             shot.state = "fly";
+            shot.passed = false;
             shot.t = 0;
             shot.taken++;
             return;
@@ -288,38 +289,32 @@ export function mountHomeStage(root, onCrash) {
             chart.drawn = false;
             return;
         }
-        if (!block) return;
+        if (!block) {
+            // 点水面起一圈波纹
+            if (FLOORS[Math.round(current)].water && ray.ray.intersectPlane(ground, hit)) floor.ripple(hit.x, hit.z, 1.3);
+            return;
+        }
         block.userData.speed = 2.6;
         if (atScene(SCENE.contact) && ENVELOPE.includes(block.userData.name) && mailLink) location.href = mailLink.href;
     }, { signal: listeners.signal });
 
     // ---------- 每帧 ----------
-    const v1 = new THREE.Vector3(), v2 = new THREE.Vector3(), axis = new THREE.Vector3(), spin = new THREE.Quaternion(), lean = new THREE.Quaternion(), color = new THREE.Color();
-    function placeBlock(mesh, i, f) {
-        const n = mesh.userData.index, a = poses[i][n], b = poses[i + 1][n];
-        const t = ease((f - (((n * 7) % 17) / 17) * 0.32) / 0.68), arc = Math.sin(PI * t);
-        mesh.position.lerpVectors(a.p, b.p, t);
-        mesh.position.y += arc * Math.min(2.4, 0.5 + a.p.distanceTo(b.p) * 0.3);
-        mesh.position.z += arc * ((n % 5) - 1.2) * 0.5;
-        mesh.quaternion.slerpQuaternions(a.q, b.q, t);
-        if (t > 0 && t < 1) {
-            axis.set(Math.sin(n * 2.1), Math.cos(n * 1.3), Math.sin(n * 0.7)).normalize();
-            mesh.quaternion.premultiply(spin.setFromAxisAngle(axis, arc * 0.8));
-        }
-        mesh.scale.setScalar(lerp(a.s, b.s, t));
-    }
+    const v1 = new THREE.Vector3(), v2 = new THREE.Vector3(), lean = new THREE.Quaternion(), color = new THREE.Color();
     function advanceChart(dt) {
         if (chart.t >= 1) return;
-        chart.t = still ? 1 : Math.min(1, chart.t + dt / 0.95);
+        chart.t = still ? 1 : Math.min(1, chart.t + dt / 1.15);
         if (!chart.drawn && chart.t > 0.4) { chart.drawn = true; chartFace.draw(CHART_KINDS[chart.to]); }
-        poses[SCENE.charts].forEach((live, n) => {
-            const a = chartPoses[chart.from][n], b = chartPoses[chart.to][n];
-            const t = ease((chart.t - (n % 6) * 0.045) / 0.77), arc = Math.sin(PI * t), moved = a.p.distanceTo(b.p) > 0.01;
-            live.p.lerpVectors(a.p, b.p, t);
-            if (moved) { live.p.y += arc * 0.5; live.p.z += arc * 1.3; }
-            live.q.slerpQuaternions(a.q, b.q, t);
-            live.s = lerp(a.s, b.s, t);
-        });
+        const route = routes[`c${chart.from}`];
+        poses[SCENE.charts].forEach((live, n) => flyBlock(
+            { position: live.p, quaternion: live.q, scale: { setScalar: (value) => { live.s = value; } } },
+            n, chartPoses[chart.from][n], chartPoses[chart.to][n], chart.t, route[n],
+        ));
+    }
+    /** 球（在世界里的 x、y）有没有碰到守门员：换算到他自己的倾斜角度里，再和身体、头、两条胳膊比。 */
+    function touchesKeeper(x, y) {
+        const angle = shot.keeper * shot.tilt, dx = x - shot.keeper, dy = y - Math.abs(Math.sin(angle)) * 0.62, r = 0.42;
+        const u = dx * Math.cos(angle) - dy * Math.sin(angle), v = dx * Math.sin(angle) + dy * Math.cos(angle);
+        return (Math.abs(u) < 0.5 + r && v < 1.8 + r) || Math.hypot(u, v - 2.35) < 0.55 + r || (Math.abs(Math.abs(u) - 1.1) < 0.62 + r && Math.abs(v - 1.62) < 0.56 + r);
     }
     function updateShot(dt, weight, time) {
         shot.cheer += dt;
@@ -327,37 +322,45 @@ export function mountHomeStage(root, onCrash) {
             shot.t += dt;
             if (shot.state === "fly") {
                 const u = Math.min(1, shot.t / 0.52);
-                shot.ball.set(shot.x * u, 0.42 + (shot.y - 0.42) * u + Math.sin(PI * u) * 0.35, 3.4 - 4.5 * u);
-                if (u >= 1) {
-                    const onTarget = Math.abs(shot.x) < 2.42 && shot.y < 2.92;
-                    shot.saved = onTarget && Math.abs(shot.keeper - shot.x) < 1.12 && shot.y < 2.75;
-                    if (onTarget && !shot.saved) { shot.scored++; shot.cheer = 0; }
-                    if (goalText) goalText.textContent = shot.saved ? "扑出去了" : onTarget ? "进了" : "偏了";
+                shot.ball.set(shot.x * u, 0.42 + (shot.y - 0.42) * u + Math.sin(PI * u) * 0.35, 3.4 - 5 * u);
+                // 球到守门员跟前（z 0.15）时判断有没有碰到他
+                if (!shot.passed && shot.ball.z <= 0.15) {
+                    shot.passed = true;
+                    shot.saved = touchesKeeper(shot.ball.x, shot.ball.y);
+                }
+                if (shot.saved || u >= 1) {
+                    const scored = !shot.saved && Math.abs(shot.x) < 2 && shot.y < 2.6;
+                    if (scored) { shot.scored++; shot.cheer = 0; }
+                    if (goalText) goalText.textContent = shot.saved ? "扑出去了" : scored ? "进了" : "偏了";
+                    if (shot.saved) { shot.x = shot.ball.x; shot.y = shot.ball.y; }
                     shot.state = "after";
                     shot.t = 0;
                 }
             } else {
                 const u = shot.t;
-                if (shot.saved) shot.ball.set(shot.x + (shot.x - shot.keeper + 0.3) * 2.2 * u, Math.max(0.42, shot.y + 1.6 * u - 5 * u * u), -1.1 + 3.2 * u);
-                else shot.ball.set(shot.x, Math.max(0.42, shot.y - 5 * u * u), Math.max(-2.6, -1.1 - 6 * u));
+                if (shot.saved) shot.ball.set(shot.x + (shot.x - shot.keeper + 0.3) * 2.2 * u, Math.max(0.42, shot.y + 1.6 * u - 5 * u * u), 0.15 + 3.2 * u);
+                else shot.ball.set(shot.x, Math.max(0.42, shot.y - 5 * u * u), Math.max(-3, -1.6 - 6 * u));
                 if (u > 1.35) {
                     shot.state = "idle";
+                    shot.saved = false;
                     shot.dive = 0;
                     if (goalText) goalText.textContent = `踢了 ${shot.taken} 脚，进 ${shot.scored} 个`;
                 }
             }
-            if (weight > 0.2) part.ball.position.copy(shot.ball);
+            part.ball.position.lerp(shot.ball, Math.min(1, weight * 2));
         }
-        const idle = shot.state === "idle", goTo = idle ? mouse.x * 0.9 + Math.sin(time * 1.6) * 0.12 : shot.dive;
+        const idle = shot.state === "idle", goTo = idle ? mouse.x * 0.9 + Math.sin(time * 1.6) * 0.12 : shot.state === "fly" && shot.passed ? shot.keeper : shot.dive;
         shot.keeper += (goTo - shot.keeper) * (1 - Math.exp(-dt * (idle ? 5 : 9)));
+        shot.tilt += ((idle ? 0.06 : 0.42) - shot.tilt) * (1 - Math.exp(-dt * 14));
         if (!weight) return;
-        lean.setFromAxisAngle(Z_AXIS, (idle ? -shot.keeper * 0.06 : -shot.keeper * 0.42) * weight);
-        const jump = idle ? Math.abs(Math.sin(time * 3.2)) * 0.07 : Math.sin(Math.min(1, shot.t * 1.8) * PI) * 0.25;
+        const angle = shot.keeper * shot.tilt * weight;
+        lean.setFromAxisAngle(Z_AXIS, -angle);
+        const jump = idle ? Math.abs(Math.sin(time * 3.2)) * 0.07 : Math.abs(Math.sin(time * 3.2)) * 0.07;
         for (const name of KEEPER) {
             const m = part[name];
             v1.set(m.position.x, m.position.y, 0).applyQuaternion(lean);
             m.position.x = v1.x + shot.keeper * weight;
-            m.position.y = v1.y + jump * weight;
+            m.position.y = v1.y + jump * weight + Math.abs(Math.sin(angle)) * 0.62; // 倾斜时抬一点，不然脚和手会插进地里
             m.quaternion.premultiply(lean);
         }
         LETTERS.forEach((name, i) => {
@@ -386,7 +389,7 @@ export function mountHomeStage(root, onCrash) {
         tip.style.opacity = "1";
     }
 
-    let last = 0, frame = 0, clock = -REVEAL, hopStart;
+    let last = 0, frame = 0, clock = -REVEAL, hopStart, nextRipple = 0, rippleCount = 0;
     const themeColor = document.querySelector('meta[name="theme-color"]'), siteTheme = themeColor?.content;
     let themed = -1;
     function crash(reason) {
@@ -442,26 +445,30 @@ export function mountHomeStage(root, onCrash) {
 
         part.ball.visible = !root.stageHideBall; // 只给截图脚本用
         advanceChart(dt);
-        for (const m of blocks) placeBlock(m, i, current - i);
+        const progress = current - i, route = routes[i === SCENE.charts || j === SCENE.charts ? `${i}.${chart.to}` : `${i}`];
+        blocks.forEach((m, n) => flyBlock(m, n, poses[i][n], poses[j][n], progress, route[n]));
 
-        // 开场：球踩过字母，被踩的字母往下一沉
-        const hero = near(SCENE.hero);
+        // 开场：球踩过字母，被踩的字母压扁一点
+        const hero = Math.max(0, 1 - current / HOP_FADE);
         if (hero > 0) {
-            part.ball.position.lerp(v1.set(...hopAlong(hops, hopTime, HERO_HOP), 0), hero);
+            blendHop(part.ball.position, hopAlong(hops, hopTime, HERO_HOP), current);
             if (!mobile) LETTERS.forEach((name, n) => {
                 const phase = (time * HERO_HOP.speed - n + 5) % 5;
-                if (phase < 0.35) part[name].position.y -= Math.sin((phase / 0.35) * PI) * 0.04 * hero;
+                if (phase > 0.35) return;
+                const press = Math.sin((phase / 0.35) * PI) * 0.03 * hero;
+                part[name].scale.y = 1 - press;
+                part[name].position.y -= press * sizes[part[name].userData.index][1];
             });
         }
         // 车：颠簸，跟着鼠标前后开
         const car = near(SCENE.car, 0.35);
         if (car > 0) {
-            CAR_BODY.forEach((name, n) => { part[name].position.y += Math.sin(time * 9) * 0.018 * car * (1 + n * 0.35); });
+            CAR_BODY.forEach((name, n) => { part[name].position.y += (1 + Math.sin(time * 9 - n * 0.25)) * 0.012 * car * (1 + n * 0.3); });
             part.d4.position.y += Math.abs(Math.sin(time * 4.5)) * 0.05 * car;
             for (const name of CAR_PARTS) part[name].position.x += mouse.x * 0.35 * car;
         }
         const bridge = near(SCENE.bridge, 0.35);
-        if (bridge > 0) part.ball.position.lerp(v1.set(...hopAlong(BRIDGE_HOPS, time, { speed: 0.95, high: 0.75, back: 1.6 }), 0), bridge);
+        if (Math.abs(current - SCENE.bridge) < HOP_FADE) blendHop(part.ball.position, hopAlong(BRIDGE_HOPS, time, BRIDGE_HOP), Math.abs(current - SCENE.bridge));
         const board = near(SCENE.charts, 0.5);
         chartFace.mesh.visible = board > 0.01;
         chartFace.mesh.material.opacity = board;
@@ -469,9 +476,8 @@ export function mountHomeStage(root, onCrash) {
         const lamp = near(SCENE.contact);
         part.ball.material.emissiveIntensity = lamp * 2.2;
         bulb.intensity = 85 * lamp;
-        const rise = ease((current - 5.35) / 0.6);
-        tray.position.y = -1.1 + 1.1 * rise;
-        tray.visible = rise > 0.001;
+        tray.position.x = trayX(current - SCENE.contact);
+        tray.visible = current > SCENE.contact;
 
         // 指到就轻轻抬起
         const at = Math.round(current), resting = Math.abs(current - at) < 0.12;
@@ -482,8 +488,11 @@ export function mountHomeStage(root, onCrash) {
             const u = m.userData, lifted = at !== SCENE.goal && at !== SCENE.charts && (onMail ? ENVELOPE.includes(u.name) : m === hovered);
             u.speed += (((lifted ? 0.16 : 0) - u.lift) * 95 - u.speed * 13) * dt;
             u.lift += u.speed * dt;
-            m.position.y += Math.max(-0.02, u.lift);
+            u.raised = Math.max(0, u.lift);
         }
+        // 上面压着别的积木时一起抬，不会顶进去
+        if (resting) for (const [lower, upper] of above[at]) blocks[upper].userData.raised = Math.max(blocks[upper].userData.raised, blocks[lower].userData.raised);
+        for (const m of blocks) m.position.y += m.userData.raised;
 
         // 镜头
         const view = (n) => lerp(CAMERAS[i][n], CAMERAS[j][n], f);
@@ -499,9 +508,22 @@ export function mountHomeStage(root, onCrash) {
         fadeSections(sections, current);
         updateTip(bridge, hovered, time);
 
+        // 地面：倒影和水
+        const ground1 = FLOORS[i], ground2 = FLOORS[j], blend = (key) => lerp(ground1[key], ground2[key], f);
+        floor.update({ gloss: blend("gloss"), blur: blend("blur"), water: blend("water"), calm: blend("calm"), time, dt });
+        const wetSpots = FLOORS[at].ripples;
+        if (wetSpots && resting && time > nextRipple) {
+            const [x, z] = wetSpots[rippleCount++ % wetSpots.length];
+            floor.ripple(x, z, 0.8);
+            nextRipple = time + 1.7;
+        }
+
         renderer.toneMapping = THREE.NoToneMapping;
+        renderer.shadowMap.autoUpdate = true;
         pattern.render(renderer);
         renderer.toneMapping = THREE.NeutralToneMapping;
+        // 倒影先画，影子也在这时更新，正面画时直接用
+        renderer.shadowMap.autoUpdate = !floor.render(renderer, scene, camera);
         renderer.render(scene, camera);
         if (root.dataset.stage !== "on") root.dataset.stage = "on";
     }
@@ -523,6 +545,7 @@ export function mountHomeStage(root, onCrash) {
             o.material.dispose();
         });
         grain.dispose();
+        floor.dispose();
         pattern.dispose();
         environment.dispose();
         pmrem.dispose();
