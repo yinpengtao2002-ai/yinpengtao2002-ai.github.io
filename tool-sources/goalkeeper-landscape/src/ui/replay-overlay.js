@@ -1,11 +1,15 @@
 // Broadcast-style replay chrome: letterbox, REPLAY badge, camera name, progress,
-// skip (button or space bar), and a "watch again" button that stays available between kicks.
+// skip (button or space bar), and a "watch again" button (or R) that stays available between kicks.
+
+const icon = (shapes) => `<i class="replay-button-icon" aria-hidden="true"><svg viewBox="0 0 24 24">${shapes}</svg></i>`;
+const SKIP_ICON = icon('<path class="is-solid" d="M5 6.5v11l7-5.5zM12.5 6.5v11l7-5.5z"/>');
+const AGAIN_ICON = icon('<g class="is-turning"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></g><path class="is-solid" d="M10.2 8.8v6.4l5.1-3.2z"/>');
 
 export function createReplayOverlay(
   stage,
   documentRef = globalThis.document,
   windowRef = globalThis.window,
-  { canSkipWithKey = () => true } = {},
+  { keysEnabled = () => true } = {},
 ) {
   if (!stage?.appendChild || typeof documentRef?.createElement !== "function") {
     const noop = () => {};
@@ -25,12 +29,13 @@ export function createReplayOverlay(
       <div class="replay-slowmo">慢镜头</div>
     </div>
     <div class="replay-progress"><span></span></div>
-    <button class="replay-skip" type="button" aria-keyshortcuts="Space">跳过<kbd aria-hidden="true">空格</kbd></button>
+    <button class="replay-button replay-skip" type="button" aria-keyshortcuts="Space">${SKIP_ICON}<span>跳过</span><kbd aria-hidden="true">空格</kbd></button>
   `;
   const again = documentRef.createElement("button");
-  again.className = "replay-again";
+  again.className = "replay-button replay-again";
   again.type = "button";
-  again.innerHTML = `<span aria-hidden="true">↺</span> 看回放`;
+  again.innerHTML = `${AGAIN_ICON}<span>看回放</span><kbd aria-hidden="true">R</kbd>`;
+  again.setAttribute("aria-keyshortcuts", "R");
   again.setAttribute("aria-label", "再看一次这一脚的回放");
   stage.appendChild(root);
   stage.appendChild(again);
@@ -56,9 +61,12 @@ export function createReplayOverlay(
   // that skips a replay is swallowed whole, release included. Repeats of a key
   // still held from the strike must not skip the replay that follows it.
   let skipKeyHeld = false;
+  let againVisible = false;
   function onKeyDown(event) {
-    if (event.code !== "Space" || event.ctrlKey || event.metaKey || event.altKey) return;
-    const playing = root.dataset.state === "playing" && canSkipWithKey();
+    if (event.ctrlKey || event.metaKey || event.altKey) return;
+    if (event.code === "KeyR" && !event.repeat && againVisible && keysEnabled()) handlers.again?.();
+    if (event.code !== "Space") return;
+    const playing = root.dataset.state === "playing" && keysEnabled();
     if (!playing && !(skipKeyHeld && event.repeat)) {
       skipKeyHeld = false;
       return;
@@ -114,7 +122,8 @@ export function createReplayOverlay(
       }
     },
     setAgainVisible(visible) {
-      again.classList.toggle("is-visible", Boolean(visible));
+      againVisible = Boolean(visible);
+      again.classList.toggle("is-visible", againVisible);
     },
     dispose() {
       windowRef?.removeEventListener?.("keydown", onKeyDown, true);

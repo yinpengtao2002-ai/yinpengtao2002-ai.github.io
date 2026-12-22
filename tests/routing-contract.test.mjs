@@ -143,10 +143,10 @@ test("goalkeeper landscape game is exposed as a thinking lab tool", async () => 
     new URL("../public/tools/goalkeeper-landscape/manifest.webmanifest", import.meta.url),
     "utf8"
   ));
-  const gameScriptPath = new URL("../public/tools/goalkeeper-landscape/assets/index-BfARDjyg.js", import.meta.url);
+  const gameScriptPath = new URL("../public/tools/goalkeeper-landscape/assets/index-CGPblr8-.js", import.meta.url);
   const gameScript = await stat(gameScriptPath);
   const gameScriptSource = await readFile(gameScriptPath, "utf8");
-  const gameStylePath = new URL("../public/tools/goalkeeper-landscape/assets/index-Du_ogjJu.css", import.meta.url);
+  const gameStylePath = new URL("../public/tools/goalkeeper-landscape/assets/index-hl15NJzY.css", import.meta.url);
   const gameStyles = await stat(gameStylePath);
   const gameStyleSource = await readFile(gameStylePath, "utf8");
   const gameDir = new URL("../public/tools/goalkeeper-landscape/", import.meta.url);
@@ -165,7 +165,7 @@ test("goalkeeper landscape game is exposed as a thinking lab tool", async () => 
   assert.match(goalkeeperPage, /GOALKEEPER_SCRIPT_SRC/);
   assert.match(goalkeeperPage, /GOALKEEPER_STYLESHEET_HREF/);
   assert.match(goalkeeperPage, /manifest:\s*"\/tools\/goalkeeper-landscape\/manifest\.webmanifest"/);
-  assert.match(goalkeeperRuntime, /index-BfARDjyg\.js/);
+  assert.match(goalkeeperRuntime, /index-CGPblr8-\.js/);
   assert.match(goalkeeperRuntime, /goalkeeperRuntime/);
   assert.match(goalkeeperRuntime, /dispose\?\.\(\)/);
   assert.match(goalkeeperRuntime, /goalkeeperActiveMountId/);
@@ -174,7 +174,7 @@ test("goalkeeper landscape game is exposed as a thinking lab tool", async () => 
   assert.match(gameScriptSource, /goalkeeperRuntimeMountId/);
   assert.match(gameScriptSource, /hardware-msaa-plus-smaa/);
   assert.match(gameScriptSource, /adaptive-retina-render-target/);
-  assert.match(goalkeeperPage, /index-Du_ogjJu\.css/);
+  assert.match(goalkeeperPage, /index-hl15NJzY\.css/);
   assert.match(goalkeeperPage, /开始后自动横屏/);
   assert.match(goalkeeperPage, /screen-orientation/);
   assert.match(goalkeeperPage, /x5-orientation/);
@@ -237,8 +237,8 @@ test("goalkeeper landscape game is exposed as a thinking lab tool", async () => 
   assert.match(thinkingClient, /横屏守门挑战/);
   assert.deepEqual({ ...getRouteChrome("/tools/goalkeeper-landscape/") }, { navigation: false, decorations: false });
   assert.ok(sitemapUrls.includes(sitePageUrl("/tools/goalkeeper-landscape")));
-  assert.match(gameIndex, /\/tools\/goalkeeper-landscape\/assets\/index-BfARDjyg\.js/);
-  assert.match(gameIndex, /\/tools\/goalkeeper-landscape\/assets\/index-Du_ogjJu\.css/);
+  assert.match(gameIndex, /\/tools\/goalkeeper-landscape\/assets\/index-CGPblr8-\.js/);
+  assert.match(gameIndex, /\/tools\/goalkeeper-landscape\/assets\/index-hl15NJzY\.css/);
   assert.match(gameIndex, /\/tools\/goalkeeper-landscape\/manifest\.webmanifest/);
   assert.equal(gameManifest.display, "fullscreen");
   assert.equal(gameManifest.orientation, "landscape");

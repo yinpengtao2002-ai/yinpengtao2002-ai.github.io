@@ -3273,64 +3273,98 @@ button {
   transform: scaleX(0);
   background: linear-gradient(90deg, #e5262f, #ff8a6a);
 }
-.replay-skip {
+/* Both replay buttons are one family with the red REPLAY badge: an icon tile,
+   a heavy label and a raised key cap. */
+.replay-button {
   position: absolute;
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  min-height: 46px;
+  padding: 5px 13px 5px 5px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 14px;
+  background: linear-gradient(180deg, rgba(30, 38, 58, 0.86), rgba(9, 13, 23, 0.9));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 12px 28px rgba(0, 0, 0, 0.38);
+  color: #fff;
+  font: 800 15px/1 "SF Pro Display", "PingFang SC", Inter, system-ui, sans-serif;
+  letter-spacing: 0.08em;
+  white-space: nowrap;
+  cursor: pointer;
+  opacity: 0;
+  visibility: hidden;
+  transform: translateX(14px);
+  transition: opacity 0.25s ease, transform 0.35s cubic-bezier(0.2, 0.9, 0.25, 1.15), border-color 0.2s ease, visibility 0s linear 0.25s;
+  -webkit-tap-highlight-color: transparent;
+}
+.replay-button-icon {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.12);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22);
+}
+.replay-button-icon svg {
+  width: 22px;
+  height: 22px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  transition: transform 0.45s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.replay-button-icon .is-solid { fill: currentColor; stroke-width: 1.4; }
+.replay-button kbd {
+  min-width: 24px;
+  padding: 0 7px;
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  border-bottom-width: 3px;
+  border-radius: 7px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.2), rgba(255, 255, 255, 0.07));
+  color: rgba(255, 255, 255, 0.92);
+  font: 700 12px/20px "SF Pro Display", "PingFang SC", system-ui, sans-serif;
+  letter-spacing: 0;
+  text-align: center;
+}
+.replay-button:hover { border-color: rgba(255, 255, 255, 0.42); }
+.replay-button:focus-visible { outline: 3px solid #c9f03b; outline-offset: 3px; }
+.replay-skip {
   right: max(26px, env(safe-area-inset-right));
   bottom: calc(9vh + 16px);
-  padding: 9px 18px;
-  border-radius: 999px;
-  border: 1px solid rgba(255, 255, 255, 0.35);
-  background: rgba(8, 11, 18, 0.6);
-  color: #fff;
-  font-size: 13px;
-  letter-spacing: 0.08em;
-  cursor: pointer;
   pointer-events: auto;
-  opacity: 0;
-  visibility: hidden;
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
 }
-.replay-overlay[data-state="playing"] .replay-skip { opacity: 1; visibility: visible; }
-.replay-skip kbd {
-  margin-left: 8px;
-  padding: 1px 6px;
-  border-radius: 5px;
-  border: 1px solid rgba(255, 255, 255, 0.35);
-  font: 600 11px/16px "SF Mono", ui-monospace, monospace;
-  letter-spacing: 0;
+.replay-skip:hover svg { transform: translateX(2px); }
+.replay-again { z-index: 7; }
+.replay-again .replay-button-icon {
+  background: linear-gradient(135deg, #f23a43, #a8111b);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35), 0 6px 16px rgba(229, 38, 47, 0.45);
 }
-@media (pointer: coarse) {
-  .replay-skip kbd { display: none; }
-}
-.replay-again {
-  position: absolute;
-  z-index: 7;
-  right: max(22px, env(safe-area-inset-right));
-  top: max(74px, calc(env(safe-area-inset-top) + 64px));
-  padding: 8px 15px;
-  border-radius: 999px;
-  border: 1px solid rgba(255, 255, 255, 0.32);
-  background: rgba(8, 11, 18, 0.62);
-  color: #fff;
-  font: 600 13px/1 "SF Pro Display", "PingFang SC", Inter, system-ui, sans-serif;
-  letter-spacing: 0.06em;
-  cursor: pointer;
-  opacity: 0;
-  visibility: hidden;
-  transform: translateY(-6px);
-  transition: opacity 0.25s ease, transform 0.25s ease, visibility 0s linear 0.25s;
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
-  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.3);
-}
-.replay-again span { color: #ff8a6a; margin-right: 4px; }
+.replay-again:hover .is-turning { transform: rotate(-360deg); }
+.replay-again .is-turning { transform-origin: 12px 12px; transition: transform 0.6s cubic-bezier(0.2, 0.8, 0.2, 1); }
+.replay-overlay[data-state="playing"] .replay-skip,
 .replay-again.is-visible {
   opacity: 1;
   visibility: visible;
   transform: none;
-  transition: opacity 0.25s ease, transform 0.25s ease, visibility 0s;
+  transition-delay: 0s;
 }
+.replay-overlay[data-state="playing"] .replay-skip:active,
+.replay-again.is-visible:active { transform: scale(0.95); transition-duration: 0.08s; }
+@media (pointer: coarse) {
+  .replay-button { padding-right: 17px; }
+  .replay-button kbd { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .replay-button,
+  .replay-button svg,
+  .replay-again .is-turning { transition: none; }
+  .replay-again:hover .is-turning { transform: none; }
+}
+.stage[data-replay="playing"] .utility-button,
+.stage[data-replay="playing"] .sound-status,
 .stage[data-replay="playing"] .game-hud,
 .stage[data-replay="playing"] .penalty-announcement,
 .stage[data-replay="playing"] .match-status,

@@ -659,7 +659,7 @@ export async function createThreeGameRuntime(options) {
   windowRef.goalkeeperBootStatus = "input";
   var input = createPointerInput(stage, {});
   var shotControls = createShotControls(stage, documentRef, windowRef);
-  var replayOverlay = createReplayOverlay(stage, documentRef, windowRef, { canSkipWithKey: () => !state.paused });
+  var replayOverlay = createReplayOverlay(stage, documentRef, windowRef, { keysEnabled: () => !state.paused });
   var scene, contextRecovery, physics;
   try {
     windowRef.goalkeeperBootStatus = "three-scene";

@@ -97,12 +97,33 @@ describe("skipping a replay with the space bar", () => {
 
   it("leaves other keys, shortcuts and a paused game alone", () => {
     let paused = false;
-    const t = setup({ canSkipWithKey: () => !paused });
+    const t = setup({ keysEnabled: () => !paused });
     t.overlay.show({});
     expect(t.windowRef.key("keydown", { code: "Enter" }).defaultPrevented).toBe(false);
     t.windowRef.key("keydown", { metaKey: true });
     paused = true;
     expect(t.windowRef.key("keydown").defaultPrevented).toBe(false);
+    expect(t.skip).not.toHaveBeenCalled();
+  });
+
+  it("watches a kick again with R, only while the button is on offer", () => {
+    let paused = false;
+    const t = setup({ keysEnabled: () => !paused });
+    const again = vi.fn();
+    t.overlay.onAgain(again);
+    t.windowRef.key("keydown", { code: "KeyR" });
+    expect(again).not.toHaveBeenCalled();
+
+    t.overlay.setAgainVisible(true);
+    t.windowRef.key("keydown", { code: "KeyR", repeat: true });
+    expect(t.windowRef.key("keydown", { code: "KeyR", metaKey: true }).defaultPrevented).toBe(false);
+    paused = true;
+    t.windowRef.key("keydown", { code: "KeyR" });
+    expect(again).not.toHaveBeenCalled();
+
+    paused = false;
+    t.windowRef.key("keydown", { code: "KeyR" });
+    expect(again).toHaveBeenCalledTimes(1);
     expect(t.skip).not.toHaveBeenCalled();
   });
 
