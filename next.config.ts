@@ -107,7 +107,7 @@ const checkmiHeaders = [
   { key: "X-Robots-Tag", value: "noindex, nofollow, noarchive" },
 ];
 
-// 已下线的财务模型，旧链接统一回到模型库
+// 已下线的财务模型，旧链接永久跳转到模型库，让搜索引擎尽快换掉旧网址
 const RETIRED_FINANCE_PATHS = [
   "/finance/perspective-bi",
   "/finance/business-analysis",
@@ -193,7 +193,7 @@ const nextConfig: NextConfig = {
         destination: "/thinking-lab/:slug",
         permanent: true,
       },
-      ...RETIRED_FINANCE_PATHS.map((source) => ({ source, destination: "/finance", permanent: false })),
+      ...RETIRED_FINANCE_PATHS.map((source) => ({ source, destination: "/finance/", permanent: true })),
       {
         source: "/tools/goalkeeper-landscape-lab",
         destination: "/tools/goalkeeper-landscape",

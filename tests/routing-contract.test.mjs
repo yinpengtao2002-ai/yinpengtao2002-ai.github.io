@@ -530,3 +530,12 @@ test("goalkeeper landscape game is exposed as a thinking lab tool", async () => 
   assert.ok(gameWasm.size > 1024, "Rapier wasm should be available to the game runtime");
 });
 
+test("retired finance models redirect permanently to the model library", async () => {
+  const { default: config } = await import("../next.config.ts");
+  const redirects = await config.redirects();
+  for (const path of ["perspective-bi", "business-analysis", "monthly-trend", "profit-structure", "sensitivity-analysis", "finance-ai-assistant"]) {
+    assert.deepEqual(redirects.find((rule) => rule.source === `/finance/${path}`), {
+      source: `/finance/${path}`, destination: "/finance/", permanent: true,
+    });
+  }
+});
