@@ -44,7 +44,3 @@ const noindexFinanceHrefs = new Set(financeModels.filter((model) => model.noinde
 export function isIndexableFinanceHref(href: string) {
   return !noindexFinanceHrefs.has(href);
 }
-
-export function getFinanceModelBySlug(slug: string) {
-  return financeModels.find((model) => model.slug === slug);
-}

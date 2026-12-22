@@ -796,73 +796,6 @@ test("study cards completion action button colors derive from shared design toke
   assert.match(completionActionButtonHoverBlock, /color:\s*var\(--study-cards-bingo-action-button-hover-text\)/);
 });
 
-test("chat assistant shell visuals use shared design tokens", async () => {
-  const chatWidget = await readProjectFile("src/components/ChatWidget.tsx");
-  const globals = await readProjectFile("src/app/globals.css");
-
-  for (const literal of [
-    "rgba(20,20,19,0.22)",
-    "rgba(20,20,19,0.12)",
-    "rgba(20,20,19,0.18)",
-    "0 4px 20px rgba(0,0,0,0.15)",
-    "0 24px 60px rgba(20,20,19,0.18)",
-    "0 8px 40px rgba(0,0,0,0.12)",
-    "0 10px 24px rgba(20,20,19,0.05)",
-    "0 4px 14px rgba(20,20,19,0.04)",
-    "#10B981",
-    "rgba(16,185,129,0.4)",
-  ]) {
-    assert.doesNotMatch(chatWidget, new RegExp(literal.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
-  }
-
-  for (const token of [
-    "--chat-mobile-backdrop-keyboard",
-    "--chat-mobile-backdrop-fullscreen",
-    "--chat-mobile-backdrop-sheet",
-    "--chat-launcher-shadow",
-    "--chat-panel-mobile-shadow",
-    "--chat-panel-desktop-shadow",
-    "--chat-status-online",
-    "--chat-status-online-shadow",
-    "--chat-greeting-mobile-shadow",
-    "--chat-input-mobile-shadow",
-  ]) {
-    assert.match(chatWidget, new RegExp(`var\\(${token}\\)`), `ChatWidget should read ${token}`);
-    assert.match(globals, new RegExp(`${token}:`), `globals.css should define ${token}`);
-  }
-
-  const rootBlocks = globals.match(/:root\s*\{[\s\S]*?\n\}/g) ?? [];
-  const rootSource = rootBlocks.join("\n");
-  assert.match(rootSource, /--chat-status-online:\s*var\(--accent-tertiary\)/);
-  assert.match(rootSource, /--chat-launcher-shadow:\s*0 4px 20px color-mix\(in srgb,\s*var\(--foreground\) 15%,\s*transparent\)/);
-  assert.match(rootSource, /--chat-panel-mobile-shadow:\s*0 24px 60px color-mix\(in srgb,\s*var\(--foreground\) 18%,\s*transparent\)/);
-});
-
-test("chat route card hover state derives from shared design tokens", async () => {
-  const globals = await readProjectFile("src/app/globals.css");
-  const rootBlocks = globals.match(/:root\s*\{[\s\S]*?\n\}/g) ?? [];
-  const rootSource = rootBlocks.join("\n");
-  const hoverBlock = readCssRule(globals, ".chat-route-card:hover");
-
-  for (const literal of [
-    "border-color: color-mix(in srgb, var(--route-card-accent, var(--accent)) 42%, var(--border))",
-    "box-shadow: 0 12px 26px rgba(20, 20, 19, 0.06)",
-  ]) {
-    assert.doesNotMatch(hoverBlock, new RegExp(literal.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
-  }
-
-  assert.match(
-    rootSource,
-    /--chat-route-card-hover-border:\s*color-mix\(in srgb,\s*var\(--route-card-accent,\s*var\(--accent\)\) 42%,\s*var\(--border\)\)/
-  );
-  assert.match(
-    rootSource,
-    /--chat-route-card-hover-shadow:\s*0 12px 26px color-mix\(in srgb,\s*var\(--foreground\) 6%,\s*transparent\)/
-  );
-  assert.match(hoverBlock, /border-color:\s*var\(--chat-route-card-hover-border\)/);
-  assert.match(hoverBlock, /box-shadow:\s*var\(--chat-route-card-hover-shadow\)/);
-});
-
 test("finance model testing ribbon visuals use shared design tokens", async () => {
   const globals = await readProjectFile("src/app/globals.css");
   const rootBlocks = globals.match(/:root\s*\{[\s\S]*?\n\}/g) ?? [];
@@ -889,4 +822,3 @@ test("finance model testing ribbon visuals use shared design tokens", async () =
   assert.match(ribbonBlock, /color:\s*var\(--finance-ribbon-text\)/);
   assert.match(ribbonBlock, /text-shadow:\s*var\(--finance-ribbon-text-shadow\)/);
 });
-

@@ -54,7 +54,7 @@ test("homepage shows one work per screen in the agreed order", () => {
   assert.deepEqual(titles, ["BC 经济性分析", "单车归因", "图表制作工具", "守门小游戏", "联系我"]);
   assert.match(homeStage, /<h1>[\s\S]*Lucas Yin[\s\S]*<\/h1>/);
   assert.match(homeStage, /<h2>其他<\/h2>/);
-  // 财务分析 AI 助手按要求不放首页，它自己的页面保留。
+  // 财务分析 AI 助手已经下线
   assert.doesNotMatch(homeStage, /finance-ai-assistant/);
 });
 
@@ -80,9 +80,9 @@ test("homepage links stay inside the site and reach the backup pages", () => {
   assert.doesNotMatch(homeStage, /https:\/\/yinpengtao\.cn/);
 });
 
-test("homepage 3D loads after the text, cleans up and has a plain fallback", () => {
+test("homepage 3D is preloaded with the page, cleans up and has a plain fallback", () => {
   assert.doesNotMatch(homeStage, /from "three/);
-  assert.match(homeStage, /import\("\.\/stage\/scene\.js"\)/);
+  assert.match(homeStage, /import\("\.\/stage\/Loader\.js"\)/);
   assert.match(homeStage, /dataset\.stage = "failed"/);
   assert.match(stageStyles, /\[data-stage="failed"\]/);
   assert.match(stageScene, /renderer\.dispose\(\)/);
@@ -169,4 +169,18 @@ test("thinking lab separates tools from source-backed reading categories", () =>
   assert.match(thinkingLabContent, /category:\s*"工具"/);
   assert.match(thinkingLabContent, /source:\s*"hosted-tool"/);
   assert.doesNotMatch(thinkingLabContent, /category:\s*"AI 工作流",\s*\n\s*href:\s*"\/tools\/subtitle-workbench"/);
+});
+
+test("the phone's opening ball follows the 3D route and stays clear of the letters", async () => {
+  const ball = JSON.parse(await read("../src/components/home/stage/hero-ball.json"));
+  const hops = poses.heroHops(true);
+  assert.equal(ball.duration, `${(hops.length / poses.HERO_HOP.speed).toFixed(4)}s`);
+  assert.match(ball.image, /^data:image\/webp;base64,/);
+  assert.equal(ball.keyframes.match(/translate\(/g).length, 76);
+  // 小球落下时停在落脚点正上方一个半径（0.42）的地方
+  hops.forEach(([x, y], i) => {
+    const [bx, by] = poses.hopAlong(hops, (i + 0.9) / poses.HERO_HOP.speed, poses.HERO_HOP);
+    const [nx, ny] = hops[(i + 1) % hops.length];
+    assert.ok(Math.hypot(bx - nx, by - ny - 0.42) < 0.01, `hop ${i} from ${x},${y}`);
+  });
 });

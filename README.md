@@ -1,6 +1,6 @@
 # Lucas Yin Personal Website
 
-这是 Lucas Yin 的个人网站工程，内容包括个人首页、AI 工作流、财务模型和工具、站内 AI 助手，以及日常随笔。
+这是 Lucas Yin 的个人网站工程，内容包括个人首页、AI 工作流、财务模型和工具，以及日常随笔。
 
 Vercel 是唯一受支持的生产目标，负责页面、API、安全 Header、重定向。GitHub Pages 是遗留发布面；本仓库不再生成或维护静态导出产物，现有外部 Pages 设置需由仓库管理员另行关闭。
 

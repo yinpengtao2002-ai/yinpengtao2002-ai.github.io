@@ -2,6 +2,8 @@
  * 每一屏的摆法。格式：[x, y, z, 绕x, 绕y, 绕z, 缩放]，没写到的积木退到画面外。
  * 屏的顺序和 HomeStage.tsx 里的 section 一一对应。
  */
+import { ease, lerp } from "./shared.js";
+
 const H = Math.PI / 2;
 
 export const SCENE = { hero: 0, car: 1, bridge: 2, charts: 3, goal: 4, contact: 5, more: 6 };
@@ -30,7 +32,10 @@ export const CHART_KINDS = [
     } },
 ];
 const CHART_BOARD = { card: [0, 2.63, -0.9, 0, 0, 0, 1.75] };
-export const chartPose = (kind) => ({ ...CHART_KINDS[kind].pose, ...CHART_BOARD });
+/** 手机屏幕窄，两侧的陪衬只会露出半截，所以不放。 */
+const without = (pose, names) => Object.fromEntries(Object.entries(pose).filter(([name]) => !names.includes(name)));
+const onlyCentre = (pose) => without(pose, Object.keys(pose).filter((name) => Math.abs(pose[name][0]) > 4));
+export const chartPose = (kind, mobile) => ({ ...(mobile ? onlyCentre(CHART_KINDS[kind].pose) : CHART_KINDS[kind].pose), ...CHART_BOARD });
 
 // 条形排名左边对齐：中心 = 左边线 + 长度的一半
 {
@@ -85,12 +90,22 @@ const TRAY_POSE = {
     bar: [2.6, 0.13, 3.62, 0, 0, H], rl: [4, 0.13, 3.3, 0, 0, H], rr: [4, 0.13, 2.95, 0, 0, H],
 };
 
-export const scenePoses = (mobile) => [heroPose(mobile), CAR_POSE, BRIDGE_POSE, chartPose(0), goalPose(mobile), CONTACT_POSE, TRAY_POSE];
+export const scenePoses = (mobile) => [
+    heroPose(mobile), mobile ? without(CAR_POSE, ["E", "tri", "d3", "rl", "ball"]) : CAR_POSE, BRIDGE_POSE, chartPose(0, mobile),
+    goalPose(mobile), mobile ? without(CONTACT_POSE, ["B", "A", "d3"]) : CONTACT_POSE, TRAY_POSE,
+];
 
-/** 开场小球依次踩过的五个字母顶。 */
+/** 开场小球依次踩过的落脚点；手机上字母叠成两行，落点都选在够得着、不会穿进字母的地方。 */
+export const HERO_HOP = { speed: 1.05, high: 1.1, back: 2.2 };
 export const heroHops = (mobile) => mobile
-    ? [[-2.02, 6], [1.1, 4.35], [2.6, 2.5], [0.1, 2.5], [-2.5, 2.5]]
+    ? [[-2.02, 6], [-0.82, 3.18], [0.32, 5], [2, 5], [3.2, 2.5]]
     : [[-5.6, 3.5], [-2.52, 1.95], [0, 2.5], [2.5, 2.5], [4.95, 2.5]];
+/** 小球沿着一串点一格一格跳，返回它在 time 秒时的 [x, y]。 */
+export function hopAlong(points, time, { speed, high, back }) {
+    const at = (time * speed) % points.length, i = Math.floor(at), next = (i + 1) % points.length, u = ease((at - i) * 1.4);
+    const [ax, ay] = points[i], [bx, by] = points[next];
+    return [lerp(ax, bx, u), lerp(ay, by, u) + 0.42 + Math.sin(Math.PI * u) * (next ? high : back)];
+}
 export const BRIDGE_HOPS = [[-3.25, 2.6], [-1.95, 3.5], [-0.65, 3.5], [0.65, 4.1], [1.95, 4.1], [3.25, 3.4]];
 
 /** 单车归因那屏的示意数字：2.6 + 0.9 − 0.5 + 1.1 − 0.7 = 3.4，不是真实经营数据。 */
@@ -105,7 +120,7 @@ export const CAMERAS = [
 export const MOBILE_DISTANCE = [39, 29, 39, 42, 29, 40, 73];
 export const SHIFT_X = [0, 0.19, 0.17, 0.17, 0.17, 0.13, 0];
 export const SHIFT_Y = [0.03, -0.01, 0.03, 0.01, 0, 0.02, 0.12];
-export const MOBILE_SHIFT_Y = [0.12, 0.13, 0.13, 0.13, 0.13, 0.13, 0.2];
+export const MOBILE_SHIFT_Y = [0.075, 0.1, 0.1, 0.1, 0.11, 0.1, 0.175];
 
 export const WALL = ["#ece2cf", "#f2b62c", "#f1c3ba", "#86ade2", "#23895a", "#1d2c66", "#df3f2a"];
 export const INK = ["#1b1a17", "#1b1a17", "#1b1a17", "#10192e", "#f8f2e4", "#f4ecd8", "#fff6e6"];

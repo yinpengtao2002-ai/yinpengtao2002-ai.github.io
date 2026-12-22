@@ -13,10 +13,9 @@ const { SITE_URL, siteUrl, sitePageUrl } = await import("../src/lib/site/config.
 const { withoutTrailingSlash } = await import("../src/lib/site/paths.ts");
 const { default: sitemap } = await import("../src/app/sitemap.ts");
 const { financeModels } = await import("../src/lib/finance/modelRegistry.ts");
-const { hostedToolContent, findThinkingLabArticle, thinkingLabContent } = await import(
+const { hostedToolContent, thinkingLabContent } = await import(
   "../src/lib/data/thinkingLabContent.ts"
 );
-const { INTERNAL_ROUTE_CARDS } = await import("../src/lib/chatRouteCards.ts");
 
 const root = path.resolve(new URL("..", import.meta.url).pathname);
 
@@ -31,11 +30,11 @@ async function listSourceFiles(directory) {
 }
 
 function chromeOf(pathname) {
-  const { navigation, assistant, decorations } = getRouteChrome(pathname);
-  return { navigation, assistant, decorations };
+  const { navigation, decorations } = getRouteChrome(pathname);
+  return { navigation, decorations };
 }
 
-const HIDDEN = { navigation: false, assistant: false, decorations: false };
+const HIDDEN = { navigation: false, decorations: false };
 
 test("public pages get the full site chrome by default", () => {
   for (const pathname of ["/finance/", "/finance", "/thinking-lab/", "/thinking-lab"]) {
@@ -43,22 +42,22 @@ test("public pages get the full site chrome by default", () => {
   }
 });
 
-test("the homepage stage draws its own navigation and keeps the site assistant", () => {
+test("the homepage stage draws its own navigation", () => {
   for (const pathname of ["/", undefined, null, ""]) {
-    assert.deepEqual(chromeOf(pathname), { navigation: false, assistant: true, decorations: false }, String(pathname));
+    assert.deepEqual(chromeOf(pathname), { navigation: false, decorations: false }, String(pathname));
   }
 });
 
 test("full-screen finance workbenches swap site navigation and decorations for their own console", () => {
   for (const slug of ["margin-analysis"]) {
     for (const pathname of [`/finance/${slug}`, `/finance/${slug}/`]) {
-      assert.deepEqual(chromeOf(pathname), { navigation: false, assistant: true, decorations: false }, pathname);
+      assert.deepEqual(chromeOf(pathname), { navigation: false, decorations: false }, pathname);
     }
   }
 });
 
-test("study cards keep the site assistant for mobile visitors", () => {
-  assert.deepEqual(chromeOf("/tools/study-cards/"), { navigation: false, assistant: true, decorations: false });
+test("study cards hide the site navigation", () => {
+  assert.deepEqual(chromeOf("/tools/study-cards/"), { navigation: false, decorations: false });
 });
 
 test("immersive apps own the whole viewport", () => {
@@ -71,7 +70,7 @@ test("immersive apps own the whole viewport", () => {
 
 test("thinking lab articles hide site navigation but the index keeps it, with or without a trailing slash", () => {
   for (const article of ["/thinking-lab/moonlight-ferry/", "/thinking-lab/moonlight-ferry"]) {
-    assert.deepEqual(chromeOf(article), { navigation: false, assistant: true, decorations: true }, article);
+    assert.deepEqual(chromeOf(article), { navigation: false, decorations: true }, article);
   }
   assert.equal(getRouteChrome("/thinking-lab/").navigation, true);
   assert.equal(getRouteChrome("/thinking-lab").navigation, true);
@@ -96,7 +95,6 @@ test("the site shell reads route chrome from the registry instead of keeping its
     assert.doesNotMatch(source, /pathname\.startsWith\("\/(?:finance|tools|thinking-lab)\//);
   }
   assert.match(shell, /chrome\.decorations && <MouseTrail \/>/);
-  assert.match(shell, /chrome\.assistant && <ChatWidget \/>/);
   // Navigation stays mounted so its viewport profile survives route changes.
   assert.match(shell, /^\s*<SiteNavigation \/>/m);
 });
@@ -159,34 +157,6 @@ test("the production origin is defined once", async () => {
   assert.deepEqual(offenders, [], "use SITE_URL / siteUrl() from src/lib/site/config.ts");
 });
 
-test("chat route cards cover every finance model in the registry", () => {
-  for (const model of financeModels) {
-    const card = INTERNAL_ROUTE_CARDS[model.href];
-    assert.ok(card, `${model.slug} should have a chat route card`);
-    assert.equal(card.title, model.title);
-    assert.equal(card.description, model.summary);
-  }
-  assert.ok(INTERNAL_ROUTE_CARDS["/finance"]);
-  assert.ok(INTERNAL_ROUTE_CARDS["/thinking-lab"]);
-});
-
-test("article lookup is shared by the chat widget and the chat API", async () => {
-  const article = thinkingLabContent.find((item) => item.href.startsWith("/thinking-lab/"));
-  assert.ok(article, "fixture article should exist");
-
-  assert.equal(findThinkingLabArticle(article.href), article);
-  assert.equal(findThinkingLabArticle(`${article.href}/`), article);
-  for (const alias of article.aliases ?? []) {
-    assert.equal(findThinkingLabArticle(`/thinking-lab/${alias}/`), article);
-  }
-  assert.equal(findThinkingLabArticle("/tools/study-cards/"), undefined, "tools are not articles");
-  assert.equal(findThinkingLabArticle("/thinking-lab/"), undefined);
-  assert.equal(findThinkingLabArticle(null), undefined);
-
-  const widget = await readFile(path.join(root, "src/components/ChatWidget.tsx"), "utf8");
-  assert.match(widget, /findThinkingLabArticle\(pathname, thinkingContent\)/);
-});
-
 test("trailing slash normalization keeps the root", () => {
   assert.equal(withoutTrailingSlash("/"), "/");
   assert.equal(withoutTrailingSlash("/finance/"), "/finance");
@@ -196,7 +166,7 @@ test("trailing slash normalization keeps the root", () => {
 
 test("retired finance models redirect to the model library and leave no links behind", async () => {
   const nextConfig = await readFile(path.join(root, "next.config.ts"), "utf8");
-  const live = await Promise.all(["src/components/home/HomeStage.tsx", "src/lib/chatFallback.ts", "src/lib/chatRouteCards.ts", "src/lib/data/generated/content.ts"]
+  const live = await Promise.all(["src/components/home/HomeStage.tsx", "src/lib/data/generated/content.ts"]
     .map((file) => readFile(path.join(root, file), "utf8")));
   for (const slug of ["business-analysis", "monthly-trend", "profit-structure", "sensitivity-analysis", "finance-ai-assistant"]) {
     assert.ok(nextConfig.includes(`"/finance/${slug}"`), `${slug} should redirect`);

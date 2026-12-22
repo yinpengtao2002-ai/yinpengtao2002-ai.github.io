@@ -1,6 +1,5 @@
 // Relative import keeps this module loadable by `node --test` (the sitemap test imports it).
 import { thinkingContent, type ContentItem } from "./generated/content.ts";
-import { withoutTrailingSlash } from "../site/paths.ts";
 
 export const subtitleWorkbenchContent: ContentItem = {
   id: 9001,
@@ -52,21 +51,3 @@ export const thinkingLabContent: ContentItem[] = [
   ...hostedToolContent,
   ...thinkingContent,
 ];
-
-/**
- * Finds the Tools & Thinking article behind a pathname or legacy alias, with or
- * without the trailing slash. Shared by the chat widget and the chat API.
- */
-export function findThinkingLabArticle(
-  href: string | null | undefined,
-  items: ContentItem[] = thinkingLabContent,
-): ContentItem | undefined {
-  if (!href) return undefined;
-  const path = withoutTrailingSlash(href);
-  if (!path.startsWith("/thinking-lab/")) return undefined;
-
-  return items.find((item) => (
-    withoutTrailingSlash(item.href) === path ||
-    item.aliases?.some((alias) => `/thinking-lab/${alias}` === path)
-  ));
-}

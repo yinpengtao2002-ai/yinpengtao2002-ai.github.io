@@ -16,9 +16,13 @@
 
 .canvas {
   position: fixed;
-  inset: 0;
+  top: 0;
+  left: 0;
+  right: 0;
+  /* 手机地址栏收起后的高度，滚动时不变 */
+  height: 100vh;
+  height: 100lvh;
   opacity: 0;
-  transition: opacity 0.6s ease;
 }
 
 .canvas canvas {
@@ -181,7 +185,6 @@
   align-items: flex-end;
   justify-content: space-between;
   gap: 40px;
-  padding-bottom: max(6.5vh, 100px);
 }
 
 .more ul {
@@ -206,12 +209,12 @@
   margin-left: 6px;
 }
 
-/* 静态画面：3D 出来之前先看到它，出不来就一直用它 */
+/* 静态画面：3D 出来之前先看到它，出不来就一直用它。它盖在画布上面，3D 好了只淡掉它，画面不会闪白 */
 .poster {
   position: absolute;
   z-index: -1;
   inset: 0;
-  transition: opacity 0.6s ease;
+  transition: opacity 0.4s ease;
 }
 
 .preview {
@@ -222,6 +225,10 @@
   width: 100%;
   height: 100%;
   object-fit: cover;
+}
+
+.ball {
+  display: none;
 }
 
 .root[data-stage="on"] .poster {
@@ -255,22 +262,66 @@
     background-image: var(--tall);
   }
 
+  .ball {
+    position: absolute;
+    z-index: -1;
+    top: 0;
+    left: 50%;
+    display: block;
+    aspect-ratio: 1;
+    background-size: 100% 100%;
+    animation-timing-function: linear;
+    animation-iteration-count: infinite;
+    transition: opacity 0.4s ease, visibility 0.4s;
+  }
+
+  .root[data-stage="on"] .ball {
+    opacity: 0;
+    visibility: hidden;
+  }
+
+  .tip {
+    font-size: 13px;
+  }
+
   .nav {
-    top: 18px;
+    top: 8px;
     font-size: 15px;
   }
 
   .nav nav {
-    gap: 16px;
+    gap: 4px;
+    margin-right: -8px;
+  }
+
+  /* 手指点得准 */
+  .nav a {
+    padding: 10px 0;
+  }
+
+  .nav nav a {
+    padding: 10px 8px;
   }
 
   .scene {
     height: 165vh;
   }
 
-  /* 让开右下角的 AI 助手按钮 */
   .copy {
-    padding-bottom: calc(max(5vh, 86px) + env(safe-area-inset-bottom, 0px));
+    padding-bottom: calc(max(5svh, 30px) + env(safe-area-inset-bottom, 0px));
+  }
+
+  .copy p {
+    margin-top: 14px;
+    /* 断行已经手工排好；Safari 的 pretty 会把放得下的一行也拆开 */
+    text-wrap: wrap;
+    font-size: clamp(14px, 4.25vw, 18px);
+  }
+
+  .copy p a,
+  .more li a {
+    display: inline-block;
+    padding: 7px 0;
   }
 
   .copy h1 {
@@ -285,15 +336,26 @@
   }
 
   .more ul {
-    column-gap: 20px;
+    display: grid;
+    grid-template-rows: repeat(3, auto);
+    grid-auto-flow: column;
+    gap: 0 28px;
     font-size: 16px;
-    line-height: 1.9;
+    line-height: 1.6;
+  }
+
+  .more li small {
+    font-size: 12px;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .canvas,
-  .poster {
+  .poster,
+  .ball {
     transition: none;
+  }
+
+  .ball {
+    animation-play-state: paused;
   }
 }

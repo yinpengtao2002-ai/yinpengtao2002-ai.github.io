@@ -48,6 +48,8 @@ await page.addInitScript(() => {
 });
 await page.goto(url);
 await page.waitForSelector("[data-stage-canvas] canvas", { state: "attached" });
+// 着色器在后台编译，画出第一帧才算准备好
+await page.waitForFunction(() => { window.advance(1); return Boolean(document.querySelector('[data-stage="on"]')); });
 await page.addStyleTag({ content: "body * { visibility: hidden } [data-stage-canvas], [data-stage-canvas] canvas, [data-stage-tip], [data-stage-tip] * { visibility: visible } [data-stage-canvas] { opacity: 1 !important; transition: none !important }" });
 
 const step = (at, frames = 2) => page.evaluate(([position, count]) => {

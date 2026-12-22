@@ -3,7 +3,7 @@ import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment
 import { createBackdropGeometry, createBlockGeometries, createTray } from "./blocks.js";
 import { createLightPattern } from "./light.js";
 import {
-    BRIDGE_HOPS, BRIDGE_LABELS, CAMERAS, CHART_KINDS, chartPose, heroHops, INK, LETTERS, LIGHTS, MOBILE_DISTANCE, MOBILE_SHIFT_Y, SCENE, scenePoses, SHIFT_X, SHIFT_Y, WALL,
+    BRIDGE_HOPS, BRIDGE_LABELS, CAMERAS, CHART_KINDS, chartPose, HERO_HOP, heroHops, hopAlong, INK, LETTERS, LIGHTS, MOBILE_DISTANCE, MOBILE_SHIFT_Y, SCENE, scenePoses, SHIFT_X, SHIFT_Y, WALL,
 } from "./poses.js";
 import { clamp, ease, fadeSections, lerp, MOBILE_WIDTH, resetStage, scrollTarget, wallProgress } from "./shared.js";
 
@@ -18,9 +18,13 @@ const Z_AXIS = new THREE.Vector3(0, 0, 1);
 /**
  * 四档画质：[最高像素比, 主灯阴影图, 光斑图, 软阴影, 补光也投影子]。
  * 跑不动就往下换；最后一档还慢就交给录好的动画（film.js）。
+ * 手机屏幕小，阴影图减半看不出差别，像素比则要保住，不然一眼就糊。
  */
-const TIERS = [[2, 2048, 1024, true, true], [1.25, 1024, 768, true, true], [1, 1024, 512, false, false], [0.55, 512, 256, false, false]];
-const LAST_TIER = TIERS.length - 1;
+const DESKTOP_TIERS = [[2, 2048, 1024, true, true], [1.25, 1024, 768, true, true], [1, 1024, 512, false, false], [0.55, 512, 256, false, false]];
+const PHONE_TIERS = [[2, 1024, 768, true, true], [1.6, 1024, 512, true, false], [1.25, 512, 512, false, false], [1, 512, 256, false, false]];
+const LAST_TIER = DESKTOP_TIERS.length - 1;
+/** 画面淡入要多久（秒，和 HomeStage.module.css 一致）。这段时间里积木保持静态画面的样子，淡完才动起来。 */
+const REVEAL = 0.4;
 
 function noiseTexture(size, value) {
     const canvas = document.createElement("canvas");
@@ -114,8 +118,16 @@ export function mountHomeStage(root, onCrash) {
     scene.add(sun, sun.target, fill, bulb);
 
     // 墙：很淡的灰泥起伏
-    const waves = Array.from({ length: 14 }, () => [Math.round(Math.random() * 8 - 4), Math.round(Math.random() * 8 - 4), Math.random() * 6.3]);
-    const plaster = noiseTexture(512, (x, y) => 243 + waves.reduce((sum, [a, b, p]) => sum + Math.sin(((a * x + b * y) / 512) * 2 * PI + p), 0) * 1.1 + Math.random() * 9);
+    const waves = Array.from({ length: 14 }, () => {
+        const phase = Math.random() * 6.3;
+        // 波长都是 512 的整数分之一，先算好一圈再查表，手机上能省几十毫秒
+        return [Math.round(Math.random() * 8 - 4), Math.round(Math.random() * 8 - 4), Float32Array.from({ length: 512 }, (_, i) => Math.sin((i / 512) * 2 * PI + phase) * 1.1)];
+    });
+    const plaster = noiseTexture(512, (x, y) => {
+        let sum = 243 + Math.random() * 9;
+        for (const [a, b, wave] of waves) sum += wave[(a * x + b * y) & 511];
+        return sum;
+    });
     plaster.colorSpace = THREE.SRGBColorSpace;
     plaster.anisotropy = 8;
     const wall = new THREE.MeshStandardMaterial({ color: "#fff", roughness: 0.95, map: plaster });
@@ -169,20 +181,28 @@ export function mountHomeStage(root, onCrash) {
     const chart = { from: 0, to: 0, t: 1, drawn: true };
     function buildPoses() {
         poses = scenePoses(mobile).map(resolvePose);
-        chartPoses = CHART_KINDS.map((_, kind) => resolvePose(chartPose(kind)));
-        poses[SCENE.charts] = resolvePose(chartPose(chart.to));
+        chartPoses = CHART_KINDS.map((_, kind) => resolvePose(chartPose(kind, mobile)));
+        poses[SCENE.charts] = resolvePose(chartPose(chart.to, mobile));
         hops = heroHops(mobile);
     }
     chartFace.draw(CHART_KINDS[0]);
 
     // ---------- 尺寸和画质 ----------
-    let width = 1, height = 1, tier = 0, builtFor = "";
+    // 手机的地址栏会一收一放。画布按收起后的高度铺满（canvasHeight），构图按展开时的高度算（height），
+    // 两个都不随地址栏变，滚动时画面就不会跳，也不用重建画布。
+    let width = 1, height = 1, canvasHeight = 1, tier = 0, builtFor = "", drawnSize = "";
+    const tiers = () => (mobile ? PHONE_TIERS : DESKTOP_TIERS);
     function resize() {
         width = root.clientWidth || innerWidth;
-        height = innerHeight;
+        canvasHeight = host.clientHeight || innerHeight;
         mobile = width <= MOBILE_WIDTH;
-        renderer.setPixelRatio(Math.min(devicePixelRatio, TIERS[tier][0]));
-        renderer.setSize(width, height, false);
+        height = mobile ? sections[0].firstElementChild.clientHeight : canvasHeight;
+        const ratio = Math.min(devicePixelRatio, tiers()[tier][0]), size = `${width}x${canvasHeight}@${ratio}`;
+        if (size !== drawnSize) {
+            drawnSize = size;
+            renderer.setPixelRatio(ratio);
+            renderer.setSize(width, canvasHeight, false);
+        }
         camera.aspect = width / height;
         const shape = `${mobile}:${Math.max(1, width / height / 1.6).toFixed(1)}`;
         if (shape !== builtFor) {
@@ -192,7 +212,7 @@ export function mountHomeStage(root, onCrash) {
     }
     function setTier(next) {
         tier = next;
-        const [, shadowSize, patternSize, softShadow, fillShadow] = TIERS[tier];
+        const [, shadowSize, patternSize, softShadow, fillShadow] = tiers()[tier];
         renderer.shadowMap.type = softShadow ? THREE.VSMShadowMap : THREE.PCFShadowMap;
         for (const [light, size] of [[sun, shadowSize], [fill, shadowSize / 2]]) {
             light.shadow.mapSize.set(size, size);
@@ -214,7 +234,7 @@ export function mountHomeStage(root, onCrash) {
         if (!watching) return;
         if (document.hidden) { samples = []; sampleTime = 0; return; }
         warmup += ms;
-        if (warmup < 700) return;
+        if (warmup < 1200) return;
         samples.push(ms);
         sampleTime += ms;
         if (samples.length < 4 || sampleTime < 900) return;
@@ -232,6 +252,7 @@ export function mountHomeStage(root, onCrash) {
         // 真的跑不动：电脑换成录好的动画；手机没有动画版，二十几帧以上就继续跑
         else if (median > 45 || width > MOBILE_WIDTH) throw "slow"; // render() 接住后交给 onCrash
     }
+    resize();
     setTier(0);
     addEventListener("resize", resize, { signal: listeners.signal });
 
@@ -240,7 +261,7 @@ export function mountHomeStage(root, onCrash) {
     const atScene = (n) => Math.abs(current - n) < 0.12;
     const near = (n, w = 0.4) => ease(1 - Math.abs(current - n) / w);
     const mouse = new THREE.Vector2(), pointer = new THREE.Vector2(), ray = new THREE.Raycaster();
-    const toPointer = (e) => pointer.set((e.clientX / width) * 2 - 1, 1 - (e.clientY / height) * 2);
+    const toPointer = (e) => pointer.set((e.clientX / width) * 2 - 1, 1 - (e.clientY / canvasHeight) * 2);
     const pick = (from) => { ray.setFromCamera(from, camera); return ray.intersectObjects(blocks, false)[0]?.object || null; };
     const shot = { state: "idle", t: 0, x: 0, y: 0, keeper: 0, dive: 0, saved: false, taken: 0, scored: 0, cheer: 9, ball: new THREE.Vector3() };
     const goalPlane = new THREE.Plane(new THREE.Vector3(0, 0, 1), 1.5), hit = new THREE.Vector3();
@@ -300,12 +321,6 @@ export function mountHomeStage(root, onCrash) {
             live.s = lerp(a.s, b.s, t);
         });
     }
-    /** 小球沿着一串点一格一格跳。 */
-    function hopAlong(points, time, speed, high, back) {
-        const at = (time * speed) % points.length, i = Math.floor(at), next = (i + 1) % points.length, u = ease((at - i) * 1.4);
-        const [ax, ay] = points[i], [bx, by] = points[next];
-        return v1.set(lerp(ax, bx, u), lerp(ay, by, u) + 0.42 + Math.sin(PI * u) * (next ? high : back), 0);
-    }
     function updateShot(dt, weight, time) {
         shot.cheer += dt;
         if (shot.state !== "idle") {
@@ -359,17 +374,21 @@ export function mountHomeStage(root, onCrash) {
             const value = document.createElement("b");
             value.textContent = BRIDGE_LABELS[name][1];
             tip.replaceChildren(BRIDGE_LABELS[name][0], value);
-            tip.style.color = total ? "#fff" : "#1b1a17";
+            tip.style.color = total && !mobile ? "#fff" : "#1b1a17";
         }
-        const m = part[name], drop = total ? 0 : { d1: 0.45, d2: 0.25, d3: 0.55, d4: 0.35 }[name] + 0.18;
+        // 手机上柱子比字窄，总数写到柱子脚下
+        const inside = total && !mobile;
+        const m = part[name], drop = inside ? 0 : { A: 1.3, B: 1.7, d1: 0.45, d2: 0.25, d3: 0.55, d4: 0.35 }[name] + 0.18;
         v1.set(m.position.x, m.position.y - drop, m.position.z + 0.55).project(camera);
         v2.set(m.position.x + 1, m.position.y - drop, m.position.z + 0.55).project(camera);
-        const angle = Math.atan2((v1.y - v2.y) * height, (v2.x - v1.x) * width);
-        tip.style.transform = `translate(${((v1.x + 1) / 2) * width}px, ${((1 - v1.y) / 2) * height}px) translate(-50%, ${total ? "-50%" : "0"}) rotate(${angle}rad)`;
+        const angle = Math.atan2((v1.y - v2.y) * canvasHeight, (v2.x - v1.x) * width);
+        tip.style.transform = `translate(${((v1.x + 1) / 2) * width}px, ${((1 - v1.y) / 2) * canvasHeight}px) translate(-50%, ${inside ? "-50%" : "0"}) rotate(${angle}rad)`;
         tip.style.opacity = "1";
     }
 
-    let last = 0, frame = 0;
+    let last = 0, frame = 0, clock = -REVEAL, hopStart;
+    const themeColor = document.querySelector('meta[name="theme-color"]'), siteTheme = themeColor?.content;
+    let themed = -1;
     function crash(reason) {
         cancelAnimationFrame(frame);
         onCrash?.(reason);
@@ -384,7 +403,15 @@ export function mountHomeStage(root, onCrash) {
         }
     }
     function drawFrame(now) {
-        const ms = last ? now - last : 16, dt = Math.min(0.05, ms / 1000), time = still ? 0 : now / 1000;
+        const ms = last ? now - last : 16, dt = Math.min(0.05, ms / 1000);
+        if (last && !still) clock += dt;
+        const time = Math.max(0, clock);
+        // 手机上 3D 出来之前，小球已经用 CSS 在静态画面上跳了，从它现在的位置接着跳
+        if (hopStart === undefined) {
+            const hopping = still ? undefined : root.querySelector("[data-stage-ball]")?.getAnimations?.().find((animation) => animation.animationName === "hero-ball");
+            hopStart = hopping ? Number(hopping.currentTime) / 1000 : null;
+        }
+        const hopTime = hopStart === null ? time : hopStart + clock + REVEAL;
         last = now;
         watchFrameRate(ms);
 
@@ -397,6 +424,11 @@ export function mountHomeStage(root, onCrash) {
         // 墙的颜色和光
         wall.color.copy(wallColors[i]).lerp(wallColors[j], f);
         root.style.setProperty("--stage-bg", `#${wall.color.getHexString()}`);
+        // 手机浏览器的状态栏跟着墙面换色
+        if (themeColor && themed !== Math.round(current)) {
+            themed = Math.round(current);
+            themeColor.content = WALL[themed];
+        }
         color.copy(inkColors[i]).lerp(inkColors[j], ease((f - 0.3) / 0.4));
         root.style.setProperty("--stage-ink", `#${color.getHexString()}`);
         const { uT, uW, uWind } = pattern.uniforms;
@@ -408,15 +440,16 @@ export function mountHomeStage(root, onCrash) {
         scene.environmentIntensity = lerp(lights[i].ambient, lights[j].ambient, f);
         fill.intensity = lerp(lights[i].side, lights[j].side, f);
 
+        part.ball.visible = !root.stageHideBall; // 只给截图脚本用
         advanceChart(dt);
         for (const m of blocks) placeBlock(m, i, current - i);
 
         // 开场：球踩过字母，被踩的字母往下一沉
         const hero = near(SCENE.hero);
         if (hero > 0) {
-            part.ball.position.lerp(hopAlong(hops, time, 1.05, 1.1, 2.2), hero);
+            part.ball.position.lerp(v1.set(...hopAlong(hops, hopTime, HERO_HOP), 0), hero);
             if (!mobile) LETTERS.forEach((name, n) => {
-                const phase = (time * 1.05 - n + 5) % 5;
+                const phase = (time * HERO_HOP.speed - n + 5) % 5;
                 if (phase < 0.35) part[name].position.y -= Math.sin((phase / 0.35) * PI) * 0.04 * hero;
             });
         }
@@ -428,7 +461,7 @@ export function mountHomeStage(root, onCrash) {
             for (const name of CAR_PARTS) part[name].position.x += mouse.x * 0.35 * car;
         }
         const bridge = near(SCENE.bridge, 0.35);
-        if (bridge > 0) part.ball.position.lerp(hopAlong(BRIDGE_HOPS, time, 0.95, 0.75, 1.6), bridge);
+        if (bridge > 0) part.ball.position.lerp(v1.set(...hopAlong(BRIDGE_HOPS, time, { speed: 0.95, high: 0.75, back: 1.6 }), 0), bridge);
         const board = near(SCENE.charts, 0.5);
         chartFace.mesh.visible = board > 0.01;
         chartFace.mesh.material.opacity = board;
@@ -460,7 +493,7 @@ export function mountHomeStage(root, onCrash) {
         camera.position.set(v1.x + Math.sin(azimuth) * Math.cos(elevation) * distance, v1.y + Math.sin(elevation) * distance, v1.z + Math.cos(azimuth) * Math.cos(elevation) * distance);
         camera.lookAt(v1);
         const shiftY = mobile ? MOBILE_SHIFT_Y : SHIFT_Y;
-        camera.setViewOffset(width, height, mobile ? 0 : -width * lerp(SHIFT_X[i], SHIFT_X[j], f), height * lerp(shiftY[i], shiftY[j], f), width, height);
+        camera.setViewOffset(width, height, mobile ? 0 : -width * lerp(SHIFT_X[i], SHIFT_X[j], f), height * lerp(shiftY[i], shiftY[j], f), width, canvasHeight);
         camera.updateMatrixWorld();
 
         fadeSections(sections, current);
@@ -472,12 +505,17 @@ export function mountHomeStage(root, onCrash) {
         renderer.render(scene, camera);
         if (root.dataset.stage !== "on") root.dataset.stage = "on";
     }
-    frame = requestAnimationFrame(render);
+    // 着色器先在后台编译好再开始画，编译期间页面照样能滚动
+    renderer.toneMapping = THREE.NeutralToneMapping;
+    renderer.compileAsync(scene, camera).catch(() => {}).then(() => {
+        if (!listeners.signal.aborted) frame = requestAnimationFrame(render);
+    });
 
     return () => {
         cancelAnimationFrame(frame);
         listeners.abort();
         tip.style.opacity = "0";
+        if (themeColor) themeColor.content = siteTheme;
         scene.traverse((o) => {
             o.geometry?.dispose();
             if (!o.material) return;

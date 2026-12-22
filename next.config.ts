@@ -144,6 +144,11 @@ const nextConfig: NextConfig = {
         headers: denyFramingHeaders,
       },
       {
+        // 文件名不带版本号，所以只存一天，过期后先用旧的再到后台更新
+        source: "/:kind(images|videos)/home/:path*",
+        headers: [{ key: "Cache-Control", value: "public, max-age=86400, stale-while-revalidate=604800" }],
+      },
+      {
         source: "/tools/goalkeeper-landscape/:path*",
         headers: goalkeeperHeaders,
       },

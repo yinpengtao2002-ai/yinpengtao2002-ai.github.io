@@ -30,7 +30,7 @@
 | 部门预算看板 | `/design/` | `tool-sources/budget-dashboard/` → `public/design/index.html` | 已上线，模拟数据 |
 | 图表制作工具 | `/charts/` | `public/charts/index.html` | 已上线，虚构示例数据 |
 
-后三个是独立静态页面：登记项带 `standalone: true`，模型库用普通链接整页打开。`noindex: true` 的模型只进模型库和站内 AI 助手，不进 sitemap 和 llms.txt。
+后三个是独立静态页面：登记项带 `standalone: true`，模型库用普通链接整页打开。`noindex: true` 的模型只进模型库，不进 sitemap 和 llms.txt。
 
 ## 模型明细
 

@@ -1,12 +1,16 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useEffect, useRef, type CSSProperties, type MouseEvent, type ReactNode } from "react";
 import { siteConfig } from "@/lib/config/site";
 import { scrollToSection } from "@/lib/scroll";
 import { SITE_NAME_WITH_ZH } from "@/lib/site/config";
+import heroBall from "./stage/hero-ball.json";
 import heroPreview from "./stage/hero-preview.json";
 import styles from "./HomeStage.module.css";
+
+const StagePreload = dynamic(() => import("./stage/Loader.js"));
 
 const LINKEDIN_URL = "https://www.linkedin.com/in/lucasyin2002/";
 
@@ -27,7 +31,7 @@ const MORE_LINKS: Array<{ label: string; href: string; external?: boolean; note?
 
 const POSTERS = "/images/home/stage";
 
-/** 3D 出来之前（以及出不来时）的静态画面，由同一个场景截出来。 */
+/** 3D 出来之前（以及出不来时）的静态画面，就是 3D 的第一帧，构图和它完全一致。 */
 function Poster({ name, eager }: { name: string; eager?: boolean }) {
   return (
     <picture
@@ -35,8 +39,18 @@ function Poster({ name, eager }: { name: string; eager?: boolean }) {
       style={eager ? { "--wide": `url(${heroPreview.wide})`, "--tall": `url(${heroPreview.tall})` } as CSSProperties : undefined}
     >
       <source media="(max-width: 768px)" srcSet={`${POSTERS}/${name}-mobile.webp`} />
-      <img src={`${POSTERS}/${name}.webp`} alt="" loading={eager ? "eager" : "lazy"} fetchPriority={eager ? "high" : undefined} />
+      <img src={`${POSTERS}/${name}.webp`} alt="" loading={eager ? "eager" : "lazy"} fetchPriority={eager ? "high" : "low"} />
     </picture>
+  );
+}
+
+/** 手机上 3D 下载完之前，小球先在静态画面上跳。路线和 3D 里完全一样，3D 出来后从同一个位置接着跳。 */
+function HeroBall() {
+  return (
+    <>
+      <style>{heroBall.keyframes}</style>
+      <span className={styles.ball} style={{ backgroundImage: `url(${heroBall.image})`, height: heroBall.size, animationName: "hero-ball", animationDuration: heroBall.duration }} data-stage-ball aria-hidden="true" />
+    </>
   );
 }
 
@@ -80,9 +94,9 @@ export default function HomeStage() {
       if (canPlayFilm()) dispose = mountHomeFilm(root, showPosters);
       else showPosters();
     };
-    // three.js 只在有显卡加速的电脑和手机上、首屏文字出来之后才下载。
+    // three.js 随 HTML 预加载（StagePreload），首屏文字出来之后才启动。
     const startScene = async () => {
-      const { mountHomeStage } = await import("./stage/scene.js");
+      const { mountHomeStage } = await import("./stage/Loader.js");
       if (cancelled) return;
       dispose = mountHomeStage(root, (reason: unknown) => {
         stop();
@@ -114,6 +128,7 @@ export default function HomeStage() {
 
   return (
     <div ref={rootRef} className={styles.root}>
+      <StagePreload />
       <div className={styles.canvas} data-stage-canvas aria-hidden="true" />
       <header className={styles.nav}>
         <a href="#home" onClick={(event) => jumpTo(event, "home")}>Lucas Yin</a>
@@ -128,6 +143,7 @@ export default function HomeStage() {
       <section id="home" className={styles.scene}>
         <div className={styles.copy}>
           <Poster name="hero" eager />
+          <HeroBall />
           <h1><span className={styles.name}>Lucas Yin</span>财务 BP。<br />做财务模型，也做 AI 小工具。</h1>
         </div>
       </section>

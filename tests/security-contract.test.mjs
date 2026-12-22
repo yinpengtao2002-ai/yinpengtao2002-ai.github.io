@@ -89,7 +89,6 @@ test("subtitle workbench no longer needs an external iframe exception", async ()
 
 test("AI-facing API routes apply abuse-control rate limits before provider calls", async () => {
   const routeFiles = [
-    "src/app/api/chat/route.ts",
     "src/app/api/tools/study-cards/route.ts",
     "src/app/api/tools/study-cards/pronunciation/route.ts",
   ];

@@ -6,6 +6,8 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import { chromium } from "@playwright/test";
 import sharp from "sharp";
+import { PerspectiveCamera, Vector3 } from "three";
+import { CAMERAS, HERO_HOP, heroHops, hopAlong, MOBILE_DISTANCE, MOBILE_SHIFT_Y } from "../src/components/home/stage/poses.js";
 
 const NAMES = ["hero", "car", "bridge", "charts", "goal", "contact", "more"];
 const OUT = new URL("../public/images/home/stage/", import.meta.url);
@@ -13,8 +15,10 @@ const url = process.argv[2] ?? "http://127.0.0.1:3100/?stage=3d";
 
 await mkdir(OUT, { recursive: true });
 const browser = await chromium.launch({ channel: "chrome", args: ["--use-angle=metal", "--ignore-gpu-blocklist"] });
-for (const [suffix, width, height, scale] of [["", 1600, 1000, 1], ["-mobile", 390, 844, 2]]) {
-  const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: scale });
+// 手机版只按高度构图，所以截宽一些，任何手机按高度铺满都和 3D 对得上。
+// 减少动态模式会让 3D 停在第 0 秒，也就是它亮相时的样子。
+for (const [suffix, width, height, scale, quality] of [["", 1600, 1000, 1.25, 80], ["-mobile", 640, 844, 2, 76]]) {
+  const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: scale, reducedMotion: "reduce" });
   await page.goto(url);
   await page.waitForSelector('[data-stage="on"]');
   // 只留画布：文字、导航、助手按钮由页面自己画
@@ -25,7 +29,13 @@ for (const [suffix, width, height, scale] of [["", 1600, 1000, 1], ["-mobile", 3
       scrollTo(0, top + (i ? innerHeight * 0.05 : 0));
     }, index);
     await page.waitForTimeout(1800);
-    const { size } = await sharp(await page.screenshot()).webp({ quality: 80 }).toFile(new URL(`${name}${suffix}.webp`, OUT).pathname);
+    if (suffix && !index) {
+      // 手机首屏的小球单独存，画面里不留
+      await saveHeroBall(await page.screenshot(), width, height, scale);
+      await page.evaluate(() => { document.querySelector("[data-stage]").stageHideBall = true; });
+      await page.waitForTimeout(300);
+    }
+    const { size } = await sharp(await page.screenshot()).webp({ quality }).toFile(new URL(`${name}${suffix}.webp`, OUT).pathname);
     console.log(`${name}${suffix}`, `${Math.round(size / 1024)} KB`);
   }
   await page.close();
@@ -39,3 +49,39 @@ const preview = async (file) => {
 };
 const previews = { wide: await preview("hero.webp"), tall: await preview("hero-mobile.webp") };
 await writeFile(new URL("../src/components/home/stage/hero-preview.json", import.meta.url), `${JSON.stringify(previews, null, 2)}\n`);
+
+/** 小球的图片，以及它在 3D 里每一刻落在屏幕哪里（CSS 关键帧，单位是小球自己的大小，所以任何屏幕都对得上）。 */
+async function saveHeroBall(screenshot, width, height, scale) {
+  const camera = new PerspectiveCamera(26, width / height, 1, 260);
+  const [azimuth, elevation, , x, y, z] = CAMERAS[0], distance = MOBILE_DISTANCE[0], rad = Math.PI / 180;
+  camera.position.set(
+    x + Math.sin(azimuth * rad) * Math.cos(elevation * rad) * distance,
+    y + Math.sin(elevation * rad) * distance,
+    z + Math.cos(azimuth * rad) * Math.cos(elevation * rad) * distance,
+  );
+  camera.lookAt(x, y, z);
+  camera.setViewOffset(width, height, 0, height * MOBILE_SHIFT_Y[0], width, height);
+  camera.updateMatrixWorld();
+  const hops = heroHops(true), seconds = hops.length / HERO_HOP.speed, FRAMES = 75;
+  const place = (time) => {
+    const point = new Vector3(...hopAlong(hops, time, HERO_HOP), 0).project(camera);
+    return [(point.x * width) / 2, ((1 - point.y) * height) / 2];
+  };
+  const radius = (height / 2 / Math.tan(13 * rad)) * 0.42 / distance, size = radius * 2;
+  const percent = (value) => `${((value / size) * 100).toFixed(1)}%`;
+  const steps = Array.from({ length: FRAMES + 1 }, (_, i) => {
+    const [left, top] = place((i / FRAMES) * seconds * (1 - 1e-9));
+    return `${((i / FRAMES) * 100).toFixed(2)}%{transform:translate(${percent(left - radius)},${percent(top - radius)})}`;
+  });
+  const [left, top] = place(0), pixels = Math.round(size * scale);
+  const mask = Buffer.from(`<svg width="${pixels}" height="${pixels}"><circle cx="50%" cy="50%" r="${pixels / 2 - 0.6}"/></svg>`);
+  const ball = await sharp(screenshot)
+    .extract({ left: Math.round((width / 2 + left - radius) * scale), top: Math.round((top - radius) * scale), width: pixels, height: pixels })
+    .ensureAlpha().composite([{ input: mask, blend: "dest-in" }]).webp({ quality: 85 }).toBuffer();
+  await writeFile(new URL("../src/components/home/stage/hero-ball.json", import.meta.url), `${JSON.stringify({
+    image: `data:image/webp;base64,${ball.toString("base64")}`,
+    size: `${((size / height) * 100).toFixed(3)}%`,
+    duration: `${seconds.toFixed(4)}s`,
+    keyframes: `@keyframes hero-ball{${steps.join("")}}`,
+  }, null, 2)}\n`);
+}

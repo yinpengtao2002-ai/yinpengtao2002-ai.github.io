@@ -37,7 +37,7 @@ test("AI vocabulary card tool is exposed as an independent tool route", async ()
   const { getRouteChrome } = await import("../src/lib/site/route-chrome.ts");
   const { sitePageUrl } = await import("../src/lib/site/config.ts");
   assert.ok(buildSitemap().some((entry) => entry.url === sitePageUrl("/tools/study-cards")));
-  assert.deepEqual({ ...getRouteChrome("/tools/study-cards/") }, { navigation: false, assistant: true, decorations: false });
+  assert.deepEqual({ ...getRouteChrome("/tools/study-cards/") }, { navigation: false, decorations: false });
 });
 
 test("AI vocabulary card results use a one-card spaced-memory flow", async () => {

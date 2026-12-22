@@ -150,11 +150,8 @@ function getUpstreamErrorMessage(error: unknown, options: ProviderCallOptions) {
   return "AI provider request failed.";
 }
 
-/**
- * The one place that shapes an OpenAI-compatible chat completions request.
- * Both the JSON calls below and the streaming chat (streamProvider.ts) use it.
- */
-export function providerRequestInit(
+/** The one place that shapes an OpenAI-compatible chat completions request. */
+function providerRequestInit(
   provider: ChatProvider,
   body: Record<string, unknown>,
   { accept, signal }: { accept: string; signal: AbortSignal },

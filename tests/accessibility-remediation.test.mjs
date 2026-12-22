@@ -37,15 +37,6 @@ test("mobile site navigation manages focus, Escape, dynamic labels, and current 
   assert.match(source, /aria-current=\{active \? "page" : undefined\}/);
 });
 
-test("chat streaming text is silent until one completion announcement", async () => {
-  const source = await readFile(path.join(root, "src/components/ChatWidget.tsx"), "utf8");
-  const messagesRegion = source.match(/ref=\{messagesContainerRef\}([\s\S]*?)<AnimatePresence/);
-  assert.ok(messagesRegion);
-  assert.doesNotMatch(messagesRegion[1], /aria-live=/);
-  assert.match(source, /setCompletionAnnouncement\("回复已完成"\)/);
-  assert.match(source, /aria-live="polite"[\s\S]*\{completionAnnouncement\}/);
-});
-
 test("finance dimension order exposes keyboard moves and polite status updates", async () => {
   const marginHtml = await readFile(path.join(root, "public/tools/margin-analysis/index.html"), "utf8");
   const marginEngine = await readFile(path.join(root, "public/tools/margin-analysis/app.js"), "utf8");

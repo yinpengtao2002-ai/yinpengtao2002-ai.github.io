@@ -32,16 +32,13 @@ Read `docs/architecture.md` first: it maps the layers, the single sources of tru
 
 - `/checkmi/`: the user-requested standalone BC economics dashboard, served from `public/checkmi/` by a rewrite. Since 2026-12-22 it has its own homepage screen at the user's request; still noindex and out of the sitemap. Keep the separate upstream source and business documentation; follow `docs/checkmi-maintenance.md` and `docs/checkmi-release.json` for validated asset updates. This explicit route-only request overrides the usual finance card/back-button/shell conventions for this tool. Do not change its original BC ledger to the site's FBP assumptions.
 
-- `src/app/page.tsx`: homepage. `src/components/home/HomeStage.tsx` holds the text and links (one section per screen); `src/components/home/stage/` holds the three.js toy-block stage. `poses.js` lists every screen's layout, wall colour, light and camera in the same order as the sections. Computers without graphics acceleration play recordings of the same stage (`film.js`, `public/videos/home/`), and still pictures (`public/images/home/stage/`) cover loading and failures; after changing the stage, regenerate both with `scripts/capture-home-posters.mjs` and `scripts/capture-home-film.mjs`. `/?stage=3d` and `/?stage=film` force one version.
+- `src/app/page.tsx`: homepage. `src/components/home/HomeStage.tsx` holds the text and links (one section per screen); `src/components/home/stage/` holds the three.js toy-block stage. `poses.js` lists every screen's layout, wall colour, light and camera in the same order as the sections. Computers without graphics acceleration play recordings of the same stage (`film.js`, `public/videos/home/`), and still pictures (`public/images/home/stage/`) cover loading and failures; after changing the stage, regenerate both with `scripts/capture-home-posters.mjs` and `scripts/capture-home-film.mjs`. `/?stage=3d` and `/?stage=film` force one version. The still pictures are the first 3D frame with identical framing; on phones the framing depends only on the height of the visible screen, and the opening ball hops in CSS (`hero-ball.json`, written by the poster script) until 3D takes over from the same position. `stage/Loader.js` is rendered through `next/dynamic` so the 3D script is preloaded from the HTML.
 - `/charts/`: the user's own single-file chart tool, served from `public/charts/index.html` by a rewrite. Replace the file as a whole; do not edit it in place.
 - `src/app/layout.tsx`: site metadata and global shell.
 - `src/app/finance/page.tsx`: finance model listing page.
-- `src/app/api/chat/route.ts`: thin transport for the site AI assistant (rate limit, validation, page context, stream). The prompt lives in `src/lib/ai/site-assistant-prompt.ts`; provider failover and SSE re-encoding live in `src/lib/ai/streamProvider.ts`.
-- `src/lib/site/route-chrome.ts`: the only place that decides whether a route shows site navigation, the site AI assistant, and decorations such as the mouse trail. `ClientShell` and `SiteNavigation` read it; do not add path lists to components.
+- `src/lib/site/route-chrome.ts`: the only place that decides whether a route shows site navigation and decorations such as the mouse trail. `ClientShell` and `SiteNavigation` read it; do not add path lists to components.
 - `src/lib/site/config.ts`: canonical origin (`SITE_URL`, `siteUrl()`); never hard-code `https://yinpengtao.cn` elsewhere.
-- `src/components/ChatWidget.tsx`: floating AI assistant, including mobile sheet/fullscreen behavior.
 - `src/components/finance/ToolBackButton.tsx`: shared back button for full-screen tools.
-- `src/lib/chatFallback.ts`: local fallback responses when upstream AI is unavailable.
 - `src/lib/data/generated/content.ts`: generated article/model index. Do not edit by hand.
 - `content/`: local Markdown content sources used by `scripts/generate-content.js`.
 - `docs/finance-model-inventory.md`: 财务模型清单，记录模型路由、源码、图表和交互模式。每次财务模型内容变化都要同步更新。
@@ -90,25 +87,22 @@ Current models:
 ## Behavior Rules To Preserve
 
 - Back buttons should use `router.back()` when browser history exists, with a sensible fallback.
-- Which global UI a route gets (navigation, assistant, decorations) is data in `src/lib/site/route-chrome.ts`. Full-screen finance workbenches hide navigation and decorations but keep the assistant; immersive apps hide everything; thinking-lab articles hide navigation only.
-- Mobile AI links to internal pages should close the AI panel so the destination page is not covered.
-- Desktop AI should remain a side/floating assistant where possible.
+- Which global UI a route gets (navigation, decorations) is data in `src/lib/site/route-chrome.ts`. Full-screen finance workbenches and immersive apps hide both; thinking-lab articles hide navigation only.
 - The public site is intentionally single-theme light mode. Do not reintroduce a dark-mode toggle or `data-theme="dark"` styling unless the user explicitly asks for it.
 - Do not revert user changes or generated work unless the user explicitly asks.
 - Keep mobile and desktop in one responsive implementation when feasible.
 
-## AI Assistant Configuration
+## AI Configuration
 
-- `/api/chat` and `/api/tools/study-cards` share `src/lib/ai/providers.ts`. Chat-completions requests are shaped once by `providerRequestInit` in `src/lib/ai/callProvider.ts`; JSON answers use `callFirstConfiguredProvider`, streamed answers use `openFirstProviderStream` + `createSiteSseStream`.
+- The site AI assistant (floating button, `ChatWidget`, `/api/chat`) was removed at the user's request; do not bring it back unless asked. `git log -- src/components/ChatWidget.tsx` finds the last version.
+- `/api/tools/study-cards` is the only AI feature left and reads `src/lib/ai/providers.ts`. Chat-completions requests are shaped once by `providerRequestInit` in `src/lib/ai/callProvider.ts`; answers use `callFirstConfiguredProvider`.
 - The primary provider is GPT (`gpt-5.5`) through `AI_PRIMARY_API_KEY`, `AI_PRIMARY_API_URL`, and optional `AI_PRIMARY_MODEL`; the default URL is `https://api.dstopology.com`, normalized to `/v1/chat/completions`.
 - DeepSeek (`deepseek-v4-pro`) stays as the fallback model and requires its own `DEEPSEEK_API_KEY`; it uses `DEEPSEEK_API_URL`, defaulting to `https://api.deepseek.com/chat/completions`.
 - Provider order defaults to `primary,deepseek` and can be overridden explicitly with `AI_PROVIDER_ORDER`.
 - Production public AI routes use Upstash when `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN` are configured, but fall back to process memory limiting when they are missing or temporarily unavailable. Strict access-code routes can set `requirePersistentBackend: true` and still fail closed.
 - Do not hard-code real AI secrets in the repo. Configure production keys in Vercel environment variables.
 - Do not reintroduce the old generic fallback variables (`CHAT_API_URL` / `CHAT_API_KEY`); that key path is deprecated.
-- Local development chat falls back to local content unless `.env.local` provides at least one provider key.
 - On 2026-04-28, `z-ai/glm-5.1` and `z-ai/glm5` timed out through 8848AI, so do not restore them as defaults without retesting.
-- Keep fallback wording user-facing; avoid phrases like "站内索引" unless deliberately exposing implementation details.
 
 ## Markdown Inventory
 
@@ -132,4 +126,4 @@ Do not delete stale Markdown files without explicit user confirmation.
 - Keep finance tools scoped to their own route folders. Shared utilities are fine, but avoid cross-tool globals that can leak between full-screen tool pages.
 - There is no `middleware.ts` (deprecated in Next 16) and no private API any more. If one is added, authorize every request inside its Route Handler.
 - Modules that tests import must stay loadable by plain `node --test`: relative imports with `.ts` extensions, `import type` for types, and `with { type: "json" }` for JSON. `@/` aliases only work under the bundler.
-- Prefer behavior tests (import the module, call the handler with a mocked `fetch`) over regex assertions on source text; see `tests/site-registry.test.mjs` and `tests/site-assistant-chat.test.mjs`.
+- Prefer behavior tests (import the module, call the handler with a mocked `fetch`) over regex assertions on source text; see `tests/site-registry.test.mjs` and `tests/ai-provider-call-contract.test.mjs`.

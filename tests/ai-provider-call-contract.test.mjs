@@ -157,36 +157,16 @@ test("an early transient failure may use a configured fallback before the deadli
   assert.deepEqual(calls, ["primary", "backup"]);
 });
 
-test("deployed AI routes opt into client cancellation on Vercel", async () => {
+test("the deployed AI route opts into client cancellation on Vercel", async () => {
   const config = JSON.parse(await readProjectFile("vercel.json"));
-  for (const path of ["chat", "tools/study-cards"]) {
-    const file = `src/app/api/${path}/route.ts`;
-    assert.equal(config.functions[file]?.supportsCancellation, true);
-    assert.match(await readProjectFile(file), /req\.signal/);
-  }
+  const file = "src/app/api/tools/study-cards/route.ts";
+  assert.equal(config.functions[file]?.supportsCancellation, true);
+  assert.match(await readProjectFile(file), /req\.signal/);
 });
 
-test("provider SSE requires a completion marker and distinguishes truncated text", async () => {
-  const { createProviderSseDecoder } = await import("../src/lib/ai/sse.ts");
-  const encode = (data) => new TextEncoder().encode(`data: ${typeof data === "string" ? data : JSON.stringify(data)}\n\n`);
-  const stop = (reason) => ({ choices: [{ finish_reason: reason }] });
-  for (const [frames, complete] of [
-    [["[DONE]"], true], [[stop("stop")], true], [[], false],
-    [[stop("length"), "[DONE]"], false], [[{ error: { message: "upstream" } }, "[DONE]"], false],
-  ]) {
-    const text = [];
-    const decoder = createProviderSseDecoder((s) => text.push(s));
-    decoder.push(encode({ choices: [{ delta: { content: "一段文字" } }] }));
-    for (const frame of frames) decoder.push(encode(frame));
-    assert.equal(decoder.finish(), complete);
-    assert.deepEqual(text, ["一段文字"]);
-  }
-});
-
-test("compatible JSON chat routes use the shared provider helper", async () => {
+test("the study card route uses the shared provider helper", async () => {
   const helper = await readProjectFile("src/lib/ai/callProvider.ts");
   const studyCardsRoute = await readProjectFile("src/app/api/tools/study-cards/route.ts");
-  const chatRoute = await readProjectFile("src/app/api/chat/route.ts");
   const pronunciationRoute = await readProjectFile("src/app/api/tools/study-cards/pronunciation/route.ts");
 
   assert.match(helper, /export async function callFirstConfiguredProvider/);
@@ -198,13 +178,6 @@ test("compatible JSON chat routes use the shared provider helper", async () => {
   assert.doesNotMatch(studyCardsRoute, /function extractJsonObject\(/);
   assert.doesNotMatch(studyCardsRoute, /function hasConfiguredProvider\(/);
 
-  // The streaming chat route goes through the shared stream helper, which reuses the same
-  // request shape as callProvider (tests/site-assistant-chat.test.mjs covers its behavior).
-  const streamHelper = await readProjectFile("src/lib/ai/streamProvider.ts");
-  assert.match(chatRoute, /openFirstProviderStream/);
-  assert.doesNotMatch(chatRoute, /await fetch\(/);
-  assert.match(streamHelper, /providerRequestInit/);
-  assert.match(streamHelper, /stream:\s*true/);
   assert.match(pronunciationRoute, /response_format:\s*"mp3"/);
   assert.doesNotMatch(pronunciationRoute, /callProvider\.ts|@\/lib\/ai\/callProvider/);
 });

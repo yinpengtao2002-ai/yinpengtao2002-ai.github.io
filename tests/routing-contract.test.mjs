@@ -65,7 +65,7 @@ test("subtitle workbench route opens the hosted app directly instead of embeddin
   assert.match(thinkingLabContent, /href:\s*"\/tools\/subtitle-workbench"/);
   assert.match(thinkingLabContent, /title:\s*"视频字幕与总结工作台"/);
   assert.doesNotMatch(thinkingClient, /thinking-tool-entry/);
-  assert.deepEqual({ ...getRouteChrome("/tools/subtitle-workbench/") }, { navigation: false, assistant: false, decorations: false });
+  assert.deepEqual({ ...getRouteChrome("/tools/subtitle-workbench/") }, { navigation: false, decorations: false });
 });
 
 test("margin analysis iframe carries a static asset version", () => {
@@ -238,7 +238,7 @@ test("goalkeeper landscape game is exposed as a thinking lab tool", async () => 
   assert.match(thinkingLabContent, /title:\s*"守门小游戏"/);
   assert.match(thinkingClient, /\"goalkeeper-landscape\":\s*Gamepad2/);
   assert.match(thinkingClient, /横屏守门挑战/);
-  assert.deepEqual({ ...getRouteChrome("/tools/goalkeeper-landscape/") }, { navigation: false, assistant: false, decorations: false });
+  assert.deepEqual({ ...getRouteChrome("/tools/goalkeeper-landscape/") }, { navigation: false, decorations: false });
   assert.ok(sitemapUrls.includes(sitePageUrl("/tools/goalkeeper-landscape")));
   assert.match(gameIndex, /\/tools\/goalkeeper-landscape\/assets\/index--fqFYtgU\.js/);
   assert.match(gameIndex, /\/tools\/goalkeeper-landscape\/assets\/index-DZ87Sdmf\.css/);
