@@ -1,10 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, type MouseEvent, type ReactNode } from "react";
+import { useEffect, useRef, type CSSProperties, type MouseEvent, type ReactNode } from "react";
 import { siteConfig } from "@/lib/config/site";
 import { scrollToSection } from "@/lib/scroll";
 import { SITE_NAME_WITH_ZH } from "@/lib/site/config";
+import heroPreview from "./stage/hero-preview.json";
 import styles from "./HomeStage.module.css";
 
 const LINKEDIN_URL = "https://www.linkedin.com/in/lucasyin2002/";
@@ -33,9 +34,12 @@ const POSTERS = "/images/home/stage";
 /** 3D 出来之前（以及出不来时）的静态画面，由同一个场景截出来。 */
 function Poster({ name, eager }: { name: string; eager?: boolean }) {
   return (
-    <picture className={styles.poster}>
+    <picture
+      className={`${styles.poster} ${eager ? styles.preview : ""}`}
+      style={eager ? { "--wide": `url(${heroPreview.wide})`, "--tall": `url(${heroPreview.tall})` } as CSSProperties : undefined}
+    >
       <source media="(max-width: 768px)" srcSet={`${POSTERS}/${name}-mobile.webp`} />
-      <img src={`${POSTERS}/${name}.webp`} alt="" loading={eager ? "eager" : "lazy"} fetchPriority={eager ? "high" : undefined} decoding="async" />
+      <img src={`${POSTERS}/${name}.webp`} alt="" loading={eager ? "eager" : "lazy"} fetchPriority={eager ? "high" : undefined} />
     </picture>
   );
 }

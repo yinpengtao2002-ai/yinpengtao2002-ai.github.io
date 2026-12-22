@@ -198,6 +198,10 @@
   transition: opacity 0.6s ease;
 }
 
+.preview {
+  background: var(--wide) center / cover;
+}
+
 .poster img {
   width: 100%;
   height: 100%;
@@ -231,6 +235,10 @@
 .scene:nth-of-type(7) { --scene-bg: #df3f2a; --scene-ink: #fff6e6; }
 
 @media (max-width: 768px) {
+  .preview {
+    background-image: var(--tall);
+  }
+
   .nav {
     top: 18px;
     font-size: 15px;

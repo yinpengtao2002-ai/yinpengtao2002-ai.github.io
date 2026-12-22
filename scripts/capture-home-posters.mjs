@@ -3,7 +3,7 @@
  *   npm run build && npm run start -- -p 3100
  *   node scripts/capture-home-posters.mjs
  */
-import { mkdir } from "node:fs/promises";
+import { mkdir, writeFile } from "node:fs/promises";
 import { chromium } from "@playwright/test";
 import sharp from "sharp";
 
@@ -31,3 +31,11 @@ for (const [suffix, width, height, scale] of [["", 1600, 1000, 1], ["-mobile", 3
   await page.close();
 }
 await browser.close();
+
+// 首屏的模糊预览直接写进 HTML，图片下载完之前也不会是空的
+const preview = async (file) => {
+  const data = await sharp(new URL(file, OUT).pathname).resize({ width: 40 }).webp({ quality: 45 }).toBuffer();
+  return `data:image/webp;base64,${data.toString("base64")}`;
+};
+const previews = { wide: await preview("hero.webp"), tall: await preview("hero-mobile.webp") };
+await writeFile(new URL("../src/components/home/stage/hero-preview.json", import.meta.url), `${JSON.stringify(previews, null, 2)}\n`);
