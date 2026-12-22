@@ -5,7 +5,7 @@ import ClientShell from "@/components/ClientShell";
 import PageTransition from "@/components/layout/PageTransition";
 import { SITE_DESCRIPTION, SITE_NAME_WITH_ZH, SITE_NAME_ZH, SITE_URL } from "@/lib/site/config";
 
-const HOME_TITLE = `${SITE_NAME_WITH_ZH} | Financial Modeling & AI`;
+const HOME_TITLE = `${SITE_NAME_WITH_ZH}｜财务模型与 AI 工具`;
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),

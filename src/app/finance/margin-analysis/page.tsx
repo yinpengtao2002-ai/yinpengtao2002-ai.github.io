@@ -1,5 +1,10 @@
 import type { Metadata } from "next";
 import ToolBackButton from "@/components/finance/ToolBackButton";
+import JsonLd from "@/components/seo/JsonLd";
+import { financeModels } from "@/lib/finance/modelRegistry";
+import { dateUpdateMeta, webApplicationJsonLd } from "@/lib/site/structuredData";
+
+const model = financeModels.find((item) => item.slug === "margin-analysis")!;
 
 const MARGIN_ANALYSIS_TOOL_VERSION = "20261129-upload-fields";
 
@@ -7,6 +12,7 @@ export const metadata: Metadata = {
     title: "单车指标变动归因模型｜财务模型",
     description: "上传两期单车指标数据，按当前分析维度拆解结构效应和费率效应，解释单车指标变化的主要来源。",
     alternates: { canonical: "/finance/margin-analysis" },
+    other: dateUpdateMeta(model.date),
 };
 
 function ProjectDescription({ className = "" }: { className?: string }) {
@@ -42,6 +48,7 @@ function ProjectDescription({ className = "" }: { className?: string }) {
 export default function MarginAnalysisPage() {
     return (
         <div className="finance-tool-page-shell fixed inset-0 overflow-hidden">
+            <JsonLd data={webApplicationJsonLd({ ...model, description: model.summary }, "BusinessApplication")} />
             <ProjectDescription className="sr-only" />
 
             <noscript>

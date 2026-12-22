@@ -1,4 +1,7 @@
 import type { Metadata, Viewport } from "next";
+import JsonLd from "@/components/seo/JsonLd";
+import { goalkeeperLandscapeContent } from "@/lib/data/thinkingLabContent";
+import { dateUpdateMeta, webApplicationJsonLd } from "@/lib/site/structuredData";
 import GoalkeeperLandscapeRuntime, { GOALKEEPER_SCRIPT_SRC } from "./GoalkeeperLandscapeRuntime";
 
 const GOALKEEPER_STYLESHEET_HREF = "/tools/goalkeeper-landscape/assets/index-hl15NJzY.css";
@@ -14,6 +17,7 @@ export const metadata: Metadata = {
     title: "守门挑战",
   },
   other: {
+    ...dateUpdateMeta(goalkeeperLandscapeContent.date),
     "screen-orientation": "landscape",
     "x5-orientation": "landscape",
     "x5-fullscreen": "true",
@@ -31,6 +35,7 @@ export const viewport: Viewport = {
 export default function GoalkeeperLandscapePage() {
   return (
     <>
+      <JsonLd data={webApplicationJsonLd(goalkeeperLandscapeContent, "GameApplication")} />
       <link id="goalkeeperStylesheet" rel="stylesheet" crossOrigin="anonymous" href={GOALKEEPER_STYLESHEET_HREF} />
       <div className="app" aria-label="守门挑战" data-script-src={GOALKEEPER_SCRIPT_SRC}>
         <section className="game-shell">

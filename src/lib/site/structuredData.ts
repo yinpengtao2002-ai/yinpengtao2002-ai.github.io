@@ -70,6 +70,56 @@ export function articleJsonLd(article: ArticleInput): JsonLdNode {
     };
 }
 
+type PageInput = {
+    title: string;
+    description: string;
+    href: string;
+    date?: string;
+};
+
+/** A list page such as the model library. */
+export function collectionJsonLd(page: PageInput): JsonLdNode {
+    const url = sitePageUrl(page.href);
+    return {
+        "@context": "https://schema.org",
+        "@type": "CollectionPage",
+        name: page.title,
+        description: page.description,
+        url,
+        ...(page.date ? { dateModified: page.date } : {}),
+        inLanguage: "zh-CN",
+        author: { "@type": "Person", "@id": PERSON_ID, name: SITE_NAME, url: sitePageUrl("/") },
+        isPartOf: { "@id": WEBSITE_ID },
+    };
+}
+
+/** An online tool or model that runs in the browser. */
+export function webApplicationJsonLd(app: PageInput, applicationCategory: string): JsonLdNode {
+    const url = sitePageUrl(app.href);
+    return {
+        "@context": "https://schema.org",
+        "@type": "WebApplication",
+        name: app.title,
+        description: app.description,
+        url,
+        applicationCategory,
+        operatingSystem: "Web",
+        ...(app.date ? { datePublished: app.date } : {}),
+        inLanguage: "zh-CN",
+        author: { "@type": "Person", "@id": PERSON_ID, name: SITE_NAME, url: sitePageUrl("/") },
+        isPartOf: { "@id": WEBSITE_ID },
+    };
+}
+
+/**
+ * Baidu reads the page date from `<meta name="dateUpdate">`. Pass real content dates only;
+ * a list page takes the newest date among its items.
+ */
+export function dateUpdateMeta(...dates: Array<string | undefined>): Record<string, string> {
+    const latest = dates.filter((date): date is string => Boolean(date)).sort().at(-1);
+    return latest ? { dateUpdate: latest } : {};
+}
+
 /** Serializes JSON-LD for an inline script, escaping `<` so content can never close the tag. */
 export function serializeJsonLd(data: JsonLdNode) {
     return JSON.stringify(data).replace(/</g, "\\u003c");

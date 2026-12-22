@@ -125,3 +125,21 @@ test("llms.txt maps every indexable finance model and article for AI answer engi
   const route = await readFile(path.join(root, "src/app/llms.txt/route.ts"), "utf8");
   assert.match(route, /dynamic\s*=\s*"force-static"/);
 });
+
+test("standalone model pages carry the search metadata the Next pages get from the layout", async () => {
+  const { models } = JSON.parse(await readFile(path.join(root, "src/lib/finance/model-registry.json"), "utf8"));
+  for (const model of models.filter((item) => item.standalone && !item.noindex)) {
+    const html = await readFile(path.join(root, "public", model.href, "index.html"), "utf8");
+    const head = html.slice(0, html.indexOf("<style>"));
+    assert.ok(head.includes(`<link rel="canonical" href="https://yinpengtao.cn${model.href}/">`), `${model.href} canonical`);
+    assert.ok(head.includes(`<meta name="description" content="${model.summary}">`), `${model.href} description`);
+    assert.ok(head.includes(`<meta name="dateUpdate" content="${model.date}">`), `${model.href} dateUpdate`);
+    assert.match(head, /application\/ld\+json/);
+  }
+});
+
+test("dateUpdate uses the newest real content date and is omitted without one", async () => {
+  const { dateUpdateMeta } = await import("../src/lib/site/structuredData.ts");
+  assert.deepEqual(dateUpdateMeta("2026-01-01", undefined, "2026-12-22", "2026-06-02"), { dateUpdate: "2026-12-22" });
+  assert.deepEqual(dateUpdateMeta(undefined), {});
+});

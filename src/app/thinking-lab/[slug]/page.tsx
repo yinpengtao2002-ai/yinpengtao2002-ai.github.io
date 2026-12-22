@@ -4,7 +4,7 @@ import { notFound } from "next/navigation";
 import ArticleReader from "@/components/content/ArticleReader";
 import JsonLd from "@/components/seo/JsonLd";
 import { sitePageUrl } from "@/lib/site/config";
-import { articleJsonLd } from "@/lib/site/structuredData";
+import { articleJsonLd, dateUpdateMeta } from "@/lib/site/structuredData";
 
 export const dynamicParams = false;
 
@@ -38,6 +38,7 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
     alternates: {
       canonical: article.href,
     },
+    other: dateUpdateMeta(article.date),
     openGraph: {
       title: article.title,
       description: article.description,
