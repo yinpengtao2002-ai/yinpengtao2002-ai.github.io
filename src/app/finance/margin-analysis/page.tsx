@@ -50,7 +50,7 @@ export default function MarginAnalysisPage() {
                 </div>
             </noscript>
 
-            <ToolBackButton topScrim />
+            <ToolBackButton />
 
             <div className="absolute inset-0">
                 <iframe

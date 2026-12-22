@@ -65,17 +65,3 @@ test("missing articles return HTTP 404", async ({ request }) => {
   expect(missing.status()).toBe(404);
   expect(await missing.text()).toContain("/thinking-lab");
 });
-
-test("collapsed budget controls leave the tab order and restore focus", async ({ page }) => {
-  await page.goto("/finance/business-analysis/");
-  const expand = page.getByRole("button", { name: "展开控制台" });
-  await expect(expand).toBeVisible();
-  await page.getByRole("button", { name: "返回上一页" }).focus();
-  await page.keyboard.press("Tab");
-  await expect(expand).toBeFocused();
-  await page.keyboard.press("Enter");
-  await expect(page.getByRole("button", { name: "收起控制台" })).toBeFocused();
-  await page.keyboard.press("Escape");
-  await expect(expand).toBeFocused();
-  await expect(page.getByRole("button", { name: "Excel 模板" })).toHaveCount(0);
-});

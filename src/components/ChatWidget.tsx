@@ -48,7 +48,7 @@ interface Message {
 }
 
 const MOBILE_QUICK_PROMPTS = [
-    "哪个模型适合预算复盘？",
+    "怎么测算一款车的利润？",
     "我该先看哪个模型？",
     "推荐一篇思考文章",
 ];

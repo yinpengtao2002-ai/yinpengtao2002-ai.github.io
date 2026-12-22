@@ -50,20 +50,10 @@ test("the homepage stage draws its own navigation and keeps the site assistant",
 });
 
 test("full-screen finance workbenches swap site navigation and decorations for their own console", () => {
-  for (const slug of ["business-analysis", "margin-analysis", "monthly-trend", "profit-structure", "sensitivity-analysis"]) {
+  for (const slug of ["margin-analysis"]) {
     for (const pathname of [`/finance/${slug}`, `/finance/${slug}/`]) {
       assert.deepEqual(chromeOf(pathname), { navigation: false, assistant: true, decorations: false }, pathname);
     }
-  }
-});
-
-test("the finance AI assistant replaces the site assistant but keeps site navigation", () => {
-  for (const pathname of [
-    "/finance/finance-ai-assistant/",
-    "/finance/finance-ai-assistant/demo/",
-    "/tools/finance-ai-assistant/",
-  ]) {
-    assert.deepEqual(chromeOf(pathname), { navigation: true, assistant: false, decorations: false }, pathname);
   }
 });
 
@@ -127,7 +117,7 @@ test("sitemap is derived from the model registry, the tool catalog and published
 
   assert.equal(new Set(urls).size, urls.length, "sitemap URLs should be unique");
   assert.equal(urls[0], SITE_URL);
-  for (const pathname of ["/finance", "/thinking-lab", "/finance/finance-ai-assistant/demo"]) {
+  for (const pathname of ["/finance", "/thinking-lab"]) {
     assert.ok(urls.includes(`${SITE_URL}${pathname}/`), `${pathname} should be listed`);
   }
   for (const model of financeModels) {
@@ -202,4 +192,14 @@ test("trailing slash normalization keeps the root", () => {
   assert.equal(withoutTrailingSlash("/finance/"), "/finance");
   assert.equal(withoutTrailingSlash("/finance"), "/finance");
   assert.equal(withoutTrailingSlash("//"), "/");
+});
+
+test("retired finance models redirect to the model library and leave no links behind", async () => {
+  const nextConfig = await readFile(path.join(root, "next.config.ts"), "utf8");
+  const live = await Promise.all(["src/components/home/HomeStage.tsx", "src/lib/chatFallback.ts", "src/lib/chatRouteCards.ts", "src/lib/data/generated/content.ts"]
+    .map((file) => readFile(path.join(root, file), "utf8")));
+  for (const slug of ["business-analysis", "monthly-trend", "profit-structure", "sensitivity-analysis", "finance-ai-assistant"]) {
+    assert.ok(nextConfig.includes(`"/finance/${slug}"`), `${slug} should redirect`);
+    for (const source of live) assert.equal(source.includes(`/finance/${slug}`), false, `${slug} should not be linked`);
+  }
 });

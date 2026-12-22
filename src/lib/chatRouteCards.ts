@@ -17,7 +17,7 @@ const SECTION_ROUTE_CARDS: InternalRouteCard[] = [
     {
         href: "/finance",
         title: "财务模型库",
-        description: "预算复盘、单车归因、趋势监控和利润敏感性。",
+        description: "BC 经济性分析、单车归因、部门预算看板和图表制作工具。",
         accent: "var(--accent-secondary)",
     },
     {
@@ -43,7 +43,7 @@ export const INTERNAL_ROUTE_CARDS: Readonly<Record<string, InternalRouteCard>> =
 );
 
 const MARKDOWN_INTERNAL_LINK_PATTERN =
-    /\[([^\]]+)\]\((\/(?:finance|thinking-lab|checkmi|design)(?:\/[A-Za-z0-9-]+)*\/?)\)/g;
+    /\[([^\]]+)\]\((\/(?:finance|thinking-lab|checkmi|design|charts)(?:\/[A-Za-z0-9-]+)*\/?)\)/g;
 
 export function normalizeInternalHref(href: string) {
     return withoutTrailingSlash(href);

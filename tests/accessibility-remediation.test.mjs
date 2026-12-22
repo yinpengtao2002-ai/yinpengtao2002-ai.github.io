@@ -47,17 +47,8 @@ test("chat streaming text is silent until one completion announcement", async ()
 });
 
 test("finance dimension order exposes keyboard moves and polite status updates", async () => {
-  const businessTool = await readFile(path.join(root, "src/app/finance/business-analysis/BusinessAnalysisTool.tsx"), "utf8");
-  const businessEngine = await readFile(path.join(root, "src/app/finance/business-analysis/business-analysis-engine.js"), "utf8");
   const marginHtml = await readFile(path.join(root, "public/tools/margin-analysis/index.html"), "utf8");
   const marginEngine = await readFile(path.join(root, "public/tools/margin-analysis/app.js"), "utf8");
-
-  assert.match(businessTool, /business-dimension-order-status[\s\S]*aria-live="polite"/);
-  assert.match(businessEngine, /data-dimension-move="up"/);
-  assert.match(businessEngine, /data-dimension-move="down"/);
-  assert.match(businessEngine, /data-dimension-move="first"/);
-  assert.match(businessEngine, /data-dimension-move="last"/);
-  assert.match(businessEngine, /announceDimensionOrder/);
 
   assert.match(marginHtml, /margin-dimension-order-status[\s\S]*aria-live="polite"/);
   assert.match(marginEngine, /data-margin-dimension-move="up"/);

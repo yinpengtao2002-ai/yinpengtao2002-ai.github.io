@@ -90,8 +90,6 @@ test("subtitle workbench no longer needs an external iframe exception", async ()
 test("AI-facing API routes apply abuse-control rate limits before provider calls", async () => {
   const routeFiles = [
     "src/app/api/chat/route.ts",
-    "src/app/api/tools/finance-ai-assistant/route.ts",
-    "src/app/api/private-tool-access/route.ts",
     "src/app/api/tools/study-cards/route.ts",
     "src/app/api/tools/study-cards/pronunciation/route.ts",
   ];
@@ -109,15 +107,6 @@ test("legacy finance AI access endpoint is removed", async () => {
     () => readProjectFile("src/app/api/tools/finance-ai-assistant/access/route.ts"),
     /ENOENT/,
   );
-});
-
-test("private tool access client endpoints include trailing slashes", async () => {
-  const constants = await readProjectFile("src/lib/private-tool-access/constants.ts");
-  const nextConfig = await readProjectFile("next.config.ts");
-
-  assert.match(nextConfig, /trailingSlash:\s*true/);
-  assert.match(constants, /PRIVATE_TOOL_ACCESS_ENDPOINT\s*=\s*"\/api\/private-tool-access\/"/);
-  assert.doesNotMatch(constants, /LEGACY_FINANCE_AI_ACCESS/);
 });
 
 test("rate limiter buckets requests by route and forwarded client IP", async () => {

@@ -17,11 +17,6 @@ export default function sitemap(): MetadataRoute.Sitemap {
     ...hostedToolContent
       .filter((tool) => !OFFSITE_TOOL_HREFS.has(tool.href))
       .map((tool) => ({ url: sitePageUrl(tool.href), priority: 0.7 })),
-    {
-      url: sitePageUrl("/finance/finance-ai-assistant/demo"),
-      changeFrequency: "monthly",
-      priority: 0.72,
-    },
   ];
 
   // Finance models come from the model registry and articles from Notion, both via generated content.

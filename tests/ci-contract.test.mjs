@@ -40,17 +40,16 @@ test("GitHub Actions runs the same check on pull requests and main", async () =>
   assert.match(workflow, /npm run check/);
 });
 
-test("Playwright suite covers security, lifecycle and mobile regressions", async () => {
+test("Playwright suite covers security, charts and mobile regressions", async () => {
   const config = await readFile(path.join(root, "playwright.config.ts"), "utf8");
   const security = await readFile(path.join(root, "e2e/security.spec.ts"), "utf8");
-  const lifecycle = await readFile(path.join(root, "e2e/finance-lifecycle.spec.ts"), "utf8");
+  const regressions = await readFile(path.join(root, "e2e/runtime-regressions.spec.ts"), "utf8");
   const mobile = await readFile(path.join(root, "e2e/mobile.spec.ts"), "utf8");
 
   assert.match(config, /npm run start -- -p 3100/);
   assert.match(config, /baseURL:\s*"http:\/\/127\.0\.0\.1:3100"/);
   assert.match(security, /script-src-attr 'none'/);
-  assert.match(lifecycle, /ResizeObserver/);
-  assert.match(lifecycle, /js-plotly-plot/);
+  assert.match(regressions, /js-plotly-plot/);
   assert.match(mobile, /390/);
   assert.match(mobile, /scrollWidth/);
   assert.match(mobile, /Escape/);

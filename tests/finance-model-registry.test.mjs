@@ -106,7 +106,7 @@ test("finance registry is a direct model list without category metadata", () => 
 test("finance registry contains the approved model routes", () => {
   assert.deepEqual(
     registry.models.map((model) => model.slug).sort(),
-    ["budget-dashboard", "business-analysis", "chart-maker", "checkmi", "finance-ai-assistant", "margin-analysis", "monthly-trend", "profit-structure", "sensitivity-analysis"]
+    ["budget-dashboard", "chart-maker", "checkmi", "margin-analysis"]
   );
   for (const model of registry.models) {
     assert.match(model.href, model.standalone ? /^\/(?:checkmi|design|charts)$/ : /^\/finance\/[a-z-]+$/);
@@ -117,44 +117,16 @@ test("finance registry contains the approved model routes", () => {
   }
 });
 
-test("finance AI assistant is registered as a finance model with its own assistant visual", () => {
-  const model = registry.models.find((item) => item.slug === "finance-ai-assistant");
-
-  assert.ok(model, "finance-ai-assistant should be present in the finance model registry");
-  assert.equal(model.href, "/finance/finance-ai-assistant");
-  assert.equal("demoHref" in model, false, "demo entry should live inside the finance AI assistant page, not the model library");
-  assert.equal(model.title, "财务分析 AI 助手");
-  assert.match(model.summary, /聊天|图表|经营明细/);
-  assert.equal(model.previewImage, "/images/product-stage/finance-ai-assistant-preview.webp");
-  assert.match(model.previewAlt, /卡通 AI 助手/);
-  assert.match(model.aiGuide.purpose, /上传经营明细/);
-  assert.ok(model.aiGuide.steps.some((step) => /上传/.test(step)));
-  assert.ok(model.aiGuide.steps.some((step) => /提问|聊天/.test(step)));
-  assert.ok(model.aiGuide.fields.some((field) => /月份|销量|指标|维度/.test(field.name)));
-});
-
-test("finance registry marks only the active testing models", () => {
-  assert.deepEqual(
-    registry.models
-      .filter((model) => model.status === "testing")
-      .map((model) => model.slug)
-      .sort(),
-    ["profit-structure"]
-  );
-
+test("finance registry has no models marked as testing", () => {
   for (const model of registry.models) {
-    if (model.slug === "profit-structure") {
-      assert.equal(model.status, "testing", `${model.slug} should be labeled as testing`);
-    } else {
-      assert.equal("status" in model, false, `${model.slug} should not show a testing ribbon`);
-    }
+    assert.equal("status" in model, false, `${model.slug} should not show a testing ribbon`);
   }
 });
 
 test("finance registry preserves model order as the only browsing structure", () => {
   assert.deepEqual(
     registry.models.map((model) => model.slug),
-    ["business-analysis", "margin-analysis", "finance-ai-assistant", "monthly-trend", "profit-structure", "sensitivity-analysis", "checkmi", "budget-dashboard", "chart-maker"]
+    ["margin-analysis", "checkmi", "budget-dashboard", "chart-maker"]
   );
 });
 
@@ -262,11 +234,11 @@ test("finance model library uses the previous preview card grid instead of the t
   assert.doesNotMatch(globals, /\.finance-model-row\s*\{/);
 });
 
-test("finance compact library uses one-row three-up product cards on desktop", async () => {
+test("finance compact library keeps its cards on one desktop row", async () => {
   const globals = await readFile(new URL("../src/app/globals.css", import.meta.url), "utf8");
 
   assertCssRuleHas(globals, ".finance-model-library-grid.compact", [
-    "grid-template-columns: repeat(3, minmax(0, 1fr))",
+    "grid-template-columns: repeat(4, minmax(0, 1fr))",
     "gap: 12px",
   ]);
   assertCssRuleHas(globals, ".finance-model-preview.compact", [

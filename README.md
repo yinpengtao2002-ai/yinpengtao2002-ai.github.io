@@ -2,7 +2,7 @@
 
 这是 Lucas Yin 的个人网站工程，内容包括个人首页、AI 工作流、财务模型和工具、站内 AI 助手，以及日常随笔。
 
-Vercel 是唯一受支持的生产目标，负责页面、API、安全 Header、重定向和私有工具访问控制。GitHub Pages 是遗留发布面；本仓库不再生成或维护静态导出产物，现有外部 Pages 设置需由仓库管理员另行关闭。
+Vercel 是唯一受支持的生产目标，负责页面、API、安全 Header、重定向。GitHub Pages 是遗留发布面；本仓库不再生成或维护静态导出产物，现有外部 Pages 设置需由仓库管理员另行关闭。
 
 分层、各类数据的单一来源，以及新增模型、工具或接口时要改哪些地方，见 [docs/architecture.md](docs/architecture.md)。
 
@@ -66,7 +66,7 @@ src/lib/data/generated/content.ts
 
 ## 环境变量
 
-这些变量通常放在 Vercel 的项目环境变量里。公开 AI 接口在缺少 Upstash 时使用实例内限流，生产访问码接口在缺少 Upstash 时返回 503。
+这些变量通常放在 Vercel 的项目环境变量里。公开 AI 接口在缺少 Upstash 时使用实例内限流。
 
 本地调试时可以复制 `.env.example`：
 
@@ -104,15 +104,6 @@ UPSTASH_REDIS_REST_URL
 UPSTASH_REDIS_REST_TOKEN
 ```
 
-私有工具：
-
-```text
-PRIVATE_TOOL_ACCESS_KEY
-PRIVATE_TOOL_TOKEN_SECRET
-```
-
-`PRIVATE_TOOL_ACCESS_KEY` 仅用于利润模型内测，它和高熵签名密钥 `PRIVATE_TOOL_TOKEN_SECRET` 应使用两个不同的值。签发的凭证只包含一项工具权限，有效期两小时。旧版双权限凭证需要重新登录。真实值存放在部署环境中。
-
 ## 单车指标变动归因模型
 
 独立工具文件位于：
@@ -137,7 +128,7 @@ src/app/finance/margin-analysis/page.tsx
 npm run build:vercel
 ```
 
-该构建保留 Route Handlers、Headers、Redirects 和私有工具鉴权。GitHub Pages 外部设置本轮不会自动修改，但不再属于受支持的发布目标。
+该构建保留 Route Handlers、Headers 和 Redirects。GitHub Pages 外部设置本轮不会自动修改，但不再属于受支持的发布目标。
 
 ## 常见注意事项
 
@@ -145,4 +136,4 @@ npm run build:vercel
 - 如果 `npm run build` 触发内容生成，但本地没有 Notion 密钥，脚本会保留已有 Notion 内容。
 - 如果要发布最新 Notion 文章，请确保部署平台设置了 Notion 相关环境变量。
 - 如果只想检查网站能不能正常打包，优先运行 `npm run build:vercel`。
-- 生产发布前确认 Upstash 和私有工具四个必需变量已经在 Vercel Production 环境配置。
+- 生产发布前确认 Upstash 的两个变量已经在 Vercel Production 环境配置。

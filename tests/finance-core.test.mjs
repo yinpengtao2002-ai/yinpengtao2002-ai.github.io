@@ -8,13 +8,6 @@ try {
   // The first TDD run intentionally exercises the not-yet-created shared core.
 }
 
-let typedFinanceCore = {};
-try {
-  typedFinanceCore = await import("../src/lib/finance/core.ts");
-} catch {
-  // The typed adapter is introduced after the browser-compatible core is green.
-}
-
 const {
   normalizeFinancePeriod,
   parseFinanceNumber,
@@ -29,30 +22,6 @@ test("shared finance core exposes the required parsing and aggregation API", () 
   assert.equal(typeof parseRfc4180Csv, "function");
   assert.equal(typeof inferMetricAggregation, "function");
   assert.equal(typeof aggregateMetricRows, "function");
-});
-
-test("typed finance core exposes the shared API to Next modules", () => {
-  assert.equal(typeof typedFinanceCore.normalizeFinancePeriod, "function");
-  assert.equal(typeof typedFinanceCore.parseFinanceNumber, "function");
-  assert.equal(typeof typedFinanceCore.parseRfc4180Csv, "function");
-  assert.equal(typeof typedFinanceCore.inferMetricAggregation, "function");
-  assert.equal(typeof typedFinanceCore.aggregateMetricRows, "function");
-  assert.equal(typeof typedFinanceCore.inferFinanceFieldRoles, "function");
-});
-
-test("field role inference prioritizes explicit roles then headers and sample types", () => {
-  const result = typedFinanceCore.inferFinanceFieldRoles([
-    { 月份: "2026-01", 净收入: 100, 销量: 10, 渠道: "经销", 空列: "", 手工口径: 1 },
-    { 月份: "2026-02", 净收入: 120, 销量: 12, 渠道: "直营", 空列: "", 手工口径: 2 },
-  ], {
-    explicitRoles: { 手工口径: "dimension" },
-  });
-
-  assert.equal(result.periodColumn, "月份");
-  assert.equal(result.denominatorColumn, "销量");
-  assert.deepEqual(result.dimensionColumns, ["渠道", "手工口径"]);
-  assert.deepEqual(result.metricColumns, ["净收入"]);
-  assert.deepEqual(result.ambiguousColumns, ["空列"]);
 });
 
 test("period parser normalizes dates and common year-month formats", () => {

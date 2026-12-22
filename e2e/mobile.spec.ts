@@ -21,9 +21,6 @@ test("mobile production routes do not overflow or log console errors", async ({ 
   const routes = [
     "/",
     "/finance/",
-    "/finance/business-analysis/",
-    "/finance/monthly-trend/",
-    "/finance/sensitivity-analysis/",
     "/finance/margin-analysis/",
   ];
 

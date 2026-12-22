@@ -3,11 +3,8 @@ import assert from "node:assert/strict";
 import { readFile, stat } from "node:fs/promises";
 
 const nextConfig = await readFile(new URL("../next.config.ts", import.meta.url), "utf8");
-const packageJson = await readFile(new URL("../package.json", import.meta.url), "utf8");
 const sitemap = await readFile(new URL("../src/app/sitemap.ts", import.meta.url), "utf8");
 const globals = await readFile(new URL("../src/app/globals.css", import.meta.url), "utf8");
-const clientShell = await readFile(new URL("../src/components/ClientShell.tsx", import.meta.url), "utf8");
-const navigation = await readFile(new URL("../src/components/layout/SiteNavigation.tsx", import.meta.url), "utf8");
 const thinkingClient = await readFile(new URL("../src/components/thinking/ThinkingLabIndex.tsx", import.meta.url), "utf8");
 const thinkingLabContent = await readFile(new URL("../src/lib/data/thinkingLabContent.ts", import.meta.url), "utf8");
 const subtitleWorkbenchPage = await readFile(
@@ -537,48 +534,3 @@ test("goalkeeper landscape game is exposed as a thinking lab tool", async () => 
   assert.ok(gameWasm.size > 1024, "Rapier wasm should be available to the game runtime");
 });
 
-test("goalkeeper landscape lab is a hidden internal workbench route", async () => {
-  const labPage = await readFile(
-    new URL("../src/app/tools/goalkeeper-landscape-lab/page.tsx", import.meta.url),
-    "utf8"
-  );
-  const labReplay = await readFile(
-    new URL("../src/app/tools/goalkeeper-landscape-lab/LowRollingBallReplay.tsx", import.meta.url),
-    "utf8"
-  );
-  const labApi = await readFile(
-    new URL("../src/app/api/tools/goalkeeper-landscape-lab/low-rolling-ball/route.ts", import.meta.url),
-    "utf8"
-  );
-
-  assert.doesNotMatch(labPage, /redirect\(/);
-  assert.match(labPage, /Goalkeeper Landscape Lab/);
-  assert.match(labPage, /Physics Lab/);
-  assert.match(labPage, /Asset Lab/);
-  assert.match(labPage, /低平滚动球/);
-  assert.match(labPage, /中路抱球/);
-  assert.match(labPage, /侧身拨挡/);
-  assert.match(labPage, /上升掌托/);
-  assert.match(labPage, /擦碰漏防/);
-  assert.match(labPage, /Khronos glTF Sample Assets/);
-  assert.match(labPage, /Kenney official assets/);
-  assert.match(labPage, /license/);
-  assert.match(labPage, /performance/);
-  assert.match(labPage, /prefetch=\{false\}/);
-  assert.match(labPage, /LowRollingBallReplay/);
-  assert.match(labReplay, /"use client"/);
-  assert.match(labReplay, /\/api\/tools\/goalkeeper-landscape-lab\/low-rolling-ball/);
-  assert.match(labReplay, /data-live-telemetry/);
-  assert.match(labReplay, /Replay selected scenario/);
-  assert.match(labApi, /runLowRollingBallLabScenario/);
-  assert.match(labApi, /NextResponse\.json/);
-  const labDependencies = JSON.parse(packageJson).dependencies;
-  for (const dependency of ["@dimforge/rapier3d-compat", "three"]) {
-    assert.ok(labDependencies[dependency], `The deployed lab API imports ${dependency} from the root install`);
-  }
-  assert.doesNotMatch(sitemap, /goalkeeper-landscape-lab/);
-  assert.doesNotMatch(thinkingLabContent, /goalkeeper-landscape-lab/);
-  assert.doesNotMatch(thinkingClient, /goalkeeper-landscape-lab/);
-  assert.doesNotMatch(clientShell, /goalkeeper-landscape-lab/);
-  assert.doesNotMatch(navigation, /goalkeeper-landscape-lab/);
-});

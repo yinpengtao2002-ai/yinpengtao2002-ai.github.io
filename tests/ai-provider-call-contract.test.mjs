@@ -159,7 +159,7 @@ test("an early transient failure may use a configured fallback before the deadli
 
 test("deployed AI routes opt into client cancellation on Vercel", async () => {
   const config = JSON.parse(await readProjectFile("vercel.json"));
-  for (const path of ["chat", "tools/finance-ai-assistant", "tools/study-cards"]) {
+  for (const path of ["chat", "tools/study-cards"]) {
     const file = `src/app/api/${path}/route.ts`;
     assert.equal(config.functions[file]?.supportsCancellation, true);
     assert.match(await readProjectFile(file), /req\.signal/);
@@ -185,7 +185,6 @@ test("provider SSE requires a completion marker and distinguishes truncated text
 
 test("compatible JSON chat routes use the shared provider helper", async () => {
   const helper = await readProjectFile("src/lib/ai/callProvider.ts");
-  const financeAIRoute = await readProjectFile("src/app/api/tools/finance-ai-assistant/route.ts");
   const studyCardsRoute = await readProjectFile("src/app/api/tools/study-cards/route.ts");
   const chatRoute = await readProjectFile("src/app/api/chat/route.ts");
   const pronunciationRoute = await readProjectFile("src/app/api/tools/study-cards/pronunciation/route.ts");
@@ -194,12 +193,10 @@ test("compatible JSON chat routes use the shared provider helper", async () => {
   assert.match(helper, /export function hasConfiguredProvider/);
   assert.match(helper, /export function extractJsonObject/);
 
-  for (const route of [financeAIRoute, studyCardsRoute]) {
-    assert.match(route, /callProvider\.ts|@\/lib\/ai\/callProvider/);
-    assert.doesNotMatch(route, /async function callProvider\(/);
-    assert.doesNotMatch(route, /function extractJsonObject\(/);
-    assert.doesNotMatch(route, /function hasConfiguredProvider\(/);
-  }
+  assert.match(studyCardsRoute, /callProvider\.ts|@\/lib\/ai\/callProvider/);
+  assert.doesNotMatch(studyCardsRoute, /async function callProvider\(/);
+  assert.doesNotMatch(studyCardsRoute, /function extractJsonObject\(/);
+  assert.doesNotMatch(studyCardsRoute, /function hasConfiguredProvider\(/);
 
   // The streaming chat route goes through the shared stream helper, which reuses the same
   // request shape as callProvider (tests/site-assistant-chat.test.mjs covers its behavior).

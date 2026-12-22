@@ -2844,3 +2844,17 @@ details[open] > .usage-summary::after {
         display: none;
     }
 }
+
+/* 手机上内容从固定的“控制台 / 返回”按钮下面滚过，顶部淡出一段，避免和标题重叠。
+   层级低于控制台按钮和侧边栏。 */
+@media (max-width: 768px) {
+    body::before {
+        content: "";
+        position: fixed;
+        inset: 0 0 auto;
+        z-index: 70;
+        height: 68px;
+        background: linear-gradient(180deg, #faf9f5 0%, rgba(250, 249, 245, 0.92) 62%, rgba(250, 249, 245, 0) 100%);
+        pointer-events: none;
+    }
+}

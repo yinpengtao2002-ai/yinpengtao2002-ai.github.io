@@ -2,7 +2,7 @@ import Link from "next/link";
 import { ArrowRight, Home } from "lucide-react";
 
 const NOT_FOUND_LINKS = [
-  { href: "/finance", label: "财务模型", description: "预算复盘、单车归因、趋势和利润推演" },
+  { href: "/finance", label: "财务模型", description: "BC 经济性分析、单车归因、预算看板和图表制作" },
   { href: "/thinking-lab", label: "工具与思考", description: "AI 工具、创作片段与思考记录" },
 ];
 

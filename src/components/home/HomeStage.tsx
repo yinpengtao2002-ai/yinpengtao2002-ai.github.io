@@ -23,10 +23,6 @@ const MORE_LINKS: Array<{ label: string; href: string; external?: boolean; note?
   { label: "AI 单词卡", href: "/tools/study-cards" },
   { label: "字幕工作台", href: "/tools/subtitle-workbench", external: true, note: "需工作区密码" },
   { label: "部门预算看板", href: "/design/", external: true },
-  { label: "预算实际对比", href: "/finance/business-analysis" },
-  { label: "分月趋势", href: "/finance/monthly-trend" },
-  { label: "利润质量诊断", href: "/finance/profit-structure" },
-  { label: "利润敏感性", href: "/finance/sensitivity-analysis" },
 ];
 
 const POSTERS = "/images/home/stage";

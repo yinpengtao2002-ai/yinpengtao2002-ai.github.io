@@ -21,7 +21,6 @@ async function readProjectFileIfExists(path) {
 test("AI endpoints share DeepSeek primary and GPT fallback provider config", async () => {
   const sharedConfig = await readProjectFileIfExists("src/lib/ai/providers.ts");
   const siteChatRoute = await readProjectFile("src/app/api/chat/route.ts");
-  const financeAIRoute = await readProjectFile("src/app/api/tools/finance-ai-assistant/route.ts");
   const studyCardsRoute = await readProjectFile("src/app/api/tools/study-cards/route.ts");
   const envExample = await readProjectFile(".env.example");
 
@@ -38,7 +37,7 @@ test("AI endpoints share DeepSeek primary and GPT fallback provider config", asy
   assert.match(sharedConfig, /getChatProviders/);
   assert.match(sharedConfig, /getSpeechProvider/);
 
-  for (const route of [siteChatRoute, financeAIRoute, studyCardsRoute]) {
+  for (const route of [siteChatRoute, studyCardsRoute]) {
     assert.match(route, /getChatProviders/);
     assert.doesNotMatch(route, /function getChatProviders/);
     assert.doesNotMatch(route, /const DEEPSEEK_API_URL/);

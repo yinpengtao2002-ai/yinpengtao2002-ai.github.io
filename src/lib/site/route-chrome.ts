@@ -52,20 +52,8 @@ export const ROUTE_CHROME_RULES: readonly RouteChromeRule[] = Object.freeze([
     {
         // Full-screen finance workbenches bring their own console and back button.
         name: "finance-workbench",
-        prefixes: [
-            "/finance/business-analysis",
-            "/finance/margin-analysis",
-            "/finance/monthly-trend",
-            "/finance/profit-structure",
-            "/finance/sensitivity-analysis",
-        ],
+        prefixes: ["/finance/margin-analysis"],
         chrome: { navigation: false, assistant: true, decorations: false },
-    },
-    {
-        // The finance AI assistant is its own chat surface, so the site assistant steps aside.
-        name: "finance-ai-assistant",
-        prefixes: ["/finance/finance-ai-assistant", "/tools/finance-ai-assistant"],
-        chrome: { navigation: true, assistant: false, decorations: false },
     },
     {
         name: "study-cards",

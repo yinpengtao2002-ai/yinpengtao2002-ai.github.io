@@ -144,10 +144,9 @@ test("chat widget turns thinking article pages into article assistant mode", () 
 
 test("finance detail pages keep the AI assistant available", () => {
   assert.match(clientShell, /chrome\.assistant && <ChatWidget \/>/);
-  for (const model of financeModels.filter((item) => item.slug !== "finance-ai-assistant")) {
+  for (const model of financeModels) {
     assert.equal(getRouteChrome(`${model.href}/`).assistant, true, `${model.slug} should keep the assistant`);
   }
-  assert.equal(getRouteChrome("/finance/finance-ai-assistant/").assistant, false, "the finance AI assistant is its own chat");
 });
 
 test("tool pages do not remove the global AI assistant from mobile visitors", () => {
@@ -203,11 +202,11 @@ test("chat composer textarea grows with long drafts and scrolls after a graceful
 });
 
 test("chat renderer turns bare internal routes into clickable markdown links", () => {
-  const input = "财务模型库（/finance）和工具与思考（/thinking-lab）都可以看，也可以直接进 /finance/business-analysis。";
+  const input = "财务模型库（/finance）和工具与思考（/thinking-lab）都可以看，也可以直接进 /finance/margin-analysis。";
 
   assert.equal(
     normalizeChatInternalLinks(input),
-    "[财务模型库](/finance)和[工具与思考](/thinking-lab)都可以看，也可以直接进 [/finance/business-analysis](/finance/business-analysis)。"
+    "[财务模型库](/finance)和[工具与思考](/thinking-lab)都可以看，也可以直接进 [/finance/margin-analysis](/finance/margin-analysis)。"
   );
 });
 

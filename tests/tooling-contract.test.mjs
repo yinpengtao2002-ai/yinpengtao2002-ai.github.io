@@ -224,38 +224,6 @@ test("TypeScript extension imports are explicit without suppressing the type sys
   assert.deepEqual(filesWithSuppressedExtensionImports, []);
 });
 
-test("legacy finance browser engines share one typed script loader boundary", async () => {
-  const loader = await readRequiredProjectFile("../src/lib/finance/browser-tool-loader.ts");
-  const toolShells = [
-    "../src/app/finance/business-analysis/BusinessAnalysisTool.tsx",
-    "../src/app/finance/monthly-trend/MonthlyTrendTool.tsx",
-    "../src/app/finance/profit-structure/ProfitStructureTool.tsx",
-    "../src/app/finance/sensitivity-analysis/SensitivityTool.tsx",
-  ];
-
-  assert.match(loader, /export function loadBrowserScript/);
-  assert.match(loader, /export type FinanceBrowserEngine/);
-  assert.match(loader, /dispose:\s*\(\)\s*=>\s*void/);
-  assert.match(loader, /export type FinanceBrowserEngineModule/);
-  assert.match(loader, /default:\s*FinanceBrowserEngine/);
-  assert.match(loader, /export async function bootFinanceBrowserEngine/);
-  assert.match(loader, /__financeToolScripts/);
-  assert.match(loader, /Promise<void>/);
-  assert.doesNotMatch(loader, /engineName/, "engines are module exports, not named window globals");
-
-  await Promise.all(toolShells.map(async (path) => {
-    const source = await readRequiredProjectFile(path);
-
-    assert.match(source, /@\/lib\/finance\/browser-tool-loader/, `${path} should import the shared loader`);
-    assert.match(source, /bootFinanceBrowserEngine/, `${path} should use the shared boot boundary`);
-    assert.match(source, /importEngine:\s*\(\)\s*=>\s*import\("\.\/[a-z-]+-engine\.js"\)/, `${path} should import its engine module`);
-    assert.match(source, /engine\?\.dispose\(\)/, `${path} should dispose the loaded engine on unmount`);
-    assert.doesNotMatch(source, /function loadBrowserScript/, `${path} should not keep a local script loader`);
-    assert.doesNotMatch(source, /__financeToolScripts/, `${path} should not own the browser script cache type`);
-    assert.doesNotMatch(source, /declare global/, `${path} should not redeclare the browser engine global`);
-  }));
-});
-
 test("interactive viewport media queries use named breakpoint constants", async () => {
   const breakpoints = await readRequiredProjectFile("../src/lib/responsive/breakpoints.ts");
   const viewportHook = await readRequiredProjectFile("../src/lib/useLowMotionMode.ts");

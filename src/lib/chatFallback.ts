@@ -84,19 +84,10 @@ export function getLocalFallbackResponse(
         }, options.includeOfflineNotice);
     }
 
-    if (includesAny(lower, ["预算", "实际", "复盘", "经营看板", "预算复盘", "business"])) {
-        const cards = financeContent.filter((item) => item.href.includes("business-analysis") || item.title.includes("预算"));
+    if (includesAny(lower, ["预算", "验收", "经营看板", "budget"])) {
+        const cards = financeContent.filter((item) => item.href === "/design");
         return withOfflineNotice({
-            response: "预算复盘可以先打开 [预算实际对比模型](/finance/business-analysis)。它适合对比实际与预算的销量、收入、边际和利润表现，再按国家、车型等维度下钻定位差异。",
-            contentCards: cards.length > 0 ? cards : undefined,
-            cardType: cards.length > 0 ? "finance" : undefined,
-        }, options.includeOfflineNotice);
-    }
-
-    if (includesAny(lower, ["结构关系", "经营结构", "维度结构", "多维结构", "多维盈利", "profit structure"])) {
-        const cards = financeContent.filter((item) => item.href.includes("profit-structure") || item.title.includes("结构关系"));
-        return withOfflineNotice({
-            response: "多维结构关系可以打开 [多维结构关系分析模型](/finance/profit-structure)。它沿用通用经营明细底表，适合按任意维度路径查看用户上传指标在多层维度之间的关系。",
+            response: "部门预算可以看 [部门预算看板](/design)。它按年度、专业组和项目查看预算与实绩，并能沿预算条目往下追到合同和验收流水。",
             contentCards: cards.length > 0 ? cards : undefined,
             cardType: cards.length > 0 ? "finance" : undefined,
         }, options.includeOfflineNotice);
@@ -111,19 +102,19 @@ export function getLocalFallbackResponse(
         }, options.includeOfflineNotice);
     }
 
-    if (includesAny(lower, ["趋势", "分月", "月度", "同比", "环比", "monthly", "trend"])) {
-        const cards = financeContent.filter((item) => item.href.includes("monthly-trend") || item.title.includes("趋势"));
+    if (includesAny(lower, ["图表", "趋势", "画图", "chart"])) {
+        const cards = financeContent.filter((item) => item.href === "/charts");
         return withOfflineNotice({
-            response: "连续月份走势可以看 [分月指标趋势分析模型](/finance/monthly-trend)。它适合观察销量、单车质量、同比环比、结构占比和集中度。",
+            response: "做图可以用 [图表制作工具](/charts)。从 Excel 粘贴数据，选一种图表，改好标题和颜色后导出高清 PNG。",
             contentCards: cards.length > 0 ? cards : undefined,
             cardType: cards.length > 0 ? "finance" : undefined,
         }, options.includeOfflineNotice);
     }
 
-    if (includesAny(lower, ["敏感性", "利润", "模拟", "测算", "预测", "sensitivity"])) {
-        const cards = financeContent.filter((item) => item.href.includes("sensitivity-analysis") || item.title.includes("敏感性"));
+    if (includesAny(lower, ["bc", "经济性", "生命周期", "敏感性", "利润", "测算", "预测"])) {
+        const cards = financeContent.filter((item) => item.href === "/checkmi");
         return withOfflineNotice({
-            response: "利润假设推演可以用 [利润敏感性分析](/finance/sensitivity-analysis)。它适合调整销量、收入、成本、费用和税费假设，快速看利润影响。",
+            response: "利润测算可以用 [BC 经济性分析](/checkmi)。上传单款车型的损益表，就能测算全周期的净收入、毛利和 EBIT，并对比不同经营假设。",
             contentCards: cards.length > 0 ? cards : undefined,
             cardType: cards.length > 0 ? "finance" : undefined,
         }, options.includeOfflineNotice);
@@ -170,7 +161,7 @@ export function getLocalFallbackResponse(
 
     if (includesAny(lower, ["文章", "内容", "有什么", "推荐", "目录", "网站", "看什么", "入口", "板块"])) {
         return withOfflineNotice({
-            response: "你可以先看两个入口：[财务模型](/finance) 和 [工具与思考](/thinking-lab)。如果想直接体验工具，可以先打开 [预算实际对比模型](/finance/business-analysis)。",
+            response: "你可以先看两个入口：[财务模型](/finance) 和 [工具与思考](/thinking-lab)。如果想直接体验工具，可以先打开 [单车指标变动归因模型](/finance/margin-analysis)。",
         }, options.includeOfflineNotice);
     }
 

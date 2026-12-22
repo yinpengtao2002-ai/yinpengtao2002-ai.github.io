@@ -98,56 +98,6 @@ test("chat client and server share incremental SSE parsing and cancellation", as
   assert.equal((sse.match(/data: \[DONE\]/g) ?? []).length, 1, "the site SSE terminator is encoded in one place");
 });
 
-test("finance AI bounds request size and questions and exposes no diagnostic provider mode", async () => {
-  const { POST } = await import("../src/app/api/tools/finance-ai-assistant/route.ts");
-  const longQuestionResponse = await POST(new Request("https://yinpengtao.cn/api/tools/finance-ai-assistant", {
-    method: "POST",
-    headers: { "Content-Type": "application/json", "x-forwarded-for": "203.0.113.30" },
-    body: JSON.stringify({ mode: "plan", question: "x".repeat(2_001), schema: {} }),
-  }));
-  const longQuestionPayload = await longQuestionResponse.json();
-  assert.equal(longQuestionResponse.status, 400);
-  assert.equal(longQuestionPayload.errorCode, "question_too_long");
-  assert.equal("attempts" in longQuestionPayload, false);
-  assert.equal("provider" in longQuestionPayload, false);
-
-  const diagnoseResponse = await POST(new Request("https://yinpengtao.cn/api/tools/finance-ai-assistant", {
-    method: "POST",
-    headers: { "Content-Type": "application/json", "x-forwarded-for": "203.0.113.31" },
-    body: JSON.stringify({ mode: "diagnose" }),
-  }));
-  assert.equal(diagnoseResponse.status, 400);
-  assert.equal((await diagnoseResponse.json()).errorCode, "unsupported_mode");
-
-  const oversizedResponse = await POST(new Request("https://yinpengtao.cn/api/tools/finance-ai-assistant", {
-    method: "POST",
-    headers: { "Content-Type": "application/json", "x-forwarded-for": "203.0.113.32" },
-    body: "x".repeat(256 * 1024 + 1),
-  }));
-  assert.equal(oversizedResponse.status, 413);
-});
-
-test("spreadsheet export neutralizes formulas only in text cells", async () => {
-  const { neutralizeSpreadsheetText } = await import("../src/lib/finance/spreadsheet-security.ts");
-
-  assert.equal(neutralizeSpreadsheetText("=HYPERLINK(\"https://example.test\")"), "'=HYPERLINK(\"https://example.test\")");
-  assert.equal(neutralizeSpreadsheetText("+SUM(1,1)"), "'+SUM(1,1)");
-  assert.equal(neutralizeSpreadsheetText("-danger"), "'-danger");
-  assert.equal(neutralizeSpreadsheetText("@IMPORTXML"), "'@IMPORTXML");
-  assert.equal(neutralizeSpreadsheetText("普通文本"), "普通文本");
-  assert.equal(neutralizeSpreadsheetText(-300), -300);
-});
-
-test("sensitivity upload labels are rendered as text rather than interpolated HTML", async () => {
-  const source = await readProjectFile("src/app/finance/sensitivity-analysis/sensitivity-engine.js");
-
-  assert.match(source, /createElement\("span"\)/);
-  assert.match(source, /label\.textContent\s*=\s*driver\.name/);
-  assert.match(source, /new Option\(driver\.name, driver\.key\)/);
-  assert.doesNotMatch(source, /<span>\$\{driver\.name\}<\/span>/);
-  assert.doesNotMatch(source, /<option value="\$\{driver\.key\}">\$\{driver\.name\}<\/option>/);
-});
-
 test("the global CSP removes uploaded-content script escalation paths", async () => {
   const { default: nextConfig } = await import("../next.config.ts");
   const globalRule = (await nextConfig.headers()).find((rule) => rule.source === "/:path*");
@@ -157,39 +107,3 @@ test("the global CSP removes uploaded-content script escalation paths", async ()
   assert.equal(policy.split("; ").find((directive) => directive.startsWith("connect-src ")), "connect-src 'self'");
 });
 
-test("private access tokens use a separate signing secret and scoped payload", async () => {
-  const previousKey = process.env.PRIVATE_TOOL_ACCESS_KEY;
-  const previousSecret = process.env.PRIVATE_TOOL_TOKEN_SECRET;
-  process.env.PRIVATE_TOOL_ACCESS_KEY = "human-entered-code";
-  process.env.PRIVATE_TOOL_TOKEN_SECRET = "high-entropy-signing-secret";
-
-  try {
-    const {
-      createPrivateToolAccessToken,
-      decodePrivateToolAccessToken,
-      verifyPrivateToolAccessToken,
-    } = await import("../src/lib/security/private-tool-access.ts");
-    const now = 1_782_493_900_000;
-    const token = createPrivateToolAccessToken("finance:profit-structure", now);
-    const payload = decodePrivateToolAccessToken(token);
-
-    assert.equal(payload.v, 2);
-    assert.equal(payload.aud, "lucas-private-tools");
-    assert.deepEqual(payload.scope, ["finance:profit-structure"]);
-    assert.equal(payload.iat, Math.floor(now / 1000));
-    assert.equal(payload.exp, Math.floor((now + 2 * 60 * 60 * 1000) / 1000));
-    assert.equal(verifyPrivateToolAccessToken(token, now, { audience: payload.aud, scope: "finance:profit-structure" }), true);
-    assert.equal(verifyPrivateToolAccessToken(token, now, { audience: payload.aud, scope: "finance:missing" }), false);
-  } finally {
-    if (typeof previousKey === "undefined") delete process.env.PRIVATE_TOOL_ACCESS_KEY;
-    else process.env.PRIVATE_TOOL_ACCESS_KEY = previousKey;
-    if (typeof previousSecret === "undefined") delete process.env.PRIVATE_TOOL_TOKEN_SECRET;
-    else process.env.PRIVATE_TOOL_TOKEN_SECRET = previousSecret;
-  }
-});
-
-test("private access token responses are never cacheable", async () => {
-  const route = await readProjectFile("src/app/api/private-tool-access/route.ts");
-  assert.match(route, /Cache-Control/);
-  assert.match(route, /no-store/);
-});

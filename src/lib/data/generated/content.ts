@@ -1,5 +1,5 @@
 // Auto-generated content data from markdown + Notion
-// Generated at: 2026-12-22T08:58:12.615Z
+// Generated at: 2026-12-22T09:56:15.957Z
 // DO NOT EDIT MANUALLY - run 'npm run prebuild' to regenerate
 
 export interface ContentItem {
@@ -18,16 +18,6 @@ export interface ContentItem {
 
 export const financeContent: ContentItem[] = [
   {
-    "slug": "business-analysis",
-    "title": "预算实际对比模型",
-    "description": "对比实际与预算的销量、收入、边际和利润表现，支持按国家、车型等维度下钻。",
-    "date": "2026-04-29",
-    "href": "/finance/business-analysis",
-    "content": "用于经营复盘，帮助用户快速判断预算差异来自销量、单车净收入、单车边际、固定科目还是利润贡献。\n\n使用步骤：\n1. 打开模型后先查看自动加载的示例数据。\n2. 在控制台切换分析维度或上传实际与预算底表。\n3. 从预算到实际边际瀑布图、利润桥和维度经营实绩中定位差异。",
-    "source": "registry",
-    "id": 1
-  },
-  {
     "slug": "margin-analysis",
     "title": "单车指标变动归因模型",
     "description": "上传两期数据，拆解单车指标变化中的结构效应和费率效应，判断变化来源。",
@@ -35,47 +25,7 @@ export const financeContent: ContentItem[] = [
     "href": "/finance/margin-analysis",
     "content": "用于比较两期单车指标变化，拆解变化来自销量结构还是单车水平。\n\n使用步骤：\n1. 打开模型后先查看自动加载的示例数据。\n2. 上传两期包含销量、指标总额和维度的数据。\n3. 选择分析维度，查看结构效应、费率效应、瀑布图和明细表。",
     "source": "registry",
-    "id": 2
-  },
-  {
-    "slug": "finance-ai-assistant",
-    "title": "财务分析 AI 助手",
-    "description": "上传经营明细后，用持续聊天生成趋势图、横向排名和瀑布桥分析。",
-    "date": "2026-06-06",
-    "href": "/finance/finance-ai-assistant",
-    "content": "上传经营明细后即可用自然语言提问。浏览器计算指标并生成图表，AI 规划分析和解读汇总结果。\n\n使用步骤：\n1. 打开模型后上传一张 CSV、XLS 或 XLSX 经营明细。\n2. 在聊天框直接提问，例如某月某国家的单车边际、环比同比或维度排名。\n3. 查看 AI 回复里的趋势图、横向排名和瀑布桥，再继续追问同一份底稿。",
-    "source": "registry",
-    "id": 3
-  },
-  {
-    "slug": "monthly-trend",
-    "title": "分月指标趋势分析模型",
-    "description": "上传连续月份明细，查看销量、单车质量、环比同比、同期对比、结构占比和集中度。",
-    "date": "2026-05-03",
-    "href": "/finance/monthly-trend",
-    "content": "用于连续月份指标分析，把月份、维度和数值指标整理成趋势、同比环比和结构观察。\n\n使用步骤：\n1. 打开模型后先查看自动加载的示例数据。\n2. 上传包含月份、维度和指标列的 Excel 或 CSV。\n3. 切换指标、维度和图表视图，观察趋势、热力图和结构集中度。",
-    "source": "registry",
-    "id": 4
-  },
-  {
-    "slug": "profit-structure",
-    "title": "多维利润质量诊断模型",
-    "description": "上传通用经营明细底表，判断先看哪个维度，并定位拖累整体利润质量的组合。",
-    "date": "2026-05-31",
-    "href": "/finance/profit-structure",
-    "content": "用于多维利润质量诊断，把通用经营明细按用户选择的诊断粒度汇总，判断哪个维度最值得优先下钻，并识别拖累整体单位质量的组合。\n\n使用步骤：\n1. 打开模型后先查看自动加载的示例数据。\n2. 上传包含月份、维度、销量和任意指标的 Excel 或 CSV。\n3. 选择质量指标和诊断粒度，查看维度解释力、结构质量地图和拖累贡献。",
-    "source": "registry",
-    "id": 5
-  },
-  {
-    "slug": "sensitivity-analysis",
-    "title": "利润敏感性分析",
-    "description": "调整销量、收入、成本、费用和税费假设，快速判断边际与利润对变量变化的敏感程度。",
-    "date": "2026-04-01",
-    "href": "/finance/sensitivity-analysis",
-    "content": "用于预算、滚动预测和经营复盘中的情景推演，判断利润总额对关键变量变化的敏感程度。\n\n使用步骤：\n1. 打开模型后查看默认利润示例数据。\n2. 在控制台调整销量、单车净收入、成本、费用和税费。\n3. 查看关键因素排序、目标利润分析、双变量矩阵和瀑布图。",
-    "source": "registry",
-    "id": 6
+    "id": 1
   },
   {
     "slug": "checkmi",
@@ -85,7 +35,7 @@ export const financeContent: ContentItem[] = [
     "href": "/checkmi",
     "content": "用于单款车型的项目经济性测算，把多个版型和年度的销量、售价、成本与费用串成完整损益，并比较不同经营假设下的净收入、毛利和 EBIT。\n\n使用步骤：\n1. 打开后先查看自动加载的示例数据，了解总览和损益结构。\n2. 在“接入数据”中选择项目车型，再上传车型损益表；页面提供空白公式模板。\n3. 用“科目与数据”核对或修正底表，用“项目参数”调整经营假设，再加入情景比较。\n4. 关闭页面前用“下载项目”保存，下次用“打开项目”继续。",
     "source": "registry",
-    "id": 7
+    "id": 2
   },
   {
     "slug": "budget-dashboard",
@@ -95,7 +45,7 @@ export const financeContent: ContentItem[] = [
     "href": "/design",
     "content": "用于查看一个部门的预算执行情况，同时看年度验收进度和项目生命周期 BR 占用，并从汇总下钻到具体预算条目和流水。\n\n使用步骤：\n1. 先看部门总览里的年度预算执行和项目生命周期 BR。\n2. 在左侧切换年度、专业组和项目，查看对应范围的月度验收和项目对比。\n3. 从汇总卡片、月图或项目对比进入预算条目，再查看 BR、合同和验收明细；表格可以复制到 Excel。",
     "source": "registry",
-    "id": 8
+    "id": 3
   },
   {
     "slug": "chart-maker",
@@ -105,7 +55,7 @@ export const financeContent: ContentItem[] = [
     "href": "/charts",
     "content": "用于把表格数据做成汇报用的图表：左侧像 Excel 一样填数或粘贴，右侧实时出图，调整后导出 PNG。\n\n使用步骤：\n1. 打开后先看示例数据，或从 Excel 复制表格后直接粘贴到左侧数据区。\n2. 在“图表”里选择图表类型，工具会按列识别类别、基期和对比期，也可以手动改每列的用途。\n3. 在“样式”里调整主题、配色和画布尺寸；画布上的文字可以双击修改、拖动位置。\n4. 点击“导出 PNG”保存图片，再放进 PPT 或文档。",
     "source": "registry",
-    "id": 9
+    "id": 4
   }
 ];
 

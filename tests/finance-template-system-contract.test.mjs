@@ -10,32 +10,8 @@ async function readProjectFile(path) {
   }
 }
 
-test("finance template hub records the template families used by the model suite", async () => {
-  const templates = await import("../src/lib/finance/templates.js");
-  const {
-    getFinanceTemplateFamilies,
-    getFinanceTemplateFamilyForModel,
-  } = templates.default;
-
-  const families = getFinanceTemplateFamilies();
-  assert.deepEqual(
-    families.map((family) => family.slug),
-    ["operating-detail", "profit-sensitivity-assumptions"]
-  );
-
-  assert.deepEqual(
-    getFinanceTemplateFamilyForModel("business-analysis").modelSlugs,
-    ["business-analysis", "margin-analysis", "monthly-trend", "profit-structure", "finance-ai-assistant"]
-  );
-  assert.equal(getFinanceTemplateFamilyForModel("monthly-trend").slug, "operating-detail");
-  assert.equal(getFinanceTemplateFamilyForModel("profit-structure").slug, "operating-detail");
-  assert.equal(getFinanceTemplateFamilyForModel("finance-ai-assistant").slug, "operating-detail");
-  assert.equal(getFinanceTemplateFamilyForModel("margin-analysis").slug, "operating-detail");
-  assert.equal(getFinanceTemplateFamilyForModel("sensitivity-analysis").slug, "profit-sensitivity-assumptions");
-});
-
 test("operating detail models share one visible template header and canonical sample generator", async () => {
-  const templates = await import("../src/lib/finance/templates.js");
+  const templates = await import("../public/tools/shared/operating-detail-templates.js");
   const {
     OPERATING_DETAIL_HEADERS,
     OPERATING_DETAIL_INTERNAL_HEADERS,
@@ -88,11 +64,7 @@ test("operating detail models share one visible template header and canonical sa
 
   const canonicalRows = new Set(sampleRows.map((row) => JSON.stringify(row)));
   const profileExpectations = {
-    "monthly-trend": { minMonths: 18, minRegions: 4, pairedPeriods: false },
-    "profit-structure": { minMonths: 4, minRegions: 4, pairedPeriods: false },
     "margin-analysis": { minMonths: 2, minRegions: 4, pairedPeriods: true },
-    "business-analysis": { minMonths: 4, minRegions: 4, pairedPeriods: false },
-    "finance-ai-assistant": { minMonths: 12, minRegions: 4, pairedPeriods: false },
   };
 
   for (const [modelSlug, expectation] of Object.entries(profileExpectations)) {
@@ -122,7 +94,7 @@ test("operating detail models share one visible template header and canonical sa
 });
 
 test("scenario sheets pair identical business keys and derive stable budget values", async () => {
-  const templates = await import("../src/lib/finance/templates.js");
+  const templates = await import("../public/tools/shared/operating-detail-templates.js");
   const {
     createBudgetOperatingDetailRows,
     createOperatingDetailSampleRows,
@@ -159,45 +131,13 @@ test("scenario sheets pair identical business keys and derive stable budget valu
   assert.ok(forwardBudgets.every((row) => row.备注 === ""));
 });
 
-test("operating detail model engines use the shared template hub", async () => {
-  const businessEngine = await readProjectFile("../src/app/finance/business-analysis/business-analysis-engine.js");
-  const monthlyEngine = await readProjectFile("../src/app/finance/monthly-trend/monthly-trend-engine.js");
-  const profitStructureEngine = await readProjectFile("../src/app/finance/profit-structure/profit-structure-engine.js");
-  const financeAITool = await readProjectFile("../src/app/tools/finance-ai-assistant/FinanceAIAssistantTool.tsx");
-
-  for (const [name, source] of [
-    ["monthly-trend", monthlyEngine],
-    ["profit-structure", profitStructureEngine],
-  ]) {
-    assert.match(source, /finance\/templates\.js/, `${name} should import the template hub`);
-    assert.match(source, /OPERATING_DETAIL_HEADERS/, `${name} should use the shared operating detail headers`);
-    assert.match(source, /getOperatingDetailTemplateRowsForModel/, `${name} should use a scenario-specific canonical subset`);
-  }
-  assert.match(businessEngine, /finance\/templates\.js/, "business-analysis should import the template hub");
-  assert.match(businessEngine, /OPERATING_DETAIL_SCENARIO_SHEET_HEADERS/, "business-analysis should use scenario sheet headers for visible templates");
-  assert.match(financeAITool, /finance\/templates\.js/, "finance-ai-assistant should import the template hub");
-  assert.match(financeAITool, /OPERATING_DETAIL_SCENARIO_SHEET_HEADERS/, "finance-ai-assistant should use scenario sheet headers for visible templates");
-
-  for (const [name, source] of [
-    ["business-analysis", businessEngine],
-    ["monthly-trend", monthlyEngine],
-    ["profit-structure", profitStructureEngine],
-  ]) {
-    assert.match(source, /createOperatingDetailSampleRows/, `${name} should use the shared operating detail sample`);
-  }
-  assert.match(businessEngine, /parseOperatingDetailScenarioRows/, "business-analysis should pair actual and budget rows by 数据口径");
-  assert.match(financeAITool, /getBudgetScenarioSheetTemplateRows\("actual",\s*"finance-ai-assistant"\)/, "finance AI template download should use its shared scenario profile");
-});
-
 test("scenario comparison templates use sheets instead of visible actual budget row fields", async () => {
-  const templates = await import("../src/lib/finance/templates.js");
+  const templates = await import("../public/tools/shared/operating-detail-templates.js");
   const {
     OPERATING_DETAIL_HEADERS,
     OPERATING_DETAIL_INTERNAL_HEADERS,
     OPERATING_DETAIL_SCENARIO_SHEET_HEADERS,
   } = templates.default;
-  const businessEngine = await readProjectFile("../src/app/finance/business-analysis/business-analysis-engine.js");
-  const financeAITool = await readProjectFile("../src/app/tools/finance-ai-assistant/FinanceAIAssistantTool.tsx");
   const marginApp = await readProjectFile("../public/tools/margin-analysis/app.js");
 
   assert.deepEqual(
@@ -206,19 +146,7 @@ test("scenario comparison templates use sheets instead of visible actual budget 
   );
   assert.ok(OPERATING_DETAIL_INTERNAL_HEADERS.includes("数据口径"));
   assert.ok(!OPERATING_DETAIL_HEADERS.includes("数据口径"));
-  assert.match(businessEngine, /SCENARIO_SHEET_HEADERS/);
-  assert.match(financeAITool, /SCENARIO_SHEET_HEADERS/);
-  assert.doesNotMatch(businessEngine, /CSV 用“数据口径”列区分实际、预算/);
-  assert.doesNotMatch(financeAITool, /同一张表里用“数据口径”区分/);
   assert.match(marginApp, /单车归因不需要填写预算\/实际口径/);
-});
-
-test("monthly trend sample startup keeps its month label formatter available", async () => {
-  const monthlyEngine = await readProjectFile("../src/app/finance/monthly-trend/monthly-trend-engine.js");
-
-  assert.match(monthlyEngine, /loadRows\(createSampleRows\(\),\s*"示例数据"\)/);
-  assert.match(monthlyEngine, /function makePeriod\(year,\s*month\)[\s\S]*label:\s*formatMonthKey\(key\)/);
-  assert.match(monthlyEngine, /function formatMonthKey\(monthKey\)/);
 });
 
 test("static margin attribution tool mirrors the shared operating detail template", async () => {
@@ -232,36 +160,11 @@ test("static margin attribution tool mirrors the shared operating detail templat
   assert.doesNotMatch(marginApp, /'数据口径':\s*'实际'/);
 });
 
-test("budget actual model teaches one paired Excel workbook instead of a lossy CSV template", async () => {
-  const businessTool = await readProjectFile("../src/app/finance/business-analysis/BusinessAnalysisTool.tsx");
-  const businessEngine = await readProjectFile("../src/app/finance/business-analysis/business-analysis-engine.js");
-  const businessPage = await readProjectFile("../src/app/finance/business-analysis/page.tsx");
-
-  assert.doesNotMatch(businessTool, /id="btn-csv-template"/);
-  assert.doesNotMatch(businessEngine, /downloadCsvTemplate/);
-  assert.doesNotMatch(businessEngine, /btn-csv-template/);
-  assert.match(businessTool, /id="btn-xlsx-template"/);
-  assert.match(businessTool, /accept="\.csv,\.xlsx,\.xls"/);
-  assert.doesNotMatch(businessPage, /科目在行上、金额在列上/);
-  assert.match(businessPage, /“实际”和“预算”两张子表/);
-});
-
-test("finance template center is documented next to chart and interaction centers", async () => {
+test("the operating-detail template rules are documented for the model that uses them", async () => {
   const templateSystem = await readProjectFile("../docs/finance-template-system.md");
-  const inventory = await readProjectFile("../docs/finance-model-inventory.md");
-  const handoff = await readProjectFile("../agent.md");
-
-  assert.match(templateSystem, /# 财务模板中枢/);
-  assert.match(templateSystem, /src\/lib\/finance\/templates\.js/);
-  assert.match(templateSystem, /\| monthly-trend \| operating-detail \|/);
-  assert.match(templateSystem, /\| profit-structure \| operating-detail \|/);
-  assert.doesNotMatch(templateSystem, /perspective-bi/);
-  assert.match(templateSystem, /\| finance-ai-assistant \| operating-detail \|/);
-  assert.match(templateSystem, /\| business-analysis \| operating-detail \|/);
-  assert.match(templateSystem, /\| margin-analysis \| operating-detail \|/);
-  assert.match(templateSystem, /\| sensitivity-analysis \| profit-sensitivity-assumptions \|/);
-  assert.match(templateSystem, /除敏感性分析之外/);
-  assert.match(inventory, /docs\/finance-template-system\.md/);
-  assert.match(handoff, /docs\/finance-template-system\.md/);
-  assert.match(handoff, /除敏感性分析之外/);
+  assert.match(templateSystem, /public\/tools\/shared\/operating-detail-templates\.js/);
+  assert.match(templateSystem, /margin-analysis/);
+  for (const doc of ["../docs/finance-model-inventory.md", "../agent.md"]) {
+    assert.match(await readProjectFile(doc), /docs\/finance-template-system\.md/);
+  }
 });
