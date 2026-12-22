@@ -2,15 +2,7 @@
 
 All downloaded samples are from Mixkit Sound Effects and are used under the Mixkit License.
 
-## Background music
-
-- `mixkit-sports-rock-78.mp3`
-  - Track: Sports Rock
-  - Artist: Ahjay Stelino
-  - Source: https://mixkit.co/free-stock-music/sports/
-  - Download URL: https://assets.mixkit.co/music/78/78.mp3
-  - In-game use: looping match background music
-  - License: Mixkit Stock Music Free License
+The quiet stadium murmur under play is synthesized in `src/audio/audio-engine.js`; there is no music track.
 
 ## Sound effects
 

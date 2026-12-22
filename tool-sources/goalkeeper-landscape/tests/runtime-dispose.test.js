@@ -3,13 +3,13 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const fakes = vi.hoisted(() => ({
   audio: {
     prime: vi.fn(),
-    startMusic: vi.fn(),
-    setMusicPaused: vi.fn(),
-    stopMusic: vi.fn(),
+    startAmbience: vi.fn(),
+    setPaused: vi.fn(),
+    stopAmbience: vi.fn(),
     dispose: vi.fn(),
     isEnabled: vi.fn(() => true),
     getStatus: vi.fn(() => "ready"),
-    getMusicStatus: vi.fn(() => "stopped"),
+    getAmbienceStatus: vi.fn(() => "stopped"),
     toggle: vi.fn(),
     play: vi.fn(),
     playEvent: vi.fn(),
@@ -111,7 +111,7 @@ describe("runtime disposal", () => {
     windowRef.dispatchEvent(new Event("blur"));
     const pausedState = runtime.getState();
     expect(pausedState.paused).toBe(true);
-    expect(fakes.audio.setMusicPaused).toHaveBeenLastCalledWith(true);
+    expect(fakes.audio.setPaused).toHaveBeenLastCalledWith(true);
     documentRef.hidden = true;
     documentRef.dispatchEvent(new Event("visibilitychange"));
     documentRef.hidden = false;
@@ -119,7 +119,7 @@ describe("runtime disposal", () => {
     expect(runtime.getState()).toEqual(pausedState);
     documentRef.getElementById("pauseResumeButton").click();
     expect(runtime.getState().paused).toBe(false);
-    expect(fakes.audio.setMusicPaused).toHaveBeenLastCalledWith(false);
+    expect(fakes.audio.setPaused).toHaveBeenLastCalledWith(false);
     runtime.dispose();
     windowRef.dispatchEvent(new Event("blur"));
     expect(runtime.getState().paused).toBe(false);
@@ -148,7 +148,7 @@ describe("runtime disposal", () => {
     expect(restartButton.listenerCount("click")).toBe(0);
     restartButton.click();
 
-    expect(fakes.audio.startMusic).not.toHaveBeenCalled();
+    expect(fakes.audio.startAmbience).not.toHaveBeenCalled();
     expect(runtime.getState().running).toBe(false);
   });
 });

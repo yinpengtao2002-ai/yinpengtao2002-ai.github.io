@@ -26,17 +26,18 @@ const SAMPLE_ASSETS = {
   },
 };
 
-const MUSIC_ASSET = {
-  url: "/tools/goalkeeper-landscape/audio/mixkit-sports-rock-78.mp3",
-  title: "Sports Rock",
-  author: "Ahjay Stelino",
-  sourceUrl: "https://mixkit.co/free-stock-music/sports/",
-  license: "Mixkit Stock Music Free License",
-  licenseUrl: "https://mixkit.co/license/#musicFree",
-  gain: 0.13,
-  pausedGain: 0.0001,
-  loopStart: 6,
-  loopEnd: 96,
+// The only sound under play: a stadium murmur meant to be felt rather than
+// noticed. A kick peaks near a gain of 0.4; the murmur stays far below it.
+const AMBIENCE_PROFILE = {
+  gain: 0.03,
+  swell: {
+    goal: { gain: 0.12, hold: 1.8, pitch: 900 },
+    save: { gain: 0.09, hold: 1.3, pitch: 820 },
+    miss: { gain: 0.06, hold: 0.9, pitch: 430 },
+  },
+  pitch: 720,
+  loopSeconds: 8,
+  seamSeconds: 0.5,
 };
 
 const SYNTH_PROFILE = {
@@ -105,8 +106,29 @@ export function getSoundAssetManifest() {
   return { ...SAMPLE_ASSETS };
 }
 
-export function getMusicAssetManifest() {
-  return { ...MUSIC_ASSET };
+export function getAmbienceProfile() {
+  return structuredClone(AMBIENCE_PROFILE);
+}
+
+// Brownish noise with slow swells reads as a distant crowd. The tail is blended
+// into the head and the swells complete whole cycles, so the loop has no seam.
+export function fillCrowdLoop(data, rate, channel = 0, random = Math.random) {
+  var length = data.length;
+  var seam = Math.min(length >> 1, Math.floor(AMBIENCE_PROFILE.seamSeconds * rate));
+  var noise = new Float32Array(length + seam);
+  var last = 0;
+  for (var i = 0; i < noise.length; i += 1) {
+    last = (last + 0.02 * (random() * 2 - 1)) / 1.02;
+    noise[i] = last * 3.2;
+  }
+  for (var n = 0; n < length; n += 1) {
+    var value = noise[n];
+    if (n < seam) {
+      var mix = (n / seam) * Math.PI * 0.5;
+      value = value * Math.sin(mix) + noise[length + n] * Math.cos(mix);
+    }
+    data[n] = value * (0.7 + 0.3 * Math.sin((n / length) * Math.PI * 2 * (2 + channel)));
+  }
 }
 
 export function getAudioEventPlan(eventName) {
@@ -125,44 +147,28 @@ export function createAudioEngine(root = window) {
   var sampleBuffers = {};
   var samplePromises = {};
   var failedSamples = new Set();
-  var musicBuffer = null;
-  var musicPromise = null;
-  var musicFailed = false;
-  var musicSource = null;
-  var musicGain = null;
-  var musicWanted = false;
-  var musicPaused = false;
+  var ambienceWanted = false;
+  var paused = false;
   var disposed = false;
   var contextUnavailable = false;
   var pendingCues = new Set();
   var loads = new AbortController();
   var crowd = null;
-  var CROWD_BASE_GAIN = 0.045;
 
-  // A synthesized stadium crowd bed: filtered noise that murmurs under play
-  // and swells on goals and saves. Optional: skipped if the API is missing.
+  // Optional: skipped if the browser lacks a piece of the API.
   function startCrowd(ctx) {
-    if (crowd || !ctx?.createBuffer || !ctx.createBufferSource || !ctx.createBiquadFilter || !ctx.createGain) return;
+    if (crowd) return true;
+    if (!ctx?.createBuffer || !ctx.createBufferSource || !ctx.createBiquadFilter || !ctx.createGain) return false;
     try {
-      var seconds = 3;
       var rate = ctx.sampleRate || 44100;
-      var buffer = ctx.createBuffer(2, Math.floor(seconds * rate), rate);
-      for (var channel = 0; channel < 2; channel += 1) {
-        var data = buffer.getChannelData(channel);
-        var last = 0;
-        for (var i = 0; i < data.length; i += 1) {
-          // Brownish noise with slow swells reads as a distant crowd.
-          last = (last + 0.02 * (Math.random() * 2 - 1)) / 1.02;
-          var swell = 0.7 + 0.3 * Math.sin((i / rate) * Math.PI * 2 * (0.33 + channel * 0.07));
-          data[i] = last * 3.2 * swell;
-        }
-      }
+      var buffer = ctx.createBuffer(2, Math.floor(AMBIENCE_PROFILE.loopSeconds * rate), rate);
+      for (var channel = 0; channel < 2; channel += 1) fillCrowdLoop(buffer.getChannelData(channel), rate, channel);
       var source = ctx.createBufferSource();
       source.buffer = buffer;
       source.loop = true;
       var band = ctx.createBiquadFilter();
       band.type = "bandpass";
-      band.frequency.value = 720;
+      band.frequency.value = AMBIENCE_PROFILE.pitch;
       band.Q.value = 0.55;
       var gain = ctx.createGain();
       gain.gain.value = 0;
@@ -172,31 +178,33 @@ export function createAudioEngine(root = window) {
       source.start(ctx.currentTime || 0);
       crowd = { source, band, gain };
       syncCrowdGain();
+      return true;
     } catch {
       crowd = null;
+      return false;
     }
   }
 
-  function syncCrowdGain(target) {
+  function syncCrowdGain() {
     if (!crowd || !context) return;
     var now = context.currentTime || 0;
-    var value = !enabled || musicPaused || !musicWanted ? 0 : target ?? CROWD_BASE_GAIN;
+    var value = enabled && !paused && ambienceWanted ? AMBIENCE_PROFILE.gain : 0;
     try {
       crowd.gain.gain.cancelScheduledValues?.(now);
       crowd.gain.gain.setTargetAtTime?.(value, now, 0.25);
     } catch { /* Audio is optional. */ }
   }
 
-  function swellCrowd(peak, hold = 1.6, pitch = 720) {
-    if (!crowd || !context || !enabled || musicPaused) return;
+  function swellCrowd({ gain: peak, hold, pitch }) {
+    if (!crowd || !context || !enabled || paused) return;
     var now = context.currentTime || 0;
     try {
       var g = crowd.gain.gain;
       g.cancelScheduledValues?.(now);
       g.setTargetAtTime?.(peak, now, 0.08);
-      g.setTargetAtTime?.(CROWD_BASE_GAIN, now + hold, 0.9);
+      g.setTargetAtTime?.(AMBIENCE_PROFILE.gain, now + hold, 0.9);
       crowd.band.frequency.setTargetAtTime?.(pitch, now, 0.1);
-      crowd.band.frequency.setTargetAtTime?.(720, now + hold, 0.9);
+      crowd.band.frequency.setTargetAtTime?.(AMBIENCE_PROFILE.pitch, now + hold, 0.9);
     } catch { /* Audio is optional. */ }
   }
 
@@ -204,7 +212,12 @@ export function createAudioEngine(root = window) {
     var current = crowd;
     crowd = null;
     if (!current) return;
-    try { current.source.stop(context?.currentTime || 0); } catch { /* already stopped */ }
+    var now = context?.currentTime || 0;
+    try {
+      current.gain.gain.cancelScheduledValues?.(now);
+      current.gain.gain.setTargetAtTime?.(0, now, 0.3);
+      current.source.stop(now + 1.5);
+    } catch { /* already stopped */ }
   }
 
   function getContext() {
@@ -259,10 +272,7 @@ export function createAudioEngine(root = window) {
     // Retry a transient download on the next gesture, not on every shot.
     for (const url of failedSamples) delete samplePromises[url];
     failedSamples.clear();
-    if (musicFailed) { musicFailed = false; musicPromise = null; }
-    return preload().then(() => {
-      if (musicWanted && !musicPaused && musicBuffer && !musicSource) return startMusic();
-    });
+    return preload();
   }
 
   function getFetcher() {
@@ -297,111 +307,38 @@ export function createAudioEngine(root = window) {
     return samplePromises[asset.url];
   }
 
-  function loadMusic() {
-    var ctx = getContext();
-    var fetcher = getFetcher();
-    if (!ctx || !fetcher || !ctx.decodeAudioData) return Promise.resolve(null);
-    if (musicBuffer) return Promise.resolve(musicBuffer);
-    if (musicPromise) return musicPromise;
-
-    musicPromise = fetcher(MUSIC_ASSET.url, {signal:loads.signal})
-      .then((response) => {
-        if (!response || !response.ok) return null;
-        return response.arrayBuffer();
-      })
-      .then((arrayBuffer) => {
-        if (!arrayBuffer || disposed) return null;
-        return ctx.decodeAudioData(arrayBuffer);
-      })
-      .then((buffer) => {
-        if (!disposed) musicBuffer = buffer;
-        return buffer;
-      })
-      .catch(() => null)
-      .then(buffer => { if (!disposed) musicFailed = !buffer; return buffer; });
-    return musicPromise;
-  }
-
   function preload() {
     if (!getContext()) return Promise.resolve();
-    return Promise.all([...Object.keys(SAMPLE_ASSETS).map(loadSample), loadMusic()]).then(() => undefined);
+    return Promise.all(Object.keys(SAMPLE_ASSETS).map(loadSample)).then(() => undefined);
   }
 
-  function getMusicGainValue() {
-    if (!enabled || musicPaused) return MUSIC_ASSET.pausedGain;
-    return MUSIC_ASSET.gain;
-  }
-
-  function syncMusicGain() {
-    var ctx = context;
-    if (!musicGain || !ctx) return;
-    setAudioParam(musicGain.gain, getMusicGainValue(), ctx.currentTime || 0);
-  }
-
-  function startMusic() {
-    if (disposed) return Promise.resolve(false);
-    musicWanted = true;
+  function startAmbience() {
+    if (disposed) return false;
+    ambienceWanted = true;
     var ctx = getContext();
-    if (!ctx || !ctx.createBufferSource || !ctx.createGain) return Promise.resolve(false);
+    if (!ctx) return false;
     resumeContext(ctx);
-    if (musicSource) {
-      syncMusicGain();
-      return Promise.resolve(true);
-    }
-
-    return loadMusic().then((buffer) => {
-      if (!buffer || disposed || !enabled || !musicWanted || musicSource) return Boolean(musicSource);
-      var source = ctx.createBufferSource();
-      var gain = ctx.createGain();
-      source.buffer = buffer;
-      source.loop = true;
-      source.loopStart = MUSIC_ASSET.loopStart;
-      source.loopEnd = MUSIC_ASSET.loopEnd;
-      source.connect(gain);
-      gain.connect(ctx.destination);
-      musicSource = source;
-      musicGain = gain;
-      syncMusicGain();
-      source.start(ctx.currentTime || 0, MUSIC_ASSET.loopStart);
-      startCrowd(ctx);
-      source.onended = () => {
-        if (musicSource !== source) return;
-        musicSource = null;
-        musicGain = null;
-      };
-      unlocked = true;
-      return true;
-    });
+    if (!startCrowd(ctx)) return false;
+    syncCrowdGain();
+    return true;
   }
 
-  function setMusicPaused(paused) {
-    musicPaused = Boolean(paused);
-    if (musicPaused) cancelCues();
-    syncMusicGain();
+  function setPaused(value) {
+    paused = Boolean(value);
+    if (paused) cancelCues();
     syncCrowdGain();
   }
 
-  function stopMusic() {
-    musicWanted = false;
+  function stopAmbience() {
+    ambienceWanted = false;
     stopCrowd();
-    var source = musicSource;
-    musicSource = null;
-    musicGain = null;
-    if (!source?.stop) return;
-    try {
-      source.stop(context?.currentTime || 0);
-    } catch {
-      // A source can only be stopped once; cleanup should stay idempotent.
-    }
   }
 
-  function getMusicStatus() {
+  function getAmbienceStatus() {
     if (!AudioContextCtor || contextUnavailable || disposed) return "unavailable";
-    if (musicWanted && (!enabled || musicPaused)) return "paused";
-    if (musicWanted && musicFailed) return "unavailable";
-    if (!musicSource) return musicWanted ? "loading" : "stopped";
-    if (!enabled || musicPaused) return "paused";
-    return "playing";
+    if (!ambienceWanted) return "stopped";
+    if (!enabled || paused) return "paused";
+    return crowd ? "playing" : "unavailable";
   }
 
   function playSample(name, ctx, modifiers = {}) {
@@ -456,7 +393,7 @@ export function createAudioEngine(root = window) {
   }
 
   function play(name, modifiers = {}) {
-    if (disposed || !enabled || musicPaused) return;
+    if (disposed || !enabled || paused) return;
     var ctx = getContext();
     if (!ctx) return;
     resumeContext(ctx);
@@ -468,15 +405,15 @@ export function createAudioEngine(root = window) {
   }
 
   function playEvent(eventName) {
-    if (disposed || !enabled || musicPaused) return;
+    if (disposed || !enabled || paused) return;
     var plan = getAudioEventPlan(eventName);
     if (!plan.length) return;
     var schedule = root.setTimeout || (typeof setTimeout !== "undefined" ? setTimeout : null);
 
     if (enabled) pulseHaptic(eventName);
-    if (/goal/.test(eventName) && !/miss/.test(eventName)) swellCrowd(0.3, 2.2, 900);
-    else if (/save/.test(eventName)) swellCrowd(0.22, 1.5, 820);
-    else if (/miss|frame/.test(eventName)) swellCrowd(0.16, 1.0, 430);
+    if (/goal/.test(eventName) && !/miss/.test(eventName)) swellCrowd(AMBIENCE_PROFILE.swell.goal);
+    else if (/save/.test(eventName)) swellCrowd(AMBIENCE_PROFILE.swell.save);
+    else if (/miss|frame/.test(eventName)) swellCrowd(AMBIENCE_PROFILE.swell.miss);
     plan.forEach((cue) => {
       var delayMs = Math.max(0, Math.round((cue.delay || 0) * 1000));
       if (delayMs > 0 && schedule) {
@@ -502,9 +439,9 @@ export function createAudioEngine(root = window) {
     disposed = true;
     loads.abort();
     cancelCues();
-    stopMusic();
+    stopAmbience();
     const ctx=context;
-    context=null; musicBuffer=null; musicPromise=null; sampleBuffers={}; samplePromises={};
+    context=null; sampleBuffers={}; samplePromises={};
     if (ctx && ctx.state!=="closed") void ctx.close?.()?.catch?.(()=>{});
   }
 
@@ -513,9 +450,8 @@ export function createAudioEngine(root = window) {
     enabled = !enabled;
     if (enabled) {
       prime();
-      if (musicWanted) startMusic();
+      if (ambienceWanted) startAmbience();
     } else cancelCues();
-    syncMusicGain();
     syncCrowdGain();
     return enabled;
   }
@@ -534,10 +470,10 @@ export function createAudioEngine(root = window) {
     play,
     playEvent,
     pulseHaptic,
-    startMusic,
-    setMusicPaused,
-    stopMusic,
-    getMusicStatus,
+    startAmbience,
+    setPaused,
+    stopAmbience,
+    getAmbienceStatus,
     toggle,
     getStatus,
     isEnabled() {

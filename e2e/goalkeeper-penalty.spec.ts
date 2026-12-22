@@ -1,4 +1,15 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
+
+// Without a graphics card a replay can outlast the whole test, so skip it the
+// way a player does.
+async function skipReplay(page: Page) {
+  const stage = page.locator("#stage");
+  await expect(stage).toHaveAttribute("data-replay", "playing", {
+    timeout: 40_000,
+  });
+  await page.keyboard.press("Space");
+  await expect(stage).toHaveAttribute("data-replay", "idle");
+}
 
 test("goalkeeper alternates defending and a player-controlled penalty without double scoring", async ({
   page,
@@ -15,8 +26,9 @@ test("goalkeeper alternates defending and a player-controlled penalty without do
     Reflect.get(window, "goalkeeperRuntime").forceSave(),
   );
   const stage = page.locator("#stage");
+  await skipReplay(page);
   await expect(stage).toHaveAttribute("data-player-kick", "aim", {
-    timeout: 60_000,
+    timeout: 30_000,
   });
   await page.locator("#pauseButton").click();
   await page.mouse.click(695, 175);
@@ -34,9 +46,9 @@ test("goalkeeper alternates defending and a player-controlled penalty without do
   expect(score.teamKicks).toHaveLength(1);
   expect(score.teamGoals).toBe(score.teamKicks[0] === "goal" ? 1 : 0);
   expect(score.opponentKicks).toHaveLength(1);
-  // The kick's replay plays before the next round.
+  await skipReplay(page);
   await expect(stage).toHaveAttribute("data-player-kick", "", {
-    timeout: 40_000,
+    timeout: 30_000,
   });
   await expect(stage).toHaveAttribute("data-penalty-phase", "defend");
   await expect(stage).toHaveAttribute("data-penalty-round", "2");

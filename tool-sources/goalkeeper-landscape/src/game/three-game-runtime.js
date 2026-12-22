@@ -76,6 +76,7 @@ const PARRIED_GROUND_SPIN_RETENTION = 0.9;
 const PARRIED_MIN_BOUNCE_SPEED = 0.26;
 const AIRBORNE_LINEAR_DAMPING_60HZ = 0.998;
 const AIRBORNE_SPIN_DAMPING_60HZ = 0.997;
+const MAX_REPLAY_FRAME_SECONDS = 0.5;
 // Long enough to read the result or ask for a replay before the next ball.
 export const SHOOTING_NEXT_KICK_DELAY = 1.3;
 export const SAVE_ASSIST_MARGIN = 0.3;
@@ -658,7 +659,7 @@ export async function createThreeGameRuntime(options) {
   windowRef.goalkeeperBootStatus = "input";
   var input = createPointerInput(stage, {});
   var shotControls = createShotControls(stage, documentRef, windowRef);
-  var replayOverlay = createReplayOverlay(stage, documentRef);
+  var replayOverlay = createReplayOverlay(stage, documentRef, windowRef, { canSkipWithKey: () => !state.paused });
   var scene, contextRecovery, physics;
   try {
     windowRef.goalkeeperBootStatus = "three-scene";
@@ -726,7 +727,7 @@ export async function createThreeGameRuntime(options) {
   var penaltyAnnouncement = "";
   var penaltyRoundBreak = null;
   var penaltyRoundBreakTimer = 0;
-  var musicStoppedForResult = false;
+  var ambienceStoppedForResult = false;
   var lastPointerInput = { x: 0, y: 0 };
   var runningLoop = false;
   var disposed = false;
@@ -757,7 +758,7 @@ export async function createThreeGameRuntime(options) {
     input.cancelGesture();
     if (!state.running || state.paused || state.ended) return;
     state = togglePause(state);
-    audio.setMusicPaused?.(true);
+    audio.setPaused?.(true);
     updateHud();
   }
 
@@ -813,8 +814,8 @@ export async function createThreeGameRuntime(options) {
     selectedDifficulty = modeDifficulty[selectedMode];
     syncSaveAssist();
     audio.prime();
-    audio.startMusic?.();
-    audio.setMusicPaused?.(false);
+    audio.startAmbience?.();
+    audio.setPaused?.(false);
     state = startRound(createGameState({ mode: selectedMode }), { mode: selectedMode });
     director = createShot3DDirector({ seed: Date.now() % 100000, elapsed: 0, difficulty: selectedDifficulty, keeperX: 0, quick: selectedMode !== "penalty" });
     gloveController = createGloveController();
@@ -836,7 +837,7 @@ export async function createThreeGameRuntime(options) {
     penaltyAnnouncement = "";
     penaltyRoundBreak = null;
     penaltyRoundBreakTimer = 0;
-    musicStoppedForResult = false;
+    ambienceStoppedForResult = false;
     if (selectedMode === "shooting") beginPlayerKick();
     if (documentRef.hidden) pauseForInterruption();
     updateHud();
@@ -1072,8 +1073,8 @@ export async function createThreeGameRuntime(options) {
     audio.playEvent(kick.result === "goal" ? "penalty-team-goal" : "penalty-team-miss");
     if (state.ended) {
       playOutcomeAudioEvent(previous);
-      audio.stopMusic?.();
-      musicStoppedForResult = true;
+      audio.stopAmbience?.();
+      ambienceStoppedForResult = true;
     }
   }
 
@@ -1090,8 +1091,8 @@ export async function createThreeGameRuntime(options) {
     audio.playEvent(result==="goal"?"penalty-team-goal":"penalty-team-miss");
     if(state.ended) {
       playOutcomeAudioEvent(previous);
-      audio.stopMusic?.();
-      musicStoppedForResult=true;
+      audio.stopAmbience?.();
+      ambienceStoppedForResult=true;
     }
     return true;
   }
@@ -1381,9 +1382,9 @@ export async function createThreeGameRuntime(options) {
     state = tickRound(state, dt);
     if (state.ended) {
       playOutcomeAudioEvent(previousState);
-      if (!musicStoppedForResult) {
-        audio.stopMusic?.();
-        musicStoppedForResult = true;
+      if (!ambienceStoppedForResult) {
+        audio.stopAmbience?.();
+        ambienceStoppedForResult = true;
       }
       return;
     }
@@ -1411,9 +1412,9 @@ export async function createThreeGameRuntime(options) {
       playContactAudio(ball);
       handleBallOutcome(ball);
       finishCurrentShotAfterReplay(dt);
-      if (state.ended && !musicStoppedForResult) {
-        audio.stopMusic?.();
-        musicStoppedForResult = true;
+      if (state.ended && !ambienceStoppedForResult) {
+        audio.stopAmbience?.();
+        ambienceStoppedForResult = true;
       }
     }
   }
@@ -1507,7 +1508,7 @@ export async function createThreeGameRuntime(options) {
       ? String(Math.round(Math.hypot(gloveScreenPoint.x - lastPointerInput.x, gloveScreenPoint.y - lastPointerInput.y) * 10) / 10)
       : "");
     setDatasetValue(stage.dataset, "shotTargetX", String(Math.round((director.currentShot?.target?.x || 0) * 100) / 100));
-    setDatasetValue(stage.dataset, "musicStatus", audio.getMusicStatus?.() || "unavailable");
+    setDatasetValue(stage.dataset, "ambienceStatus", audio.getAmbienceStatus?.() || "unavailable");
     setDatasetValue(stage.dataset, "gloveImpactResult", publishedGloveImpactReview?.result || "");
     setDatasetValue(stage.dataset, "gloveImpactEventId", String(publishedGloveImpactReview?.impact?.eventId ?? ""));
   }
@@ -1552,7 +1553,8 @@ export async function createThreeGameRuntime(options) {
     setDatasetValue(stage.dataset, "finalReplay", endReplayPending() ? "pending" : "");
     updateHud(false);
     if (replay.active) {
-      render(dt);
+      // On the real clock: capped frames would stretch it on a slow computer.
+      render(Math.min(MAX_REPLAY_FRAME_SECONDS, elapsed));
       var status = scene.getReplayStatus?.();
       if (!status || status.done) finishReplay();
       else {
@@ -1639,7 +1641,7 @@ export async function createThreeGameRuntime(options) {
       input.cancelGesture();
       state = togglePause(state);
       if (!state.paused) audio.prime();
-      audio.setMusicPaused?.(state.paused);
+      audio.setPaused?.(state.paused);
       updateHud();
     },
     onSound() {
@@ -1723,7 +1725,7 @@ export async function createThreeGameRuntime(options) {
       return {
         enabled: audio.isEnabled(),
         status: audio.getStatus?.() || "unavailable",
-        musicStatus: audio.getMusicStatus?.() || "unavailable",
+        ambienceStatus: audio.getAmbienceStatus?.() || "unavailable",
       };
     },
     getBall() {
@@ -1747,8 +1749,8 @@ export async function createThreeGameRuntime(options) {
         }
       }
       playOutcomeAudioEvent(previousState);
-      audio.stopMusic?.();
-      musicStoppedForResult = true;
+      audio.stopAmbience?.();
+      ambienceStoppedForResult = true;
       updateHud();
     },
     setMode: selectMode,

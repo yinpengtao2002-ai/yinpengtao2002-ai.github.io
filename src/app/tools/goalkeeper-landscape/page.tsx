@@ -1,7 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import GoalkeeperLandscapeRuntime, { GOALKEEPER_SCRIPT_SRC } from "./GoalkeeperLandscapeRuntime";
 
-const GOALKEEPER_STYLESHEET_HREF = "/tools/goalkeeper-landscape/assets/index-DZ87Sdmf.css";
+const GOALKEEPER_STYLESHEET_HREF = "/tools/goalkeeper-landscape/assets/index-Du_ogjJu.css";
 
 export const metadata: Metadata = {
   title: "守门挑战",
@@ -147,9 +147,9 @@ export default function GoalkeeperLandscapePage() {
                   <span className="save-assist-track" aria-hidden="true"><i /></span>
                 </button>
               </div>
-              <button className="glass-button utility-button" id="soundButton" type="button" aria-label="音乐与音效待启用，开始挑战后会解锁" />
+              <button className="glass-button utility-button" id="soundButton" type="button" aria-label="音效待启用，开始挑战后会解锁" />
               <span className="sound-status" id="soundStatus" data-audio-status-system="match-audio-status-chip" aria-live="polite">
-                点开始后启用音乐与音效
+                点开始后启用音效
               </span>
             </div>
 

@@ -3292,6 +3292,17 @@ button {
   -webkit-backdrop-filter: blur(8px);
 }
 .replay-overlay[data-state="playing"] .replay-skip { opacity: 1; visibility: visible; }
+.replay-skip kbd {
+  margin-left: 8px;
+  padding: 1px 6px;
+  border-radius: 5px;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  font: 600 11px/16px "SF Mono", ui-monospace, monospace;
+  letter-spacing: 0;
+}
+@media (pointer: coarse) {
+  .replay-skip kbd { display: none; }
+}
 .replay-again {
   position: absolute;
   z-index: 7;

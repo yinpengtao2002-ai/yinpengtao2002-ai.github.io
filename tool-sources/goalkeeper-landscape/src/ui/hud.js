@@ -479,8 +479,8 @@ export function getSoundStatusLabel(enabled, audioStatus = "locked") {
   if (!enabled || audioStatus === "muted") {
     return {
       button: "",
-      detail: "音乐与音效已静音",
-      aria: "音乐与音效已静音，点击开启",
+      detail: "音效已静音",
+      aria: "音效已静音，点击开启",
       status: "muted",
     };
   }
@@ -488,8 +488,8 @@ export function getSoundStatusLabel(enabled, audioStatus = "locked") {
   if (audioStatus === "ready") {
     return {
       button: "",
-      detail: "音乐与音效已就绪",
-      aria: "音乐与音效已就绪，点击静音",
+      detail: "音效已就绪",
+      aria: "音效已就绪，点击静音",
       status: "ready",
     };
   }
@@ -505,8 +505,8 @@ export function getSoundStatusLabel(enabled, audioStatus = "locked") {
 
   return {
     button: "",
-    detail: "点开始后启用音乐与音效",
-    aria: "音乐与音效待启用，开始挑战后会解锁",
+    detail: "点开始后启用音效",
+    aria: "音效待启用，开始挑战后会解锁",
     status: "locked",
   };
 }

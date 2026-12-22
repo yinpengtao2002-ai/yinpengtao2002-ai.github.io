@@ -1,11 +1,12 @@
 import { describe, expect, it } from "vitest";
 import * as AudioModule from "../src/audio/audio-engine.js";
-import { createAudioEngine, getMusicAssetManifest, getSoundAssetManifest } from "../src/audio/audio-engine.js";
+import { createAudioEngine, fillCrowdLoop, getAmbienceProfile, getSoundAssetManifest } from "../src/audio/audio-engine.js";
 
 function createFakeAudioRoot() {
   var decodedBuffers = [];
   var startedSources = [];
   var fetchedUrls = [];
+  var crowdGains = [];
   var destination = {};
   var context = {
     currentTime: 1,
@@ -44,12 +45,29 @@ function createFakeAudioRoot() {
       };
       return source;
     },
+    sampleRate: 100,
+    createBuffer(channels, length) {
+      var data = Array.from({ length: channels }, () => new Float32Array(length));
+      return { kind: "crowd", getChannelData: (channel) => data[channel] };
+    },
+    createBiquadFilter() {
+      return {
+        frequency: { value: 0, setTargetAtTime() {} },
+        Q: { value: 0 },
+        connect(target) {
+          this.target = target;
+        },
+      };
+    },
     createGain() {
       return {
         gain: {
           value: 1,
           setValueAtTime(value) {
             this.value = value;
+          },
+          setTargetAtTime(value) {
+            crowdGains.push(value);
           },
         },
         connect(target) {
@@ -63,6 +81,7 @@ function createFakeAudioRoot() {
   };
 
   return {
+    crowdGains,
     fetchedUrls,
     decodedBuffers,
     startedSources,
@@ -256,25 +275,23 @@ describe("audio engine", () => {
     audio.dispose();
   });
 
-  it("retries failed recordings on a fresh gesture and starts just one music loop after reconnecting", async () => {
+  it("retries failed recordings on a fresh gesture and keeps just one crowd loop", async () => {
     const root = createFakeAudioRoot(), fetch = root.fetch;
     root.fetch = () => Promise.reject(Error("offline"));
     const audio = createAudioEngine(root);
     await audio.prime();
-    expect(await audio.startMusic()).toBe(false);
-    expect(audio.getMusicStatus()).toBe("unavailable");
+    expect(audio.startAmbience()).toBe(true);
     root.fetch = fetch;
     await audio.prime();
-    expect(audio.getMusicStatus()).toBe("playing");
-    expect(root.startedSources.filter(s=>s.loop)).toHaveLength(1);
+    audio.startAmbience();
     await audio.prime();
-    expect(root.fetchedUrls).toHaveLength(4);
+    expect(root.fetchedUrls).toHaveLength(3);
     expect(root.startedSources.filter(s=>s.loop)).toHaveLength(1);
     audio.dispose();
   });
   it("decodes a shared recording once even when three cues use different pitches", async () => {
     const root=createFakeAudioRoot(), audio=createAudioEngine(root);
-    await Promise.all([audio.prime(),audio.preload(),audio.startMusic()]);
+    await Promise.all([audio.prime(),audio.preload(),audio.startAmbience()]);
     expect(root.fetchedUrls.length).toBe(new Set(root.fetchedUrls).size);
     for(const cue of ["save","catch","frame"]) audio.play(cue);
     const impacts=root.startedSources.filter(s=>!s.loop);
@@ -287,30 +304,31 @@ describe("audio engine", () => {
     let contexts=0;
     root.AudioContext=function(){contexts++;return new Original();};
     const audio=createAudioEngine(root);
-    audio.toggle();await audio.prime();await audio.startMusic();
+    audio.toggle();await audio.prime();audio.startAmbience();
     expect(contexts).toBe(0);expect(root.fetchedUrls).toEqual([]);
-    audio.toggle();await audio.startMusic();
-    expect(contexts).toBe(1);expect(audio.getMusicStatus()).toBe("playing");
+    audio.toggle();audio.startAmbience();
+    expect(contexts).toBe(1);expect(audio.getAmbienceStatus()).toBe("playing");
   });
 
   it("stays playable without Web Audio when the browser refuses a context", async () => {
     const audio=createAudioEngine({AudioContext:function(){throw new Error("device unavailable")}});
-    await audio.prime();expect(await audio.startMusic()).toBe(false);
+    await audio.prime();expect(audio.startAmbience()).toBe(false);
     expect(()=>audio.play("shot")).not.toThrow();expect(audio.getStatus()).toBe("unavailable");
   });
 
-  it("closes once on unmount and cannot play an old delayed cue or late music decode", async () => {
+  it("closes once on unmount and cannot play an old delayed cue or a late recording", async () => {
     const root=createLayeredAudioRoot();let closed=0, scheduled, release, cleared=0;
     root.context.close=()=>{closed++;return Promise.resolve();};
     root.setTimeout=fn=>{scheduled=fn;return 9;};root.clearTimeout=()=>cleared++;
-    const originalFetch=root.fetch.bind(root);
-    root.fetch=url=>url.endsWith(".mp3")?new Promise(r=>{release=()=>r({ok:true,arrayBuffer:async()=>new ArrayBuffer(8)});}):originalFetch(url);
+    root.fetch=()=>new Promise(r=>{release=()=>r({ok:true,arrayBuffer:async()=>new ArrayBuffer(8)});});
     const audio=createAudioEngine(root);
-    audio.playEvent("save-streak");const music=audio.startMusic();
+    audio.playEvent("save-streak");audio.play("shot");
+    const before=root.startedOscillators.length;
     audio.dispose();audio.dispose();release();scheduled();
-    expect(await music).toBe(false);
+    expect(audio.startAmbience()).toBe(false);
+    await Promise.resolve();
     expect(closed).toBe(1);expect(cleared).toBe(1);
-    expect(root.startedSources).toEqual([]);expect(root.startedOscillators).toEqual([]);
+    expect(root.startedSources).toEqual([]);expect(root.startedOscillators).toHaveLength(before);
   });
   it("maps core game events to downloaded football-style samples", () => {
     const manifest = getSoundAssetManifest();
@@ -323,42 +341,52 @@ describe("audio engine", () => {
     expect(manifest.goal.url).toBe("/tools/goalkeeper-landscape/audio/mixkit-basketball-ball-hitting-net-2084.wav");
   });
 
-  it("uses a locally hosted reusable sports-rock track with explicit license metadata", () => {
-    const music = getMusicAssetManifest();
-
-    expect(music.url).toBe("/tools/goalkeeper-landscape/audio/mixkit-sports-rock-78.mp3");
-    expect(music.title).toBe("Sports Rock");
-    expect(music.author).toBe("Ahjay Stelino");
-    expect(music.license).toBe("Mixkit Stock Music Free License");
-    expect(music.licenseUrl).toContain("mixkit.co/license");
-    expect(music.gain).toBeGreaterThanOrEqual(0.08);
-    expect(music.gain).toBeLessThanOrEqual(0.2);
-    expect(music.loopEnd).toBeGreaterThan(music.loopStart);
-  });
-
-  it("starts, pauses, resumes, and stops a gapless background music loop", async () => {
+  it("has no music track and keeps the crowd far below the ball", async () => {
     const root = createFakeAudioRoot();
     const audio = createAudioEngine(root);
-
     await audio.preload();
-    await audio.startMusic();
+    audio.startAmbience();
+    expect(root.fetchedUrls.filter((url) => !url.endsWith(".wav"))).toEqual([]);
 
-    const musicSource = root.startedSources[0];
-    expect(root.fetchedUrls).toContain("/tools/goalkeeper-landscape/audio/mixkit-sports-rock-78.mp3");
-    expect(musicSource.loop).toBe(true);
-    expect(musicSource.loopStart).toBeGreaterThan(0);
-    expect(musicSource.loopEnd).toBeGreaterThan(musicSource.loopStart);
-    expect(musicSource.startedAt).toBe(1);
-    expect(audio.getMusicStatus()).toBe("playing");
+    const ambience = getAmbienceProfile();
+    const quietestHit = Math.min(...Object.values(getSoundAssetManifest()).map((sound) => sound.gain));
+    expect(ambience.gain).toBeGreaterThan(0);
+    expect(ambience.gain).toBeLessThan(quietestHit / 10);
+    for (const swell of Object.values(ambience.swell)) expect(swell.gain).toBeLessThan(quietestHit / 3);
+  });
 
-    audio.setMusicPaused(true);
-    expect(audio.getMusicStatus()).toBe("paused");
-    audio.setMusicPaused(false);
-    expect(audio.getMusicStatus()).toBe("playing");
+  it("starts, pauses, resumes, and stops the crowd murmur", () => {
+    const root = createFakeAudioRoot();
+    const audio = createAudioEngine(root);
+    const { gain } = getAmbienceProfile();
 
-    audio.stopMusic();
-    expect(musicSource.stoppedAt).toBe(1);
-    expect(audio.getMusicStatus()).toBe("stopped");
+    audio.startAmbience();
+    const crowd = root.startedSources[0];
+    expect(crowd.loop).toBe(true);
+    expect(audio.getAmbienceStatus()).toBe("playing");
+    expect(root.crowdGains.at(-1)).toBe(gain);
+
+    audio.setPaused(true);
+    expect(audio.getAmbienceStatus()).toBe("paused");
+    expect(root.crowdGains.at(-1)).toBe(0);
+    audio.setPaused(false);
+    expect(audio.getAmbienceStatus()).toBe("playing");
+    expect(root.crowdGains.at(-1)).toBe(gain);
+
+    audio.stopAmbience();
+    expect(crowd.stoppedAt).toBeGreaterThan(1);
+    expect(root.crowdGains.at(-1)).toBe(0);
+    expect(audio.getAmbienceStatus()).toBe("stopped");
+  });
+
+  it("loops the crowd without a jump at the seam", () => {
+    const rate = 8000, data = new Float32Array(rate * 8);
+    let seed = 7;
+    fillCrowdLoop(data, rate, 1, () => (seed = (seed * 16807) % 2147483647) / 2147483647);
+    let widest = 0;
+    for (let i = 1; i < data.length; i += 1) widest = Math.max(widest, Math.abs(data[i] - data[i - 1]));
+    expect(widest).toBeGreaterThan(0);
+    expect(Math.abs(data[0] - data.at(-1))).toBeLessThanOrEqual(widest);
   });
 
   it("preloads and plays decoded samples instead of synthetic oscillators", async () => {

@@ -1,7 +1,12 @@
 // Broadcast-style replay chrome: letterbox, REPLAY badge, camera name, progress,
-// skip, and a "watch again" button that stays available between kicks.
+// skip (button or space bar), and a "watch again" button that stays available between kicks.
 
-export function createReplayOverlay(stage, documentRef = globalThis.document) {
+export function createReplayOverlay(
+  stage,
+  documentRef = globalThis.document,
+  windowRef = globalThis.window,
+  { canSkipWithKey = () => true } = {},
+) {
   if (!stage?.appendChild || typeof documentRef?.createElement !== "function") {
     const noop = () => {};
     return { onSkip: noop, onAgain: noop, show: noop, hide: noop, update: noop, setAgainVisible: noop, dispose: noop };
@@ -20,7 +25,7 @@ export function createReplayOverlay(stage, documentRef = globalThis.document) {
       <div class="replay-slowmo">慢镜头</div>
     </div>
     <div class="replay-progress"><span></span></div>
-    <button class="replay-skip" type="button">跳过 ›</button>
+    <button class="replay-skip" type="button" aria-keyshortcuts="Space">跳过<kbd aria-hidden="true">空格</kbd></button>
   `;
   const again = documentRef.createElement("button");
   again.className = "replay-again";
@@ -47,6 +52,31 @@ export function createReplayOverlay(stage, documentRef = globalThis.document) {
   for (const el of [skip, again]) {
     el.addEventListener("pointerdown", (event) => event.stopPropagation());
   }
+  // The space bar also charges and strikes the player's own kick, so the press
+  // that skips a replay is swallowed whole, release included. Repeats of a key
+  // still held from the strike must not skip the replay that follows it.
+  let skipKeyHeld = false;
+  function onKeyDown(event) {
+    if (event.code !== "Space" || event.ctrlKey || event.metaKey || event.altKey) return;
+    const playing = root.dataset.state === "playing" && canSkipWithKey();
+    if (!playing && !(skipKeyHeld && event.repeat)) {
+      skipKeyHeld = false;
+      return;
+    }
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    if (event.repeat) return;
+    skipKeyHeld = true;
+    handlers.skip?.();
+  }
+  function onKeyUp(event) {
+    if (event.code !== "Space" || !skipKeyHeld) return;
+    skipKeyHeld = false;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+  }
+  windowRef?.addEventListener?.("keydown", onKeyDown, true);
+  windowRef?.addEventListener?.("keyup", onKeyUp, true);
   let lastShot = -1;
   return {
     onSkip(fn) {
@@ -87,6 +117,8 @@ export function createReplayOverlay(stage, documentRef = globalThis.document) {
       again.classList.toggle("is-visible", Boolean(visible));
     },
     dispose() {
+      windowRef?.removeEventListener?.("keydown", onKeyDown, true);
+      windowRef?.removeEventListener?.("keyup", onKeyUp, true);
       root.remove();
       again.remove();
     },

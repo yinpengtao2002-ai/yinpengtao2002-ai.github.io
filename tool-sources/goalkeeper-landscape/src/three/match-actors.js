@@ -27,6 +27,76 @@ export function replayDepth(z) {
   return HAND_PLANE_Z + ((z - GLOVE_PLANE_Z) * (GOAL_LINE_Z - HAND_PLANE_Z)) / (GOAL_LINE_Z - GLOVE_PLANE_Z);
 }
 
+// When the keeper is off the ground again, on the clock of the recording.
+function keeperDiveEnd(rec) {
+  const dive = rec.role === "keeper" ? rec.gloveKeeper?.dive : rec.live.keeper.plan;
+  if (!dive) return null;
+  return dive.t0 + dive.landT + (rec.role === "keeper" ? 0 : rec.live.keeper.offset);
+}
+
+export function buildReplayShots(rec, full = false) {
+  const first = rec.frames[0].t;
+  const last = rec.frames[rec.frames.length - 1].t;
+  const contact = rec.contactTime;
+  const outcome = rec.outcomeTime ?? contact + 0.7;
+  const ballEnd = rec.frames.findLast?.((f) => f.t <= outcome)?.ball || rec.frames[rec.frames.length - 1].ball;
+  const side = Math.sign(ballEnd.x || 1);
+  const shots = [];
+  // The tape also holds however long the taker stood there while the player
+  // took aim, so the full run-up starts from his first step, not the first frame.
+  const runUp = rec.live?.plan?.setTime ?? contact - 2.6;
+  // The broadcast angle plays the whole kick: the full run-up, the strike and
+  // the ball all the way to the net or the keeper before the first cut.
+  shots.push({
+    name: "主机位",
+    from: Math.max(first, full ? runUp - 0.3 : contact - 2.6),
+    to: Math.min(last, Math.max(contact + 0.7, outcome + 0.5)),
+    speed: 1,
+    camera: "broadcast",
+  });
+  if (full) {
+    shots.push({
+      name: "射门特写",
+      from: Math.max(first, contact - 0.55),
+      to: Math.min(last, contact + 0.5),
+      speed: 0.3,
+      camera: "strike",
+    });
+  }
+  shots.push({
+    name: "门前慢镜",
+    from: Math.max(first, contact - 0.12),
+    to: Math.min(last, outcome + (full ? 0.9 : rec.keeperTouch?.held ? 0.85 : 0.55)),
+    speed: full ? 0.36 : 0.45,
+    camera: "goal-front",
+    side: -side,
+  });
+  if (full) {
+    shots.push({
+      name: "球门后机位",
+      from: Math.max(first, contact - 0.9),
+      to: Math.min(last, outcome + 0.6),
+      speed: 0.6,
+      camera: "reverse",
+      side,
+    });
+  }
+  // Last word to the man it mattered to: the keeper who saved it, or the
+  // taker who scored or missed. Played on past the end of the recording.
+  const hero = rec.outcome === "save" ? "keeper" : "kicker";
+  if (rec.live?.plan && (hero === "kicker" || rec.role === "keeper" || rec.live.keeper?.plan)) {
+    const up = hero === "keeper" ? Math.max(outcome + 1.0, (keeperDiveEnd(rec) ?? outcome) + 0.75) : Math.max(outcome + 0.3, contact + 0.75);
+    shots.push({ name: "特写", from: up, to: up + 2.1, speed: 0.9, camera: "portrait", hero, side });
+  }
+  let total = 0;
+  for (const s of shots) {
+    s.duration = Math.max(0.2, (s.to - s.from) / s.speed);
+    s.start = total;
+    total += s.duration;
+  }
+  return { shots, total };
+}
+
 export function createMatchActors(scene, { lean = false } = {}) {
   const awayShooter = createAthlete({ kit: KITS.awayShooter, height: 1.81, name: "away-shooter" });
   const homeShooter = createAthlete({ kit: KITS.homeShooter, height: 1.79, name: "home-shooter" });
@@ -380,77 +450,10 @@ export function createMatchActors(scene, { lean = false } = {}) {
   }
 
   // ---- replay playback ---------------------------------------------------------
-  function buildShots(rec, full) {
-    const first = rec.frames[0].t;
-    const last = rec.frames[rec.frames.length - 1].t;
-    const contact = rec.contactTime;
-    const outcome = rec.outcomeTime ?? contact + 0.7;
-    const ballEnd = rec.frames.findLast?.((f) => f.t <= outcome)?.ball || rec.frames[rec.frames.length - 1].ball;
-    const side = Math.sign(ballEnd.x || 1);
-    const shots = [];
-    // The broadcast angle plays the whole kick: the full run-up, the strike and
-    // the ball all the way to the net or the keeper before the first cut.
-    shots.push({
-      name: "主机位",
-      from: full ? first : Math.max(first, contact - 2.6),
-      to: Math.min(last, Math.max(contact + 0.7, outcome + 0.5)),
-      speed: 1,
-      camera: "broadcast",
-    });
-    if (full) {
-      shots.push({
-        name: "射门特写",
-        from: Math.max(first, contact - 0.55),
-        to: Math.min(last, contact + 0.5),
-        speed: 0.3,
-        camera: "strike",
-      });
-    }
-    shots.push({
-      name: "门前慢镜",
-      from: Math.max(first, contact - 0.12),
-      to: Math.min(last, outcome + (full ? 0.9 : rec.keeperTouch?.held ? 0.85 : 0.55)),
-      speed: full ? 0.36 : 0.45,
-      camera: "goal-front",
-      side: -side,
-    });
-    if (full) {
-      shots.push({
-        name: "球门后机位",
-        from: Math.max(first, contact - 0.9),
-        to: Math.min(last, outcome + 1.2),
-        speed: 0.6,
-        camera: "reverse",
-        side,
-      });
-    }
-    // Last word to the man it mattered to: the keeper who saved it, or the
-    // taker who scored or missed. Played on past the end of the recording.
-    const hero = rec.outcome === "save" ? "keeper" : "kicker";
-    if (rec.live?.plan && (hero === "kicker" || rec.role === "keeper" || rec.live.keeper?.plan)) {
-      const up = hero === "keeper" ? Math.max(outcome + 1.0, (keeperDiveEnd(rec) ?? outcome) + 0.75) : Math.max(outcome + 0.3, contact + 0.75);
-      shots.push({ name: "特写", from: up, to: up + 2.1, speed: 0.9, camera: "portrait", hero, side });
-    }
-    let total = 0;
-    for (const s of shots) {
-      s.duration = Math.max(0.2, (s.to - s.from) / s.speed);
-      s.start = total;
-      total += s.duration;
-    }
-    return { shots, total };
-  }
-
-  // When the keeper is off the ground again, on the clock of the recording.
-  function keeperDiveEnd(rec) {
-    const dive = rec.role === "keeper" ? rec.gloveKeeper?.dive : rec.live.keeper.plan;
-    if (!dive) return null;
-    return dive.t0 + dive.landT + (rec.role === "keeper" ? 0 : rec.live.keeper.offset);
-  }
-
   function startReplay(full = false) {
     if (recording && recording.outcomeTime != null) finishRecording();
     if (!lastReplay) return null;
-    const { shots, total } = buildShots(lastReplay, full);
+    const { shots, total } = buildReplayShots(lastReplay, full);
     playback = { rec: lastReplay, shots, total, elapsed: 0, full, shotIndex: -1, netFired: new Set() };
     for (const a of [awayShooter, homeShooter, aiKeeper, userKeeper]) a.root.visible = false;
     (lastReplay.role === "keeper" ? awayShooter : homeShooter).root.visible = true;

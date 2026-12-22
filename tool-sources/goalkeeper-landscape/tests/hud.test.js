@@ -296,21 +296,21 @@ describe("hud", () => {
 
     expect(HudModule.getSoundStatusLabel(true, "locked")).toEqual({
       button: "",
-      detail: "点开始后启用音乐与音效",
-      aria: "音乐与音效待启用，开始挑战后会解锁",
+      detail: "点开始后启用音效",
+      aria: "音效待启用，开始挑战后会解锁",
       status: "locked",
     });
     expect(documentRef.elements.soundButton.textContent).toBe("");
-    expect(documentRef.elements.soundButton.getAttribute("aria-label")).toBe("音乐与音效待启用，开始挑战后会解锁");
+    expect(documentRef.elements.soundButton.getAttribute("aria-label")).toBe("音效待启用，开始挑战后会解锁");
     expect(documentRef.elements.soundButton.dataset.soundStatus).toBe("locked");
     expect(documentRef.elements.soundButton.classList.contains("is-sound-locked")).toBe(true);
-    expect(documentRef.elements.soundStatus.textContent).toBe("点开始后启用音乐与音效");
+    expect(documentRef.elements.soundStatus.textContent).toBe("点开始后启用音效");
     expect(documentRef.elements.soundStatus.dataset.audioStatusSystem).toBe("match-audio-status-chip");
 
     hud.update(createGameState(), true, { audioStatus: "ready" });
 
     expect(documentRef.elements.soundButton.textContent).toBe("");
-    expect(documentRef.elements.soundButton.getAttribute("aria-label")).toBe("音乐与音效已就绪，点击静音");
+    expect(documentRef.elements.soundButton.getAttribute("aria-label")).toBe("音效已就绪，点击静音");
     expect(documentRef.elements.soundButton.dataset.soundStatus).toBe("ready");
     expect(documentRef.elements.soundButton.classList.contains("is-sound-ready")).toBe(true);
     expect(documentRef.elements.soundButton.classList.contains("is-sound-locked")).toBe(false);
@@ -318,10 +318,10 @@ describe("hud", () => {
     hud.update(createGameState(), false, { audioStatus: "muted" });
 
     expect(documentRef.elements.soundButton.textContent).toBe("");
-    expect(documentRef.elements.soundButton.getAttribute("aria-label")).toBe("音乐与音效已静音，点击开启");
+    expect(documentRef.elements.soundButton.getAttribute("aria-label")).toBe("音效已静音，点击开启");
     expect(documentRef.elements.soundButton.dataset.soundStatus).toBe("muted");
     expect(documentRef.elements.soundButton.classList.contains("is-sound-muted")).toBe(true);
-    expect(documentRef.elements.soundStatus.textContent).toBe("音乐与音效已静音");
+    expect(documentRef.elements.soundStatus.textContent).toBe("音效已静音");
   });
 
   it("highlights the selected difficulty and reports difficulty changes", () => {
