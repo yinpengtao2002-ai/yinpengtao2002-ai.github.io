@@ -28,6 +28,22 @@
   touch-action: pan-y;
 }
 
+.canvas video {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0;
+  transition: opacity 0.16s linear;
+}
+
+/* 只有实时 3D 才能点，视频和静态画面不提示 */
+.root:not([data-stage="on"]) .play,
+.root[data-stage-mode="film"] .play {
+  display: none;
+}
+
 .root[data-stage="on"] .canvas {
   opacity: 1;
 }

@@ -7,6 +7,8 @@ const homePage = await read("../src/app/page.tsx");
 const homeStage = await read("../src/components/home/HomeStage.tsx");
 const stageStyles = await read("../src/components/home/HomeStage.module.css");
 const stageScene = await read("../src/components/home/stage/scene.js");
+const stageFilm = await read("../src/components/home/stage/film.js");
+const stageShared = await read("../src/components/home/stage/shared.js");
 const thinkingLab = await read("../src/components/thinking/ThinkingLabIndex.tsx");
 const thinkingLabContent = await read("../src/lib/data/thinkingLabContent.ts");
 const siteConfigSource = await read("../src/lib/config/site.ts");
@@ -100,8 +102,19 @@ test("every homepage screen has a small still picture for before and without 3D"
 
 test("homepage motion respects reduced-motion and steps quality down on slow graphics", () => {
   assert.match(stageScene, /prefers-reduced-motion: reduce/);
-  assert.match(stageScene, /usesSoftwareRenderer/);
   assert.match(stageScene, /watchFrameRate/);
+  assert.match(stageShared, /swiftshader/);
+  assert.match(homeStage, /hasGraphicsAcceleration/);
+});
+
+test("computers without graphics acceleration get a recorded clip for every screen and every change", async () => {
+  const screens = poses.WALL.length;
+  const names = [...Array.from({ length: screens }, (_, i) => `loop-${i}`), ...Array.from({ length: screens - 1 }, (_, i) => `move-${i}`)];
+  for (const name of names) {
+    const file = await readFile(new URL(`../public/videos/home/${name}.mp4`, import.meta.url));
+    assert.ok(file.length > 20_000 && file.length < 700_000, `${name} is ${file.length} bytes`);
+  }
+  assert.doesNotMatch(stageFilm + stageShared, /from "three/);
 });
 
 test("contact screen reads Lucas contact details from site config", () => {

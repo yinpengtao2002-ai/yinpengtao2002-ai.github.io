@@ -67,31 +67,47 @@ export default function HomeStage() {
     let dispose: (() => void) | undefined;
     let retry = 0;
     let retriesLeft = 2;
-    // three.js 只在首页、首屏文字出来之后才下载；失败时保留纯文字版。
-    import("./stage/scene.js")
-      .then(({ mountHomeStage }) => {
-        const start = () => {
-          if (cancelled) return;
-          try {
-            dispose = mountHomeStage(root, () => {
-              dispose?.();
-              dispose = undefined;
-              if (retriesLeft-- > 0) retry = window.setTimeout(start, 1200);
-              else root.dataset.stage = "failed";
-            });
-          } catch {
-            root.dataset.stage = "failed";
-          }
-        };
-        start();
-      })
-      .catch(() => {
-        if (!cancelled) root.dataset.stage = "failed";
+    const stop = () => {
+      dispose?.();
+      dispose = undefined;
+    };
+    const showPosters = () => {
+      stop();
+      if (!cancelled) root.dataset.stage = "failed";
+    };
+
+    // 没有显卡加速时放录好的动画；连视频也放不了就留在静态画面。
+    const startFilm = async () => {
+      stop();
+      const { canPlayFilm, mountHomeFilm } = await import("./stage/film.js");
+      if (cancelled) return;
+      if (canPlayFilm()) dispose = mountHomeFilm(root, showPosters);
+      else showPosters();
+    };
+    // three.js 只在有显卡加速的电脑和手机上、首屏文字出来之后才下载。
+    const startScene = async () => {
+      const { mountHomeStage } = await import("./stage/scene.js");
+      if (cancelled) return;
+      dispose = mountHomeStage(root, (reason: unknown) => {
+        stop();
+        if (reason !== "slow" && retriesLeft-- > 0) retry = window.setTimeout(() => startScene().catch(startFilm), 1200);
+        else startFilm().catch(showPosters);
       });
+    };
+    const start = async () => {
+      const { hasGraphicsAcceleration } = await import("./stage/shared.js");
+      if (cancelled) return;
+      // ?stage=3d 或 ?stage=film 可以指定版本，测试和录制用
+      const forced = new URLSearchParams(window.location.search).get("stage");
+      if (forced === "3d" || (forced !== "film" && hasGraphicsAcceleration())) await startScene().catch(startFilm);
+      else await startFilm();
+    };
+    start().catch(showPosters);
+
     return () => {
       cancelled = true;
       window.clearTimeout(retry);
-      dispose?.();
+      stop();
     };
   }, []);
 
@@ -126,10 +142,10 @@ export default function HomeStage() {
         <p>对比两期数据，看单车指标的变化<br />来自销量结构，还是单车水平。<br /><Link href="/finance/margin-analysis">打开模型</Link></p>
       </Scene>
       <Scene poster="charts" title="图表制作工具">
-        <p>从 Excel 粘贴数据，选一种图表，导出图片。<br />一共 16 种，点积木可以换着看。<br /><a href="/charts/">打开工具</a></p>
+        <p>从 Excel 粘贴数据，选一种图表，导出图片。<br />一共 16 种<span className={styles.play}>，点积木可以换着看</span>。<br /><a href="/charts/">打开工具</a></p>
       </Scene>
       <Scene id="ai" poster="goal" title="守门小游戏">
-        <p>用 AI 做的 3D 网页游戏，完整版由你来守门。<br /><span data-stage-goal aria-live="polite">这里可以先点球门，踢几脚。</span><br /><Link href="/tools/goalkeeper-landscape" prefetch={false}>打开游戏</Link></p>
+        <p>用 AI 做的 3D 网页游戏，完整版由你来守门。<br /><span className={styles.play}><span data-stage-goal aria-live="polite">这里可以先点球门，踢几脚。</span><br /></span><Link href="/tools/goalkeeper-landscape" prefetch={false}>打开游戏</Link></p>
       </Scene>
       <Scene id="contact" poster="contact" title="联系我">
         <p><a href={`mailto:${siteConfig.links?.email}`}>{siteConfig.links?.email}</a><br /><a href={LINKEDIN_URL} target="_blank" rel="noopener noreferrer">LinkedIn</a></p>

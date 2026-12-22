@@ -5,9 +5,9 @@ import { createLightPattern } from "./light.js";
 import {
     BRIDGE_HOPS, BRIDGE_LABELS, CAMERAS, CHART_KINDS, chartPose, heroHops, INK, LETTERS, LIGHTS, MOBILE_DISTANCE, MOBILE_SHIFT_Y, SCENE, scenePoses, SHIFT_X, SHIFT_Y, WALL,
 } from "./poses.js";
+import { clamp, ease, fadeSections, lerp, MOBILE_WIDTH, resetStage, scrollTarget, wallProgress } from "./shared.js";
 
 const PI = Math.PI;
-const MOBILE_WIDTH = 768;
 const CAR_BODY = ["slab", "B", "d2", "half", "d4"];
 const CAR_PARTS = [...CAR_BODY, "w1", "w2", "w3", "w4"];
 const KEEPER = ["d4", "d3", "w1", "d2", "d1"];
@@ -17,24 +17,10 @@ const Z_AXIS = new THREE.Vector3(0, 0, 1);
 
 /**
  * 四档画质：[最高像素比, 主灯阴影图, 光斑图, 软阴影, 补光也投影子]。
- * 跑不动就往下换，不往回跳；没有显卡加速的机器直接用最后一档。
+ * 跑不动就往下换；最后一档还慢就交给录好的动画（film.js）。
  */
 const TIERS = [[2, 2048, 1024, true, true], [1.25, 1024, 768, true, true], [1, 1024, 512, false, false], [0.55, 512, 256, false, false]];
 const LAST_TIER = TIERS.length - 1;
-
-const lerp = (a, b, t) => a + (b - a) * t;
-const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
-const ease = (t) => { const x = clamp(t, 0, 1); return x * x * x * (x * (6 * x - 15) + 10); };
-
-/** 起不来 WebGL 就抛错，由 HomeStage 换成纯文字版。 */
-function usesSoftwareRenderer() {
-    const gl = document.createElement("canvas").getContext("webgl2");
-    if (!gl) throw new Error("WebGL 2 unavailable");
-    const info = gl.getExtension("WEBGL_debug_renderer_info");
-    const name = gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER);
-    gl.getExtension("WEBGL_lose_context")?.loseContext();
-    return /swiftshader|llvmpipe|basic render|software/i.test(name);
-}
 
 function noiseTexture(size, value) {
     const canvas = document.createElement("canvas");
@@ -89,7 +75,7 @@ function createChartFace() {
 /**
  * 把首页舞台接到页面上。root 里需要有 [data-stage-canvas]、按顺序排好的 section、
  * [data-stage-tip] 和 [data-stage-goal]。返回清理函数。
- * 显卡中断或某一帧出错时停下并调用 onCrash，由调用方决定重搭还是留在静态画面。
+ * 显卡中断、某一帧出错或实在跑不动（reason 为 "slow"）时停下并调用 onCrash，由调用方决定下一步。
  */
 export function mountHomeStage(root, onCrash) {
     const host = root.querySelector("[data-stage-canvas]");
@@ -98,10 +84,9 @@ export function mountHomeStage(root, onCrash) {
     const goalText = root.querySelector("[data-stage-goal]");
     const mailLink = root.querySelector('a[href^="mailto:"]');
     const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const software = usesSoftwareRenderer();
     const listeners = new AbortController();
 
-    const renderer = new THREE.WebGLRenderer({ antialias: !software });
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
     const canvas = renderer.domElement;
     host.replaceChildren(canvas);
     renderer.shadowMap.enabled = true;
@@ -224,7 +209,7 @@ export function mountHomeStage(root, onCrash) {
         root.dataset.stageTier = String(tier);
         resize();
     }
-    let samples = [], sampleTime = 0, warmup = 0, slowest = 0, watching = !software;
+    let samples = [], sampleTime = 0, warmup = 0, slowest = 0, watching = true;
     function watchFrameRate(ms) {
         if (!watching) return;
         if (document.hidden) { samples = []; sampleTime = 0; return; }
@@ -242,22 +227,16 @@ export function mountHomeStage(root, onCrash) {
         if (tier < LAST_TIER) { setTier(median > 90 ? LAST_TIER : tier + 1); return; }
         // 像素少了十几倍还没明显变快，说明是浏览器自己限了帧率（省电模式、窗口在后台），画质不背这个锅
         watching = false;
-        if (median > slowest * 0.6) setTier(1);
+        const capped = median <= 45 && median > slowest * 0.6;
+        if (capped) setTier(1);
+        // 真的跑不动：电脑换成录好的动画；手机没有动画版，二十几帧以上就继续跑
+        else if (median > 45 || width > MOBILE_WIDTH) throw "slow"; // render() 接住后交给 onCrash
     }
-    setTier(software ? LAST_TIER : 0);
+    setTier(0);
     addEventListener("resize", resize, { signal: listeners.signal });
 
     // ---------- 滚动、鼠标、点击 ----------
-    function scrollTarget() {
-        const tops = sections.map((s) => s.getBoundingClientRect().top);
-        for (let i = 0; i < tops.length - 1; i++) {
-            const start = tops[i + 1] - height * 0.98, end = tops[i + 1] - height * 0.12;
-            if (start > 0) return i;
-            if (end > 0) return i + start / (start - end);
-        }
-        return tops.length - 1;
-    }
-    let current = scrollTarget();
+    let current = scrollTarget(sections, height);
     const atScene = (n) => Math.abs(current - n) < 0.12;
     const near = (n, w = 0.4) => ease(1 - Math.abs(current - n) / w);
     const mouse = new THREE.Vector2(), pointer = new THREE.Vector2(), ray = new THREE.Raycaster();
@@ -405,16 +384,15 @@ export function mountHomeStage(root, onCrash) {
         }
     }
     function drawFrame(now) {
-        // 没有显卡加速时最多 30 帧，把处理器留给页面
-        if (software && last && now - last < 30) return;
         const ms = last ? now - last : 16, dt = Math.min(0.05, ms / 1000), time = still ? 0 : now / 1000;
         last = now;
         watchFrameRate(ms);
 
-        const goTo = scrollTarget();
-        current = still ? Math.round(goTo) : current + (goTo - current) * (1 - Math.exp(-dt * 7));
+        // stageAt 只给 scripts/capture-home-film.mjs 用：录动画时逐帧指定位置
+        const goTo = root.stageAt ?? scrollTarget(sections, height);
+        current = root.stageAt !== undefined ? goTo : still ? Math.round(goTo) : current + (goTo - current) * (1 - Math.exp(-dt * 7));
         if (Math.abs(goTo - current) < 0.0004) current = goTo;
-        const i = Math.min(Math.floor(current), WALL.length - 2), j = i + 1, f = ease((current - i - 0.12) / 0.6);
+        const i = Math.min(Math.floor(current), WALL.length - 2), j = i + 1, f = wallProgress(current - i);
 
         // 墙的颜色和光
         wall.color.copy(wallColors[i]).lerp(wallColors[j], f);
@@ -485,10 +463,7 @@ export function mountHomeStage(root, onCrash) {
         camera.setViewOffset(width, height, mobile ? 0 : -width * lerp(SHIFT_X[i], SHIFT_X[j], f), height * lerp(shiftY[i], shiftY[j], f), width, height);
         camera.updateMatrixWorld();
 
-        sections.forEach((section, n) => {
-            const away = current - n;
-            section.style.opacity = String(away > 0 ? 1 - ease((away - 0.06) / 0.3) : ease((away + 0.45) / 0.35));
-        });
+        fadeSections(sections, current);
         updateTip(bridge, hovered, time);
 
         renderer.toneMapping = THREE.NoToneMapping;
@@ -503,8 +478,6 @@ export function mountHomeStage(root, onCrash) {
         cancelAnimationFrame(frame);
         listeners.abort();
         tip.style.opacity = "0";
-        root.style.removeProperty("--stage-bg");
-        root.style.removeProperty("--stage-ink");
         scene.traverse((o) => {
             o.geometry?.dispose();
             if (!o.material) return;
@@ -518,8 +491,6 @@ export function mountHomeStage(root, onCrash) {
         renderer.dispose();
         renderer.forceContextLoss();
         canvas.remove();
-        delete root.dataset.stage;
-        delete root.dataset.stageTier;
-        for (const section of sections) section.style.opacity = "";
+        resetStage(root, sections);
     };
 }

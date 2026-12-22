@@ -1,7 +1,8 @@
 import { expect, test, type Page } from "@playwright/test";
 
+// 测试用的浏览器没有显卡加速，默认会走录好的动画，所以这里指定实时 3D
 async function openStage(page: Page) {
-  await page.goto("/");
+  await page.goto("/?stage=3d");
   await expect(page.locator("[data-stage]")).toHaveAttribute("data-stage", "on", { timeout: 20_000 });
 }
 
@@ -24,6 +25,7 @@ test("leaving the homepage and coming back starts the stage once", async ({ page
   await page.getByRole("link", { name: "全部模型", exact: true }).click();
   await expect(page).toHaveURL(/\/finance\/$/);
   await page.goBack();
+  await expect(page).toHaveURL(/stage=3d/);
   await expect(page.locator("[data-stage]")).toHaveAttribute("data-stage", "on", { timeout: 20_000 });
   await expect(page.locator("[data-stage-canvas] canvas")).toHaveCount(1);
   expect(errors).toEqual([]);
@@ -40,6 +42,26 @@ test("losing the graphics context shows the still picture, then rebuilds the sta
   await expect(stage).not.toHaveAttribute("data-stage", "on");
   await expect(poster).not.toHaveCSS("opacity", "0");
   await expect(stage).toHaveAttribute("data-stage", "on", { timeout: 20_000 });
+});
+
+test("without graphics acceleration the homepage does not run live 3D", async ({ page }) => {
+  const scripts: string[] = [];
+  await page.addInitScript(() => {
+    const original = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, type: string, ...rest: unknown[]) {
+      return type === "webgl2" ? null : Reflect.apply(original, this, [type, ...rest]);
+    } as typeof original;
+  });
+  page.on("pageerror", (error) => scripts.push(error.message));
+  await page.goto("/");
+  const stage = page.locator("[data-stage-canvas]").locator("..");
+  // 有 H.264 的浏览器放动画，没有的（比如 Playwright 自带的）留在静态画面
+  const film = await page.evaluate(() => document.createElement("video").canPlayType('video/mp4; codecs="avc1.640020"') !== "");
+  await expect(stage).toHaveAttribute("data-stage", film ? "on" : "failed", { timeout: 20_000 });
+  await expect(page.locator("[data-stage-canvas] canvas")).toHaveCount(0);
+  if (film) await expect(page.locator("[data-stage-canvas] video").first()).toHaveCSS("opacity", "1");
+  else await expect(page.locator("#home picture")).toHaveCSS("opacity", "1");
+  expect(scripts).toEqual([]);
 });
 
 test.describe("without scripts", () => {

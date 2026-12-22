@@ -9,7 +9,7 @@ import sharp from "sharp";
 
 const NAMES = ["hero", "car", "bridge", "charts", "goal", "contact", "more"];
 const OUT = new URL("../public/images/home/stage/", import.meta.url);
-const url = process.argv[2] ?? "http://127.0.0.1:3100/";
+const url = process.argv[2] ?? "http://127.0.0.1:3100/?stage=3d";
 
 await mkdir(OUT, { recursive: true });
 const browser = await chromium.launch({ channel: "chrome", args: ["--use-angle=metal", "--ignore-gpu-blocklist"] });
