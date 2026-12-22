@@ -337,6 +337,11 @@ export const SCENE_TUNING = {
   },
 };
 
+function smoothUnit(value) {
+  var u = clamp01(value);
+  return u * u * (3 - 2 * u);
+}
+
 function clamp01(value) {
   return Math.max(0, Math.min(1, value));
 }
@@ -686,13 +691,32 @@ export function getBallSpeedRibbonPlan(ballState, shot = null, tuning = SCENE_TU
   };
 }
 
+export function isBallHeld(ball) {
+  return Boolean(ball?.position && ball.outcome === "saved" && ball.lastContact?.type === "catch");
+}
+
+// Gloves closing round a caught ball and bringing it in to the chest, `h`
+// seconds after the catch: shift towards the camera, and each glove's own lie.
+export function getGloveHoldPlan(h) {
+  var close = smoothUnit(h / 0.12);
+  var tuck = smoothUnit((h - 0.06) / 0.42);
+  return {
+    shift: { x: 0, y: -0.2 * tuck, z: -0.5 * tuck },
+    gap: lerpNumber(1, 0.56, close),
+    turn: 0.5 * close,
+    lean: 0.35 * tuck,
+  };
+}
+
 export function getSceneBallRenderPlan(snapshot = {}) {
   var ball = snapshot.ball || null;
   var allLingeringBalls = Array.isArray(snapshot.lingeringBalls) ? snapshot.lingeringBalls.filter(Boolean) : [];
+  // A ball he has caught is in his gloves, and the only one in the picture.
+  var held = isBallHeld(ball);
   var liveFrameHasCurrentBall = Boolean(snapshot.director?.phase === "live" && ball?.position);
   var currentSavedReplay = Boolean(liveFrameHasCurrentBall && ball.outcome === "saved" && !ball.live);
   var candidateLingeringBalls = currentSavedReplay ? allLingeringBalls.slice(-1) : allLingeringBalls;
-  var lingeringBalls = candidateLingeringBalls.filter((lingeringBall) => shouldRenderLingeringBall(lingeringBall, snapshot));
+  var lingeringBalls = held ? [] : candidateLingeringBalls.filter((lingeringBall) => shouldRenderLingeringBall(lingeringBall, snapshot));
   var visibleLingeringSet = new Set(lingeringBalls);
   var hiddenLingeringBalls = allLingeringBalls.filter((lingeringBall) => !visibleLingeringSet.has(lingeringBall));
   var contactType = ball?.lastContact?.type;
@@ -3140,6 +3164,23 @@ export function createGoalkeeperScene(canvas, onAssetsChanged) {
     rightGlove.rotation.set(rightRotation.x, rightRotation.y, rightRotation.z);
     leftGlove.scale.set(leftTransform.scale.x, leftTransform.scale.y, leftTransform.scale.z);
     rightGlove.scale.set(rightTransform.scale.x, rightTransform.scale.y, rightTransform.scale.z);
+    if (gloveHoldTime > 0) holdBallInGloves((left.x + right.x) / 2);
+  }
+
+  var gloveHoldTime = 0;
+  function holdBallInGloves(middle) {
+    var plan = getGloveHoldPlan(gloveHoldTime);
+    [[leftGlove, 1], [rightGlove, -1]].forEach(([glove, side]) => {
+      glove.position.x = middle + (glove.position.x - middle) * plan.gap + plan.shift.x;
+      glove.position.y += plan.shift.y;
+      glove.position.z += plan.shift.z;
+      glove.rotation.y += side * plan.turn;
+      glove.rotation.x += plan.lean;
+    });
+    activeBall.mesh.position.x += plan.shift.x;
+    activeBall.mesh.position.y += plan.shift.y;
+    activeBall.mesh.position.z += plan.shift.z;
+    activeBall.halo.visible = false;
   }
 
   function applyReactiveNetPanelGeometry(plan) {
@@ -3698,6 +3739,7 @@ export function createGoalkeeperScene(canvas, onAssetsChanged) {
     updateLingeringBalls(snapshot);
     updatePhysicalNetContacts(snapshot);
     updateGroundSkids(snapshot);
+    gloveHoldTime = !kick && isBallHeld(snapshot.ball) ? gloveHoldTime + dt : 0;
     updateGloves(snapshot.gloves);
     updateNetAndEffects();
     if (!updateShooterFollowCamera(snapshot, dt)) applyFeedbackCamera();

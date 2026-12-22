@@ -22,8 +22,8 @@ const BIND = {
   head: [0, 0.08, 0.024],
   clav: [0.031, 0.184, 0.026],
   shoulder: [0.181, -0.04, -0.098],
-  elbow: [0, -0.251, 0],
-  wrist: [0, -0.243, 0],
+  elbow: [0, -0.278, 0],
+  wrist: [0, -0.252, 0],
   hip: [0.114, 0.022, 0.007],
   knee: [0, -0.429, 0],
   ankle: [0, -0.456, 0],
@@ -1258,6 +1258,109 @@ function layLimbs(athlete) {
 }
 const TRUNK_JOINT = /^(spine|chest|neck|head|clav)/;
 
+// ---------------------------------------------------------------------------
+// A ball in his hands (spec.hold, see game/hold-motion.js). `athlete.ball` is
+// its centre in the world for as long as he has it.
+
+const HOLD_AT = new THREE.Vector3(0, 0.035, 0.236); // against the shirt, in the chest's frame
+// Wrist from the ball's centre and the way the hand lies, for the left arm:
+// the near hand low across the front, the other over the top of it.
+const HOLD_LOW = { out: new THREE.Vector3(0.6, -0.72, 0.36), finger: new THREE.Vector3(-0.85, -0.1, 0.5) };
+const HOLD_HIGH = { out: new THREE.Vector3(0.78, 0.12, 0.62), finger: new THREE.Vector3(-0.7, 0.42, 0.55) };
+const WRIST_GAP = 0.17;
+const WRAP = 0.62; // how far the hand turns in round the ball (sine)
+const chestPoint = new THREE.Vector3();
+const chestQuat = new THREE.Quaternion();
+const holdOut = new THREE.Vector3();
+const holdIn = new THREE.Vector3();
+const holdPole = new THREE.Vector3();
+const holdFinger = new THREE.Vector3();
+const holdPalm = new THREE.Vector3();
+const holdQ = new THREE.Quaternion();
+const holdAt = { L: new THREE.Vector3(), R: new THREE.Vector3() };
+const holdLie = { L: new THREE.Quaternion(), R: new THREE.Quaternion() };
+
+const holdArm = new THREE.Vector3();
+const holdUp = new THREE.Vector3();
+
+// Turns the way an elbow points until the elbow is off the turf.
+function elbowOffTurf(shoulder, hand, l1, l2, pole, clear) {
+  const reach = Math.min(holdArm.subVectors(hand, shoulder).length(), (l1 + l2) * 0.9995);
+  holdArm.normalize();
+  const along = (l1 * l1 - l2 * l2 + reach * reach) / (2 * reach);
+  const out = Math.sqrt(Math.max(0, l1 * l1 - along * along));
+  holdUp.set(0, 1, 0).addScaledVector(holdArm, -holdArm.y);
+  const steep = holdUp.length();
+  if (out < 1e-3 || steep < 1e-3) return;
+  holdUp.divideScalar(steep);
+  const least = Math.min(1, (clear - shoulder.y - holdArm.y * along) / (out * steep));
+  pole.addScaledVector(holdArm, -pole.dot(holdArm)).normalize();
+  const up = pole.dot(holdUp);
+  if (up >= least) return;
+  pole.addScaledVector(holdUp, -up);
+  if (pole.lengthSq() > 1e-8) pole.normalize().multiplyScalar(Math.sqrt(1 - least * least));
+  pole.addScaledVector(holdUp, least);
+}
+
+function gripBall(athlete, suffix, pole) {
+  const { joints, lengths } = athlete;
+  elbowOffTurf(joints["shoulder" + suffix].getWorldPosition(shoulderPos), holdAt[suffix], lengths.upperArm, lengths.forearm, pole, 0.055 * lengths.scale);
+  solveLimb(joints["shoulder" + suffix], joints["elbow" + suffix], lengths.upperArm, lengths.forearm, holdAt[suffix], pole, "arm", false);
+  setJointWorldQuaternion(joints["wrist" + suffix], holdLie[suffix]);
+}
+
+function holdBall(athlete, hold) {
+  const { joints, lengths } = athlete;
+  const s = lengths.scale;
+  const { k } = hold;
+  athlete.root.updateMatrixWorld(true);
+  joints.chest.getWorldQuaternion(chestQuat);
+  chestPoint.copy(HOLD_AT).multiplyScalar(s).applyMatrix4(joints.chest.matrixWorld);
+  // In past the face, not through it.
+  const ball = (athlete.ball ||= new THREE.Vector3()).lerpVectors(hold.from, chestPoint, k);
+  ball.addScaledVector(holdOut.set(0, 0, 1).applyQuaternion(chestQuat), hold.round * s * Math.sin(k * Math.PI));
+  ball.y = Math.max(ball.y, 0.115);
+  for (const [suffix, side] of [["L", 1], ["R", -1]]) {
+    const wrist = joints["wrist" + suffix];
+    const lie = side > 0 ? HOLD_LOW : HOLD_HIGH;
+    const grip = hold.grip[suffix];
+    // At the catch: palm behind the ball, fingers on past it.
+    holdFinger.copy(grip.finger);
+    holdPalm.copy(grip.palm);
+    holdOut.set(side, 0, 0).applyQuaternion(chestQuat);
+    holdOut.addScaledVector(holdPalm, -holdOut.dot(holdPalm)).normalize().multiplyScalar(0.095 * s)
+      .addScaledVector(holdPalm, -0.085 * s).addScaledVector(holdFinger, -0.06 * s);
+    // In the arms: across the front of it.
+    holdIn.copy(lie.out);
+    holdIn.x *= side;
+    holdIn.normalize().applyQuaternion(chestQuat);
+    const reach = lerpNumber(holdOut.length(), WRIST_GAP * s, k);
+    basisQuaternion(holdFinger, holdPalm, ikQ);
+    holdFinger.copy(lie.finger);
+    holdFinger.x *= side;
+    holdFinger.applyQuaternion(chestQuat);
+    holdFinger.addScaledVector(holdIn, -holdFinger.dot(holdIn)).normalize();
+    holdFinger.multiplyScalar(Math.sqrt(1 - WRAP * WRAP)).addScaledVector(holdIn, -WRAP);
+    basisQuaternion(holdFinger, holdPalm.copy(holdIn).negate(), holdQ);
+    ikQ.slerp(holdQ, k);
+    holdOut.normalize().lerp(holdIn, k).normalize().multiplyScalar(reach).add(ball);
+    // The first moments bring the hand from where the save had it.
+    wrist.getWorldQuaternion(holdLie[suffix]).slerp(ikQ, hold.settle);
+    wrist.getWorldPosition(holdAt[suffix]).lerp(holdOut, hold.settle);
+    holdAt[suffix].y = Math.max(holdAt[suffix].y, 0.05 * s);
+    // Elbows come down in front of him, not past his ears; lying on one, it
+    // stays forward along the turf.
+    const low = 1 - Math.min(1, joints["shoulder" + suffix].getWorldPosition(tmpV).y / (0.5 * s));
+    holdPole.set(side * (0.62 + hold.round * 4 * (1 - k)), -0.78 * k, 0.05 + 1.1 * (1 - k) + 0.7 * low).applyQuaternion(chestQuat);
+    // The elbow leaves from where the save had it, too.
+    joints["shoulder" + suffix].getWorldQuaternion(holdQ);
+    holdPole.normalize().lerp(tmpV.set(0, 0, -1).applyQuaternion(holdQ), 1 - hold.settle);
+    gripBall(athlete, suffix, holdPole);
+  }
+  athlete.root.updateMatrixWorld(true);
+}
+const lerpNumber = (a, b, t) => a + (b - a) * t;
+
 export function applyPose(athlete, spec) {
   const { joints, lengths, root } = athlete;
   root.position.set(0, 0, 0);
@@ -1394,7 +1497,7 @@ export function applyPose(athlete, spec) {
     for (const suffix of ["L", "R"]) {
       const hand = spec["hand" + suffix];
       const pin = hand?.pin || 0;
-      if (!(pin > 1e-3)) continue;
+      if (!(pin > 1e-3) || spec.hold?.settle >= 1) continue;
       const shoulder = joints["shoulder" + suffix];
       const elbow = joints["elbow" + suffix];
       const wrist = joints["wrist" + suffix];
@@ -1455,6 +1558,8 @@ export function applyPose(athlete, spec) {
   // are pinned. Mocap kick / save frames (TASK-07) already clear that surface
   // by themselves — skip the post-swing so clearance is not credited to
   // shoulder / hip / elbow / head corrections (TASK-08).
+  if (spec.hold) holdBall(athlete, spec.hold);
+  else athlete.ball = null;
   if (spec.selfCollision !== false) {
     // Captured motion was recorded on a slimmer body than the kitted
     // footballer, so it is checked like everything else. Hands only stay
@@ -1462,12 +1567,21 @@ export function applyPose(athlete, spec) {
     const free = overlay && (freeArms || !preserveIkArms) ? overlay.weight > 0.5 : false;
     resolveSelfCollisions(athlete, {
       pinnedHands: {
-        L: Boolean(spec.handL) && (!free || spec.handL.pin > 0.01),
-        R: Boolean(spec.handR) && (!free || spec.handR.pin > 0.01),
+        L: Boolean(spec.hold) || Boolean(spec.handL) && (!free || spec.handL.pin > 0.01),
+        R: Boolean(spec.hold) || Boolean(spec.handR) && (!free || spec.handR.pin > 0.01),
       },
     });
   }
   if (spec.floor) layLimbs(athlete);
+  // The turf may have moved an arm: the ball stays in both of them.
+  if (spec.hold) {
+    root.updateMatrixWorld(true);
+    for (const suffix of ["L", "R"]) {
+      const shoulder = joints["shoulder" + suffix].getWorldPosition(shoulderPos);
+      gripBall(athlete, suffix, joints["elbow" + suffix].getWorldPosition(holdPole).sub(shoulder));
+    }
+    root.updateMatrixWorld(true);
+  }
 
   // Self-collision can nudge ankles after the first plant. Re-apply sole
   // correction so grounded feet stay on the pitch and digs stay cleared.
@@ -1502,6 +1616,7 @@ export function snapshotAthlete(athlete) {
 
 export function restoreAthlete(athlete, data, blendTo = null, t = 0) {
   if (!data) return;
+  athlete.ball = null;
   const p = athlete.joints.pelvis.position;
   const last = data.length - 1;
   athlete.fists = data[last] + ((blendTo ? blendTo[last] : data[last]) - data[last]) * t;

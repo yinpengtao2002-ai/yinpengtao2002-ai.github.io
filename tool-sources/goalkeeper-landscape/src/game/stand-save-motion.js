@@ -1,13 +1,15 @@
 import { Quaternion, Vector3 } from "three";
 import { frameQuaternion } from "../three/athlete-rig.js";
 import { authoredPose, clamp, keyed, lerp, lookAlong, smooth } from "./body-pose.js";
+import { eyesOnBall, holdSpec, squeeze } from "./hold-motion.js";
 import { createMocapPose } from "./mocap.js";
 
 // Saves made in front of the body, without a dive:
 //   jump    - sink, arms swing through, up off one foot; lands and absorbs;
 //   block   - a short step behind the ball, hands give with the shot;
 //   smother - down onto one knee, gloves scoop, chest folds over the ball.
-// None of them freezes: the body always comes back out of the save.
+// None of them freezes: the body always comes back out of the save, with the
+// ball in his arms if he caught it.
 
 const V = (x = 0, y = 0, z = 0) => new Vector3(x, y, z);
 const G = 9.81;
@@ -48,6 +50,8 @@ export function standSavePose(dims, plan, a, ready, outcome) {
   const react = outcome?.time != null ? a - Math.max(END - 0.12, outcome.time - plan.t0 + 0.4) : -1;
   const won = outcome?.result === "save" ? smooth(react / 0.3) : 0;
   const lost = outcome?.result === "goal" ? smooth(react / 0.55) : 0;
+  const caught = outcome?.caught || null;
+  const since = caught ? a - (caught.time - plan.t0) : -1;
 
   // --- hips ------------------------------------------------------------------
   const shift = dx * (jump ? 0.62 : smother ? 0.75 : 0.55);
@@ -126,7 +130,7 @@ export function standSavePose(dims, plan, a, ready, outcome) {
     lean = keyed([[0, 0.17], [T3, 0.34], [T4, 0.3], [END, 0.14]], a) - 0.16 * recoil;
     spine = keyed([[0, [0.02, 0, 0]], [T3, [0.08, 0, 0]], [T4, [0.16, 0, 0]], [END, [0.04, 0, 0]]], a);
     chest = keyed([[0, [0.08, 0, 0]], [T3, [0.06, 0, 0]], [T4, [0.2, 0, 0]], [END, [0.06, 0, 0]]], a);
-    nearArm = keyed([[0, [0.5, -0.8, 0.45]], [T3, [0.2, -0.2, 1]], [T4, [0.4, -0.75, 0.6]], [END, [0.42, -0.85, 0.35]]], a);
+    nearArm = keyed([[0, [0.5, -0.8, 0.45]], [T3, [0.2, -0.2, 1]], [T4, [0.5, -0.55, 0.8]], [END, [0.46, -0.85, 0.35]]], a);
     farArm = nearArm.map((c, i) => (i ? c : -c));
     nearElbow = keyed([[0, 1], [T3, 0.4], [T4, 1.5], [END, 1]], a);
     farElbow = nearElbow;
@@ -140,7 +144,7 @@ export function standSavePose(dims, plan, a, ready, outcome) {
   if (won > 0) {
     // Both fists clenched, driven down twice with the whole body behind them.
     const beat = (t0) => Math.sin(clamp((react - t0) / 0.45, 0, 1) * Math.PI) ** 2;
-    const pump = beat(0.3) + 0.85 * beat(0.75);
+    const pump = caught ? 0.5 * squeeze(react + 0.7) : beat(0.3) + 0.85 * beat(0.75);
     const calm = smooth((react - 1.0) / 0.4);
     const arm = [0.62, lerp(lerp(-0.42, -0.78, calm), -0.86, pump), lerp(0.35, 0.12, pump)];
     nearArm = mix(nearArm, arm, won);
@@ -178,6 +182,7 @@ export function standSavePose(dims, plan, a, ready, outcome) {
     .lerp(V(tx * 1.2, 0.5, z0 - 4.5), smooth((a - T3 - 0.15) / 0.4))
     .sub(eyes).normalize();
   if (lost > 0) look.lerp(V(0, -0.9, -0.45), lost).normalize();
+  if (since > 0) look.lerp(V(0, -0.75, 0.75).applyQuaternion(pelvisQ), 0.85 * eyesOnBall(since, react + 0.5)).normalize();
   lookAlong(pose, pelvisQ, look, V(0, 1, 0), 1);
 
   const spec = { pelvis: { pos: pelvis, quat: pelvisQ.clone() }, spine: {}, chest: {}, neck: {}, head: {} };
@@ -221,5 +226,11 @@ export function standSavePose(dims, plan, a, ready, outcome) {
   spec.overlay = { pose, weight: 1, yaw: 0, freeLegs: { [near]: nearFree, [far]: farFree }, source: "dive" };
   spec.floor = { settle: 0 };
   spec.fists = won;
+  if (since > 0) {
+    const then = standSavePose(dims, plan, caught.time - plan.t0, ready, null).pelvis.pos;
+    const g = (side) => ({ palm: spec["hand" + side].palm, finger: spec["hand" + side].finger });
+    spec.hold = holdSpec(since, kind, caught.ball, pelvis.clone().sub(then), { L: g("L"), R: g("R") });
+    spec.fists = 0.4 * spec.hold.k;
+  }
   return spec;
 }

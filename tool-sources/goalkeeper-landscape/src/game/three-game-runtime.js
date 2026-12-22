@@ -202,7 +202,7 @@ export function getHudStateForOutcomeHold(state, handledOutcome, outcomeTimer) {
 }
 
 export function getAudioCueForContactType(type) {
-  if (type === "catch") return "catch";
+  if (type === "catch" || type === "keeper-catch") return "catch";
   if (type === "glove") return "save";
   if (type === "net") return "goal";
   if (type === "frame") return "frame";
@@ -950,6 +950,8 @@ export async function createThreeGameRuntime(options) {
       director = state.mode === "penalty"
         ? prepareNextPenaltyShot(director, state.elapsed, selectedDifficulty, gloveController.center.x)
         : completeShot3D({ ...director, difficulty: selectedDifficulty });
+      var held = physics.getBallState();
+      if (handledOutcome === "save" && held.lastContact?.type === "catch") rememberLingeringBall(held, "save");
       physics.resetBall();
       launchedShotId = null;
       handledOutcome = null;
@@ -1144,9 +1146,10 @@ export async function createThreeGameRuntime(options) {
     const ball=physics.getBallState();
     if(kick.phase==="flight"){
       kick.flight += dt;
-      if(ball.lastContact?.type==="frame" || ball.lastContact?.type==="keeper-body") {
+      const held=ball.lastContact?.type==="keeper-catch";
+      if(held || ball.lastContact?.type==="frame" || ball.lastContact?.type==="keeper-body") {
         const id=ball.lastContact.eventId;
-        if(kick.contact!==id) audio.play(ball.lastContact.type==="frame"?"frame":"save");
+        if(kick.contact!==id) audio.play(held?"catch":ball.lastContact.type==="frame"?"frame":"save");
         kick.contact=id;
       }
       if(["goal","saved","missed"].includes(ball.outcome)){
@@ -1155,9 +1158,9 @@ export async function createThreeGameRuntime(options) {
         var keeperClock = physics.getPenaltyPose()?.clock || 0;
         physics.setPenaltyKeeperOutcome({ result: ball.outcome === "goal" ? "goal" : "save", time: keeperClock });
         kick.recordOutcome = ball.outcome === "goal" ? "goal" : ball.outcome === "saved" ? "save" : "miss";
-        kick.phase="settle"; kick.settle=0;
+        kick.phase="settle"; kick.settle=0; kick.held=held;
         shotControls.setPhase("settle");
-        shotControls.flash(ball.outcome === "goal" ? "球进了！" : ball.outcome === "saved" ? "被扑出" : ball.lastContact?.type === "frame" ? "击中门框" : "打偏了", ball.outcome === "goal" ? "great" : "bad", 1.4);
+        shotControls.flash(ball.outcome === "goal" ? "球进了！" : held ? "被门将抱住" : ball.outcome === "saved" ? "被扑出" : ball.lastContact?.type === "frame" ? "击中门框" : "打偏了", ball.outcome === "goal" ? "great" : "bad", 1.4);
       } else if (kick.flight > 6) {
         kick.result = "miss";
         kick.kickOutcome = { result: "miss", time: kick.kickTime };
@@ -1169,7 +1172,8 @@ export async function createThreeGameRuntime(options) {
     }
     if(kick.phase==="settle"){
       kick.settle += dt;
-      if (kick.settle >= 1.2) {
+      // A ball he has caught is worth seeing all the way into his arms.
+      if (kick.settle >= (kick.held ? 1.5 : 1.2)) {
         scorePlayerKick(kick.result);
         var key = kick.key;
         if (!autoReplayed.has(key)) {
@@ -1273,7 +1277,8 @@ export async function createThreeGameRuntime(options) {
       state = recordSave(state);
       armEndReplay();
       playOutcomeAudioEvent(previousStateForSave);
-      rememberLingeringBall(ball, "save");
+      // One he has caught stays in the gloves until the next shot.
+      if (ball.lastContact?.type !== "catch") rememberLingeringBall(ball, "save");
       handledOutcome = "save";
       outcomeTimer = 0;
       penaltyTeamResolved = false;

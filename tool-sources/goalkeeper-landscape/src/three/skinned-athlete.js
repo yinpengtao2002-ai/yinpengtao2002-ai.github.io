@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { clone as cloneSkinned } from "three/addons/utils/SkeletonUtils.js";
+import { addArmBones, createArmDriver, weightArms } from "./arm-rig.js";
 import { reshapeBody } from "./athlete-build.js";
 import {
   createSculptedMaterial, createSculptedUniforms, createSkinMaterial, loadSculptedMesh, remapBones,
@@ -36,9 +37,13 @@ export function loadAthleteLibrary(base = ATHLETE_ASSET_BASE, { lean = false } =
     });
     const skin = parts.MI_Superhero_Male;
     reshapeBody(skin.geometry);
+    body.scene.updateMatrixWorld(true);
+    addArmBones(skin);
+    weightArms(skin.geometry, skin.skeleton.bones);
     const dress = (mesh) => {
       // A collar turns with the neck, never with the jaw.
       remapBones(mesh.kit, mesh.bones.map((name) => (name === "Head" ? "neck_01" : name)), skin.skeleton);
+      weightArms(mesh.kit, skin.skeleton.bones);
       return { kit: withoutHair(mesh.kit), skin: visibleSkin(skin.geometry, mesh) };
     };
     const skull = createSkull(skin.geometry);
@@ -95,20 +100,6 @@ const tv = new THREE.Vector3();
 const tv2 = new THREE.Vector3();
 const tm = new THREE.Matrix4();
 const ts = new THREE.Vector3();
-const IDENTITY = new THREE.Quaternion();
-
-// Twist part of q about a unit axis (swing-twist decomposition).
-function twistAbout(q, axis, out) {
-  const d = q.x * axis.x + q.y * axis.y + q.z * axis.z;
-  out.set(axis.x * d, axis.y * d, axis.z * d, q.w);
-  const len = Math.hypot(out.x, out.y, out.z, out.w);
-  if (len < 1e-8) return out.identity();
-  out.x /= len;
-  out.y /= len;
-  out.z /= len;
-  out.w /= len;
-  return out;
-}
 
 export function createSkinnedVisual(library, options) {
   const kit = options.kit;
@@ -215,18 +206,9 @@ export function createSkinnedVisual(library, options) {
     return { bone: b, joint, syncPosition, bindWorld, correction, target: new THREE.Quaternion() };
   });
   const byName = Object.fromEntries(entries.map((e) => [e.bone.name, e]));
-  const forearms = ["l", "r"].map((s) => {
-    const lower = byName["lowerarm_" + s];
-    const hand = byName["hand_" + s];
-    const restLower = lower.correction.clone().multiply(lower.bindWorld);
-    const restHand = hand.correction.clone().multiply(hand.bindWorld);
-    return {
-      lower,
-      hand,
-      restRelInverse: restLower.invert().multiply(restHand).invert(),
-      axis: bone("hand_" + s).position.clone().normalize(),
-    };
-  });
+  const driveArms = createArmDriver({ bones: bone, entries: byName });
+  // The arms are posed by their own driver.
+  const trunk = entries.filter((e) => !/^(clavicle|upperarm|lowerarm|hand)_/.test(e.bone.name));
 
   const fingerBones = [];
   for (const side of ["l", "r"]) {
@@ -262,7 +244,7 @@ export function createSkinnedVisual(library, options) {
     }
     rig.root.updateMatrixWorld(true);
     // Target world orientation of every mapped bone.
-    for (const e of entries) {
+    for (const e of trunk) {
       rig.joints[e.joint].getWorldQuaternion(e.target);
       if (e.bone.name === "spine_02") {
         rig.joints.chest.getWorldQuaternion(tq2);
@@ -270,14 +252,7 @@ export function createSkinnedVisual(library, options) {
       }
       e.target.multiply(e.correction).multiply(e.bindWorld);
     }
-    // Spread the wrist roll along the forearm so the skin never candy-wraps.
-    for (const f of forearms) {
-      tq.copy(f.lower.target).invert().multiply(f.hand.target).multiply(f.restRelInverse);
-      twistAbout(tq, f.axis, tq2);
-      tq.copy(IDENTITY).slerp(tq2, 0.5);
-      f.lower.target.multiply(tq);
-    }
-    for (const e of entries) {
+    for (const e of trunk) {
       const parent = e.bone.parent;
       parent.matrixWorld.decompose(tv2, tq, ts);
       e.bone.quaternion.copy(tq.invert().multiply(e.target));
@@ -289,6 +264,7 @@ export function createSkinnedVisual(library, options) {
       e.bone.updateMatrix();
       e.bone.matrixWorld.multiplyMatrices(parent.matrixWorld, e.bone.matrix);
     }
+    driveArms(rig, scale);
     model.updateMatrixWorld(true);
   }
 

@@ -56,7 +56,7 @@ export function createReplayOverlay(stage, documentRef = globalThis.document) {
       handlers.again = fn;
     },
     show(info = {}) {
-      const label = info.outcome === "goal" ? "进球" : info.outcome === "save" ? "扑出" : info.outcome === "miss" ? "打偏" : "";
+      const label = info.outcome === "goal" ? "进球" : info.outcome === "save" ? (info.held ? "抱住" : "扑出") : info.outcome === "miss" ? "打偏" : "";
       outcomeTag.textContent = label;
       outcomeTag.dataset.outcome = info.outcome || "";
       outcomeTag.hidden = !label;

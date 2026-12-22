@@ -1,3 +1,4 @@
+import { Vector3 } from "three";
 import RAPIER from "@dimforge/rapier3d-compat";
 import { AvatarKeeperBody } from "./avatar-keeper-body.js";
 import { SHOT_3D } from "../game/shot-3d-director.js";
@@ -519,6 +520,12 @@ class RapierGoalkeeperWorld {
       return;
     }
 
+    if (this.outcome === "saved" && this.lastContact?.type === "keeper-catch") {
+      this.ballBody.setTranslation(vector(this.opponent.heldBall()), true);
+      this.previousBallPosition = vector(this.ballBody.translation());
+      return;
+    }
+
     var ballPosition = vector(this.ballBody.translation());
     var ballVelocity = vector(this.ballBody.linvel());
 
@@ -527,9 +534,16 @@ class RapierGoalkeeperWorld {
         if (!this.opponent.parts.has(other.handle)) return;
         this.world.contactPair(this.ballCollider,other,manifold => {
           if (!manifold.numSolverContacts() || this.outcome !== "live") return;
+          const point=manifold.solverContactPoint(0);
+          const pace = length3(previousVelocity || ballVelocity);
+          if (this.opponent.catches(other.handle, new Vector3().copy(ballPosition), pace)) {
+            this.outcome = "saved";
+            this.lastContact = {type:"keeper-catch",eventId:this.nextContactEventId(),
+              point:vector(point),strength:pace};
+            return;
+          }
           this.outcome = "deflected";
           this.deflectionAge = 0;
-          const point=manifold.solverContactPoint(0);
           const delta=subtract3(previousVelocity,ballVelocity);
           let impulse=0;
           for(let i=0;i<manifold.numContacts();i++) impulse+=manifold.contactImpulse(i);
@@ -541,6 +555,15 @@ class RapierGoalkeeperWorld {
       });
     } else if (this.outcome === "live") {
       this.resolveGloveContact(previousPosition || this.previousBallPosition, ballPosition, ballVelocity);
+    }
+
+    if (this.lastContact?.type === "keeper-catch") {
+      // From here on the ball goes wherever his arms take it.
+      this.ballCollider.setEnabled(false);
+      this.ballBody.setGravityScale(0, true);
+      this.ballBody.setLinvel({ x: 0, y: 0, z: 0 }, true);
+      this.ballBody.setAngvel({ x: 0, y: 0, z: 0 }, true);
+      return;
     }
 
     this.resolveFrameContact(previousPosition || this.previousBallPosition, previousVelocity, ballPosition, ballVelocity);

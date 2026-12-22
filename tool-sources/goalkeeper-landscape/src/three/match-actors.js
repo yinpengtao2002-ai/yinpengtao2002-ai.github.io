@@ -347,8 +347,8 @@ export function createMatchActors(scene, { lean = false } = {}) {
       if (tc > last.t + 1e-4 && tc < kickTime - 1e-4) {
         recording.frames.push({ ...frame, t: tc, ball: { x: centre.x, y: centre.y, z: centre.z, q: frame.ball.q } });
       }
-      if ((contact.type === "glove" || contact.type === "catch" || contact.type === "keeper-body") && !recording.keeperTouch) {
-        recording.keeperTouch = { t: tc, point: { x: centre.x, y: centre.y, z: centre.z } };
+      if ((contact.type === "glove" || contact.type === "catch" || contact.type === "keeper-body" || contact.type === "keeper-catch") && !recording.keeperTouch) {
+        recording.keeperTouch = { t: tc, point: { x: centre.x, y: centre.y, z: centre.z }, held: contact.type === "catch" || contact.type === "keeper-catch" };
       }
     }
     recording.frames.push(frame);
@@ -422,7 +422,7 @@ export function createMatchActors(scene, { lean = false } = {}) {
     shots.push({
       name: "门前慢镜",
       from: Math.max(first, contact - 0.12),
-      to: Math.min(last, outcome + (full ? 0.9 : 0.55)),
+      to: Math.min(last, outcome + (full ? 0.9 : rec.keeperTouch?.held ? 0.85 : 0.55)),
       speed: full ? 0.36 : 0.45,
       camera: "goal-front",
       side: -side,
@@ -469,7 +469,7 @@ export function createMatchActors(scene, { lean = false } = {}) {
     (lastReplay.role === "keeper" ? awayShooter : homeShooter).root.visible = true;
     (lastReplay.role === "keeper" ? userKeeper : aiKeeper).root.visible = true;
     arrowGroup.visible = false;
-    return { total, shots: shots.map((s) => s.name), role: lastReplay.role, outcome: lastReplay.outcome };
+    return { total, shots: shots.map((s) => s.name), role: lastReplay.role, outcome: lastReplay.outcome, held: Boolean(lastReplay.keeperTouch?.held) };
   }
 
   function stopReplay() {
@@ -536,7 +536,9 @@ export function createMatchActors(scene, { lean = false } = {}) {
       userKeeper.pose(poseGloveKeeper(userKeeper.lengths, rec.gloveKeeper, t));
     }
     syncSkins();
-    const ball = {
+    // A ball in his arms goes where they go.
+    const inArms = (rec.role === "keeper" ? userKeeper : aiKeeper).ball;
+    const ball = inArms ? { x: inArms.x, y: inArms.y, z: inArms.z } : {
       x: lerp(a.ball.x, b.ball.x, u),
       y: lerp(a.ball.y, b.ball.y, u),
       z: lerp(a.ball.z, b.ball.z, u),

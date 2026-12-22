@@ -63,7 +63,8 @@ const ridge = (n) => { const r = 1 - Math.min(1, Math.abs(n) * 1.5); return r * 
 function fan(p, cx, cy, seed, spokes, reach) {
   const s = p[0] > 0 ? 0 : 7.3, a = Math.abs(p[0]) - cx, b = p[1] - cy, r = Math.hypot(a, b);
   const fade = smoothstep(reach, reach * 0.25, r) * smoothstep(0.008, 0.045, r);
-  return fade <= 0 ? 0 : fade * ridge(noise3(Math.atan2(b, a) * spokes + seed, r * 7, seed * 3.1 + s + (p[2] > -0.03 ? 0 : 4.7)));
+  // (Round a circle, not along the angle: that would leave a seam at half past nine.)
+  return fade <= 0 ? 0 : fade * ridge(noise3((a / r) * spokes + seed, (b / r) * spokes + r * 5, r * 5 + seed * 3.1 + s + (p[2] > -0.03 ? 0 : 4.7)));
 }
 
 // ---------------------------------------------------------------------------
@@ -180,7 +181,7 @@ function design(keeper) {
     const zb = table([0.9, 0.98, 1.08, 1.18, 1.3, 1.42], [-0.166, -0.162, -0.14, -0.127, -0.146, -0.15], y);
     const hull = oval(p[0], p[2] - (zf + zb) / 2, rx, (zf - zb) / 2, 2.35);
     const nape = smoothstep(1.45, 1.52, y);
-    let torso = smin(mix(at(torsoCloth, p) - 0.0075, at(tight, p) - 0.0062, nape), hull + 0.4 * smoothstep(1.27, 1.45, y), 0.03);
+    let torso = smin(mix(at(torsoCloth, p) - 0.0075, at(tight, p) - 0.0062, nape), hull + 0.07 * smoothstep(1.14, 1.38, y) + 0.4 * smoothstep(1.33, 1.5, y), 0.04);
     // Sleeves: a set-in tube that stands a little off the biceps.
     const arm = at(armCloth, p) - (keeper ? mix(0.0085, 0.005, smoothstep(0.5, 0.65, ax)) : mix(0.008, 0.0125, smoothstep(0.22, sleeveEnd, ax)));
     const w = smoothstep(0.16, 0.235, ax) * smoothstep(1.3, 1.36, y);
@@ -193,11 +194,11 @@ function design(keeper) {
     const side = smoothstep(0.02, 0.15, ax);
     f += 0.0046 * ridge(noise3(p[0] * 7 + 2, (y + 0.45 * ax * (p[0] > 0 ? 1 : 0.6)) * 21, p[2] * 6)) * smoothstep(1.24, 1.12, y) * smoothstep(0.93, 0.99, y) * mix(0.45, 1, side);
     f += 0.0035 * ridge(noise3(p[0] * 17, y * 4.2 + 9, p[2] * 13)) * smoothstep(1.1, 0.95, y);
-    f += 0.003 * ridge(noise3(p[0] * 10 + 4, y * 12, p[2] * 8 + 3)) * smoothstep(1.2, 1.32, y) * smoothstep(1.46, 1.38, y) * (1 - w) * (p[2] < 0 ? 1 : 0.35);
+    f += 0.0012 * ridge(noise3(p[0] * 10 + 4, y * 12, p[2] * 8 + 3)) * smoothstep(1.2, 1.32, y) * smoothstep(1.46, 1.38, y) * (1 - w) * (p[2] < 0 ? 1 : 0.35);
     if (w > 0) {
       const th = Math.atan2(y - 1.44, p[2] + 0.07);
       const bunch = keeper ? Math.max(smoothstep(0.1, 0.0, Math.abs(ax - 0.46)), smoothstep(0.58, 0.64, ax), 0.35) : 1;
-      f += (keeper ? 0.0048 : 0.0042) * w * bunch * ridge(noise3(ax * (keeper ? 34 : 22) + 0.8 * Math.sin(th + 1) + (p[0] > 0 ? 0 : 5), Math.cos(th) * 1.3, Math.sin(th) * 1.3));
+      f += (keeper ? 0.0032 : 0.0036) * w * bunch * ridge(noise3(ax * (keeper ? 34 : 22) + 0.8 * Math.sin(th + 1) + (p[0] > 0 ? 0 : 5), Math.cos(th) * 1.3, Math.sin(th) * 1.3));
     }
     const calm = smoothstep(0, 0.02, y - hemZ(p)) * smoothstep(0, 0.022, sleeveEnd - ax);
     d -= f * mix(0.25, 1, calm);
@@ -210,7 +211,7 @@ function design(keeper) {
     d -= 0.0016 * smoothstep(rib + 0.001, rib - 0.001, c);
     d = smax(d, p[1] - neckline(p), 0.0025);
     // The head field starts where the chin does; cloth stays off it.
-    return smax(d, p[2] > 0.0 ? y - 1.556 : y - 1.59, 0.001);
+    return smax(d, y - mix(1.59, 1.556, smoothstep(-0.03, 0.03, p[2])), 0.002);
   }
 
   const shortsHem = (p) => 0.662 + 0.004 * Math.sin(p[2] * 30);
@@ -369,13 +370,13 @@ function design(keeper) {
     return REGION[name];
   }
 
-  // Skin deep inside a garment can go.
+  // Skin inside a garment can go, up to a margin at every opening.
   function covered(p) {
     const ax = Math.abs(p[0]), y = p[1], m = 0.02;
     if (y < 0.085 && y < 0.2) return true;
     if (y > 0.07 && y < sockTop - m && ax < 0.3) return true;
-    if (shorts(p) < -0.003 && y > shortsHem(p) + 0.045 && y < 1.02) return true;
-    if (shirt(p) < -0.003 && y > 0.97 && ax < sleeveEnd - m && collar(p) > m) return true;
+    if (ax < 0.3 && y > shortsHem(p) + 0.045 && y < 1.02) return true;
+    if (y > 0.97 && ax < sleeveEnd - m && collar(p) > m) return true;
     if (keeper && ax > 0.65) return true;
     return false;
   }

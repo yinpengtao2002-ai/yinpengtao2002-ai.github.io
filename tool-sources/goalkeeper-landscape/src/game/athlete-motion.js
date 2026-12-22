@@ -355,13 +355,16 @@ function preMovePose(dims, baked, t) {
 export function poseGloveKeeper(dims, baked, t) {
   if (!baked.frames.length) return keeperReady(dims, 0, baked.z0, t);
   const { outcomeTime, outcome } = baked.options;
-  const result = outcome ? { result: outcome, time: outcomeTime } : null;
+  const { touch } = baked.options;
+  const caught = outcome === "save" && touch?.held ? { time: touch.t, ball: touch.point } : null;
+  const result = outcome ? { result: outcome, time: outcomeTime, caught } : null;
   if (!baked.dive || t < baked.dive.t0 - 0.08) return preMovePose(dims, baked, t);
   const dive = poseKeeperSave(dims, baked.dive, t, result);
   // Hand over from the set position into the dive over a few frames.
   const k = smooth((t - (baked.dive.t0 - 0.08)) / 0.12);
   if (k >= 1) return dive;
   const blended = blendSpecs(preMovePose(dims, baked, t), dive, k);
+  blended.hold = dive.hold;
   if (dive.overlay) blended.overlay = { ...dive.overlay, weight: dive.overlay.weight * k, skipPelvisOrient: true };
   blended.floor = dive.floor;
   return blended;

@@ -2,6 +2,7 @@ import { Quaternion, Vector3 } from "three";
 import { frameQuaternion } from "../three/athlete-rig.js";
 import { authoredPose, clamp, keyed, lerp, lookAlong, smooth } from "./body-pose.js";
 import { createMocapPose } from "./mocap.js";
+import { eyesOnBall, holdSpec, squeeze } from "./hold-motion.js";
 import { GOAL_HALF_WIDTH } from "./penalty-kick.js";
 
 // The keeper's dive, authored as one connected action:
@@ -14,7 +15,8 @@ import { GOAL_HALF_WIDTH } from "./penalty-kick.js";
 //             a slide that friction stops;
 //   ground  - on his side, top hand planted in front of the chest.
 // Afterwards he is up with both fists clenched (save), or slaps the turf and
-// ends on his knees (goal).
+// ends on his knees (goal). A ball he has caught comes into his chest on the
+// way down; he curls round it and gets up without letting go.
 
 const V = (x = 0, y = 0, z = 0) => new Vector3(x, y, z);
 const G = 9.81;
@@ -124,18 +126,24 @@ export function divePose(dims, plan, a, ready, stretch, grip, outcome) {
   const pose = createMocapPose();
 
   // --- after the dive ------------------------------------------------------
-  const up0 = outcome?.time != null ? Math.max(T6 - 0.06, outcome.time - plan.t0 + 0.3) : Infinity;
+  const caught = outcome?.caught || null;
+  const caughtAt = caught ? caught.time - plan.t0 : Infinity;
+  const since = a - caughtAt;
+  // With the ball in his arms he takes a moment on the turf.
+  const up0 = outcome?.time != null ? Math.max(T6 + (caught ? 0.3 : -0.06), outcome.time - plan.t0 + 0.3) : Infinity;
   const rise = outcome?.result === "save" ? a - up0 : -1;
   const sunk = outcome?.result === "goal" ? a - up0 : -1;
 
   // --- trunk ---------------------------------------------------------------
   const x = across(f, a);
   const restX = across(f, 99);
-  const pelvis = V(
-    plan.x0 + (ready.pelvis.pos.x - plan.x0) * (1 - smooth(a / T2)) + s * x,
-    height(f, y0, a),
-    keyed([[0, ready.pelvis.pos.z], [T2, plan.z0 - 0.1], [T3, plan.z0 - 0.16], [T6, plan.z0 - 0.22]], a),
+  const hips = (at) => V(
+    plan.x0 + (ready.pelvis.pos.x - plan.x0) * (1 - smooth(at / T2)) + s * across(f, at),
+    height(f, y0, at),
+    keyed([[0, ready.pelvis.pos.z], [T2, plan.z0 - 0.1], [T3, plan.z0 - 0.16], [T6, plan.z0 - 0.22]], at),
   );
+  const pelvis = hips(a);
+  const moved = since > 0 ? pelvis.clone().sub(hips(caughtAt)) : V();
   const alphaL = clamp(f.alpha3 + 0.5 * (T4 - T3), 1.46, f.low ? 1.5 : 1.64);
   let alpha = keyed([[0, 0], [T1, 0.2], [T2, f.alpha3 * 0.66], [T3, f.alpha3 - 0.1], [T4, alphaL], [T5, 1.5], [T6, 1.46]], a);
   let lean = keyed([[0, 0.17], [T1, 0.46], [T2, 0.26], [T3, 0.04], [T4, 0.02], [T6, 0.05]], a);
@@ -164,25 +172,38 @@ export function divePose(dims, plan, a, ready, stretch, grip, outcome) {
   let slam = 0;
   let kneel = 0;
 
+  // Curled round the ball: back rounded, both knees drawn up behind it.
+  const curl = since > 0 ? smooth((a - T4 + 0.06) / 0.3) : 0;
+  if (curl > 0) {
+    const mix = (from, to) => from.map((c, i) => lerp(c, to[i], curl));
+    roll = lerp(roll, 0.34, curl);
+    spine = mix(spine, [0.26, 0.02, -0.02]);
+    chest = mix(chest, [0.3, 0.02, -0.04]);
+    nearLeg = mix(nearLeg, [0.06, -0.62, 0.8]);
+    nearKnee = lerp(nearKnee, 1.55, curl);
+    farLeg = mix(farLeg, [-0.03, -0.4, 0.92]);
+    farKnee = lerp(farKnee, 1.85, curl);
+  }
+
   const homeX = plan.x0 + s * (restX - 0.18 * k); // where he stands up again
   if (rise > 0) {
     // Both hands and a knee under him, one foot, up, and let it out.
     const r = rise;
     const on = smooth(r / 0.32);
     const calm = smooth((r - 1.75) / 0.4);
-    const pump = (pulse(r, 1.05, 1.5) + 0.85 * pulse(r, 1.5, 1.95)) * (r > 0.9 ? 1 : 0);
+    const pump = caught ? 0.55 * squeeze(r) : (pulse(r, 1.05, 1.5) + 0.85 * pulse(r, 1.5, 1.95)) * (r > 0.9 ? 1 : 0);
     const g = (keys) => keyed(keys, r);
     const mix = (from, to) => from.map((c, i) => lerp(c, to[i], on));
     pelvis.x = g([[0, pelvis.x], [0.34, plan.x0 + s * (restX - 0.04 * k)], [0.8, homeX], [1.3, homeX]]);
     pelvis.y = g([[0, f.yL], [0.14, 0.24 * k], [0.36, 0.5 * k], [0.62, 0.66 * k], [0.95, dims.pelvisHeight * 0.92], [1.3, dims.pelvisHeight * 0.9], [2.1, dims.pelvisHeight * 0.94]]) - 0.05 * k * pump;
     pelvis.z = g([[0, plan.z0 - 0.22], [0.36, plan.z0 - 0.12], [0.8, plan.z0 - 0.04]]);
     alpha = g([[0, alpha], [0.2, 1.1], [0.4, 0.5], [0.66, 0.12], [0.9, 0]]);
-    lean = g([[0, lean], [0.2, 0.42], [0.38, 0.86], [0.62, 0.62], [0.92, 0.12], [1.2, 0.06]]) + 0.16 * pump;
+    lean = g([[0, lean], [0.2, 0.42], [0.38, 0.86], [0.62, 0.62], [0.92, 0.12], [1.2, 0.06]]) * (caught ? 0.8 : 1) + 0.16 * pump;
     roll = g([[0, roll], [0.3, 0.3], [0.6, 0]]);
     spine = mix(spine, g([[0, [0.14, 0, 0]], [0.4, [0.24, 0, 0]], [0.9, [0.04, 0, 0]], [1.2, [0.02, 0, 0]]]));
     chest = mix(chest, g([[0, [0.16, 0, 0]], [0.4, [0.2, 0, 0]], [0.9, [0.04, 0, 0]], [1.2, [-0.06 + 0.16 * pump, 0, 0]]]));
     // Fists drawn in, a crouch, and the roar: twice, then he stands over it.
-    celebrate = smooth((r - 0.85) / 0.3);
+    celebrate = caught ? 0 : smooth((r - 0.85) / 0.3);
     nearArm = mix(nearArm, g([[0, [0.2, -0.5, 0.9]], [0.4, [0.25, -0.75, 0.75]], [0.85, [0.4, -0.7, 0.5]], [1.12, [0.62, lerp(lerp(-0.42, -0.78, calm), -0.86, pump), lerp(0.35, 0.12, pump)]]]));
     nearElbow = lerp(nearElbow, g([[0, 0.6], [0.4, 0.35], [0.85, 1.5], [1.12, lerp(lerp(1.95, 1.6, calm), 1.5, pump)]]), on);
     farArm = mix(farArm, g([[0, [-0.2, -0.3, 1]], [0.4, [-0.25, -0.75, 0.75]], [0.85, [-0.4, -0.7, 0.5]], [1.12, [-0.62, lerp(lerp(-0.42, -0.78, calm), -0.86, pump), lerp(0.35, 0.12, pump)]]]));
@@ -237,6 +258,7 @@ export function divePose(dims, plan, a, ready, stretch, grip, outcome) {
   const away = V(plan.x0 + s * (restX + 0.4), 0.4, plan.z0 - 4.5);
   const look = incoming.lerp(away, smooth((a - T3 - 0.12) / 0.35)).sub(eyes).normalize();
   if (sunk > 0) look.lerp(V(s * 0.5, -0.85, -0.4), 0.9 * smooth(sunk / 0.35)).normalize();
+  if (since > 0) look.lerp(V(0, -0.75, 0.75).applyQuaternion(pelvisQ), 0.85 * eyesOnBall(since, rise, 0.24)).normalize();
   lookAlong(pose, pelvisQ, look, V(0, 1, 0), 1.0);
 
   const spec = {
@@ -268,6 +290,10 @@ export function divePose(dims, plan, a, ready, stretch, grip, outcome) {
       finger: ground > onBall ? V(s * (isNear ? 0.6 : 0.35), -0.08, -1).normalize() : up.clone().add(V(0, 0.1, -0.2)).normalize(),
       pin,
     };
+  }
+  if (since > 0) {
+    const g = (side) => ({ palm: grip[side].palm, finger: up.clone().add(V(0, 0.1, -0.2)).normalize() });
+    spec.hold = holdSpec(since, plan.kind, caught.ball, moved, { L: g("L"), R: g("R") });
   }
 
   // --- feet ----------------------------------------------------------------
@@ -308,6 +334,6 @@ export function divePose(dims, plan, a, ready, stretch, grip, outcome) {
     source: "dive",
   };
   spec.floor = { settle };
-  spec.fists = celebrate;
+  spec.fists = spec.hold ? 0.4 * spec.hold.k : celebrate;
   return spec;
 }

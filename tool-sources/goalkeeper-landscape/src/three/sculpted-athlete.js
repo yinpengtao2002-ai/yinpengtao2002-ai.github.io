@@ -229,7 +229,7 @@ const KIT_PAINT = /* glsl */ `
   vec3 base = uJersey;
   int rg = int(vRegion + 0.5);
   #ifdef KEEPER
-  if (rg == 1 && p.y > 1.52 && ax < 0.082) rg = 9;
+  if (rg == 1 || rg == 9) rg = p.y > 1.522 + 0.042 * smoothstep(0.02, 0.095, ax) ? 9 : 1;
   #endif
   if (rg == 1 || rg == 2 || rg == 9) {
     // Jersey graphics, one per side.
@@ -252,7 +252,7 @@ const KIT_PAINT = /* glsl */ `
       float bolt = abs(fract(p.y * 9.0) - 0.5) * 2.0;
       float flankEdge = 0.104 + 0.075 * smoothstep(1.02, 1.36, p.y) + 0.016 * bolt;
       float armEdge = 0.33 - 0.35 * (p.z + 0.067);
-      shade = max(edge(flankEdge - ax) * step(p.y, 1.36) * step(ax, 0.235), edge(armEdge - ax));
+      shade = max(edge(flankEdge - ax) * step(p.y, 1.36) * step(ax, 0.183), edge(armEdge - ax));
       // Hairlines of charge running down the front.
       float q = (p.x + 0.35 * abs(fract(p.y * 5.0) - 0.5)) * 62.0;
       shade = max(shade, 0.13 * edge(abs(fract(q) - 0.5) - 0.16) * smoothstep(1.42, 1.05, p.y));
@@ -451,7 +451,7 @@ float ink(vec3 p) {
     diffuseColor.rgb *= mix(vec3(0.5, 0.33, 0.3), vec3(1.0), smoothstep(0.0, 0.95, vAo));
   }`)
       .replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.72, cloth);")
-      .replace("#include <normal_fragment_maps>", "#include <normal_fragment_maps>\nnormal = normalize(mix(normal, nonPerturbedNormal, max(seam * 0.9, cloth * 0.7)));")
+      .replace("#include <normal_fragment_maps>", "#include <normal_fragment_maps>\nnormal = normalize(mix(normal, nonPerturbedNormal, max(max(seam * 0.9, cloth * 0.7), 0.5 * smoothstep(0.2, 0.26, abs(vBind.x)))));")
       // Light bleeds a little past the shadow edge, redder where it is thin.
       .replace("#include <lights_fragment_end>", `#include <lights_fragment_end>
   #if NUM_DIR_LIGHTS > 0
