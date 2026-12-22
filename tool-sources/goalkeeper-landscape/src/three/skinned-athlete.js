@@ -3,9 +3,11 @@ import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { clone as cloneSkinned } from "three/addons/utils/SkeletonUtils.js";
 import { reshapeBody } from "./athlete-build.js";
 import {
-  createSculptedMaterial, createSculptedUniforms, createSkinMaterial, loadSculptedMesh, refineBrows, remapBones,
-  setGraphics, setSkin, visibleSkin,
+  createSculptedMaterial, createSculptedUniforms, createSkinMaterial, loadSculptedMesh, remapBones,
+  setGraphics, setPerson, visibleSkin, withoutHair,
 } from "./sculpted-athlete.js";
+import { shapedGeometry } from "./athlete-face.js";
+import { createHairMaterial, createSkull, cutOf, groom } from "./hair-groom.js";
 
 // A skinned footballer: the Quaternius Universal Base Characters body (CC0)
 // for face and skin, dressed in the kit, boots, gloves and hair designed by
@@ -34,12 +36,26 @@ export function loadAthleteLibrary(base = ATHLETE_ASSET_BASE) {
     });
     const skin = parts.MI_Superhero_Male;
     reshapeBody(skin.geometry);
-    if (parts.MI_Hair_1) refineBrows(parts.MI_Hair_1.geometry);
     const dress = (mesh) => {
-      remapBones(mesh.kit, mesh.bones, skin.skeleton);
-      return { kit: mesh.kit, skin: visibleSkin(skin.geometry, mesh) };
+      // A collar turns with the neck, never with the jaw.
+      remapBones(mesh.kit, mesh.bones.map((name) => (name === "Head" ? "neck_01" : name)), skin.skeleton);
+      return { kit: withoutHair(mesh.kit), skin: visibleSkin(skin.geometry, mesh) };
     };
-    return { body, meshes: { player: dress(player), keeper: dress(keeper) } };
+    const skull = createSkull(skin.geometry);
+    const meshes = { player: dress(player), keeper: dress(keeper) };
+    // Faces and haircuts are made once per person and kept.
+    const people = new Map();
+    const person = (look, outfit) => {
+      if (people.has(look)) return people.get(look);
+      const made = {
+        skin: shapedGeometry(outfit.skin, look.face),
+        eyes: shapedGeometry(parts.MI_Eyes.geometry, look.face),
+        ...groom(skull, { style: look.hairStyle, face: look.face, beard: look.beard, brows: look.brows, band: look.band, seed: look.seed }),
+      };
+      people.set(look, made);
+      return made;
+    };
+    return { body, meshes, person };
   });
   libraryPromise.catch(() => {
     libraryPromise = null;
@@ -103,7 +119,6 @@ export function createSkinnedVisual(library, options) {
   model.updateMatrixWorld(true);
 
   const uniforms = createSculptedUniforms(kit);
-  if (options.hairColor) uniforms.uHair.value.set(options.hairColor);
   const owned = [];
   const own = (material) => {
     owned.push(material);
@@ -111,7 +126,7 @@ export function createSkinnedVisual(library, options) {
   };
   const outfit = keeper ? library.meshes.keeper : library.meshes.player;
   let bodyMesh = null;
-  let brows = null;
+  let eyes = null;
   model.traverse((node) => {
     if (!node.isSkinnedMesh) return;
     node.frustumCulled = false;
@@ -120,15 +135,13 @@ export function createSkinnedVisual(library, options) {
     if (name === "MI_Superhero_Male") {
       bodyMesh = node;
       node.castShadow = true;
-      node.geometry = outfit.skin;
       node.material = own(createSkinMaterial(node.material, uniforms, { keeper }));
     } else if (name === "MI_Hair_1") {
-      brows = node.material = own(node.material.clone());
-      brows.color.copy(uniforms.uHair.value);
-      brows.roughness = 0.8;
+      node.visible = false; // brows are groomed with the rest of the hair
     } else if (name === "MI_Eyes") {
+      eyes = node;
       node.material = own(node.material.clone());
-      node.material.roughness = 0.12;
+      node.material.roughness = 0.1;
     }
   });
   const mesh = new THREE.SkinnedMesh(outfit.kit, own(createSculptedMaterial(uniforms, { keeper })));
@@ -138,6 +151,39 @@ export function createSkinnedVisual(library, options) {
   mesh.frustumCulled = false;
   bodyMesh.parent.add(mesh);
   mesh.bind(bodyMesh.skeleton, bodyMesh.bindMatrix);
+
+  // Hair, beard and headband hang rigidly on the head.
+  const headIndex = bodyMesh.skeleton.bones.findIndex((b) => b.name === "Head");
+  const onHead = (label, material) => {
+    const m = new THREE.Mesh(new THREE.BufferGeometry(), own(material));
+    m.name = `${model.name}-${label}`;
+    m.castShadow = label !== "facial-hair";
+    m.receiveShadow = true;
+    m.frustumCulled = false;
+    m.visible = false;
+    m.matrixAutoUpdate = false;
+    m.matrix.multiplyMatrices(bodyMesh.skeleton.boneInverses[headIndex], bodyMesh.bindMatrix);
+    bodyMesh.skeleton.bones[headIndex].add(m);
+    return m;
+  };
+  const hair = onHead("hair", createHairMaterial(uniforms));
+  const facial = onHead("facial-hair", createHairMaterial({ ...uniforms, uHair: uniforms.uBrow, uGloss: { value: 0.3 } }, { facial: true }));
+  const band = onHead("headband", new THREE.MeshStandardMaterial({ roughness: 0.85 }));
+
+  function become(look) {
+    const made = library.person(look, outfit);
+    bodyMesh.geometry = made.skin;
+    if (eyes) eyes.geometry = made.eyes;
+    for (const [m, g] of [[hair, made.hair], [facial, made.facial], [band, made.band]]) {
+      m.visible = Boolean(g);
+      if (g) m.geometry = g;
+    }
+    if (look.band) band.material.color.set(look.band.color);
+    const cut = cutOf(look.hairStyle);
+    uniforms.uGloss.value = cut.gloss ?? 1;
+    setPerson(uniforms, look, [...cut.fade, cut.scalp ?? 0.9]);
+  }
+  become(options.look);
 
   const bone = (name) => model.getObjectByName(name);
 
@@ -194,10 +240,12 @@ export function createSkinnedVisual(library, options) {
       }
     }
   }
-  let fingerCurl = kit.role === "keeper" ? 0.16 : 0.62;
+  let fingerCurl = kit.role === "keeper" ? 0.24 : 0.62;
+  let fists = 0;
   function applyFingers() {
+    const curl = fingerCurl + (1.45 - fingerCurl) * fists;
     for (const f of fingerBones) {
-      tq.setFromAxisAngle(f.axis, f.sign * fingerCurl * (f.joint === 1 ? 0.55 : 1));
+      tq.setFromAxisAngle(f.axis, f.sign * curl * (f.joint === 1 ? 0.55 + 0.35 * fists : 1));
       f.bone.quaternion.copy(f.rest).multiply(tq);
     }
   }
@@ -208,6 +256,10 @@ export function createSkinnedVisual(library, options) {
   model.updateMatrixWorld(true);
 
   function sync(rig) {
+    if (Math.abs((rig.fists || 0) - fists) > 1e-3) {
+      fists = rig.fists || 0;
+      applyFingers();
+    }
     rig.root.updateMatrixWorld(true);
     // Target world orientation of every mapped bone.
     for (const e of entries) {
@@ -243,14 +295,9 @@ export function createSkinnedVisual(library, options) {
   return {
     model,
     sync,
-    setLook(look = {}) {
+    setLook(look) {
       if (look.number) setGraphics(uniforms, kit, look.number);
-      if (look.skin) setSkin(uniforms, look.skin);
-      if (look.boots) uniforms.uBoots.value.set(look.boots);
-      if (look.hair) {
-        uniforms.uHair.value.set(look.hair);
-        brows?.color.set(look.hair);
-      }
+      become(look);
     },
     setFingerCurl(value) {
       fingerCurl = value;

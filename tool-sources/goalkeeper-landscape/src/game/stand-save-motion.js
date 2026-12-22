@@ -138,15 +138,18 @@ export function standSavePose(dims, plan, a, ready, outcome) {
   // --- what follows ------------------------------------------------------------
   const mix = (from, to, w) => from.map((c, i) => lerp(c, to[i], w));
   if (won > 0) {
-    // One fist in the air, the other clenched at his side.
-    const pump = 0.5 + 0.5 * Math.sin(react * 11);
-    nearArm = mix(nearArm, [0.28, 0.95, 0.22], won);
-    farArm = mix(farArm, [-0.5, -0.82, 0.1], won);
-    nearElbow = lerp(nearElbow, lerp(0.95, 0.25, pump), won);
-    farElbow = lerp(farElbow, 1.75, won);
-    lean = lerp(lean, -0.04, won);
-    chest = mix(chest, [-0.1, 0, 0], won);
-    pelvis.y = lerp(pelvis.y, h * 0.96, won);
+    // Both fists clenched, driven down twice with the whole body behind them.
+    const beat = (t0) => Math.sin(clamp((react - t0) / 0.45, 0, 1) * Math.PI) ** 2;
+    const pump = beat(0.3) + 0.85 * beat(0.75);
+    const calm = smooth((react - 1.0) / 0.4);
+    const arm = [0.62, lerp(lerp(-0.42, -0.78, calm), -0.86, pump), lerp(0.35, 0.12, pump)];
+    nearArm = mix(nearArm, arm, won);
+    farArm = mix(farArm, [-arm[0], arm[1], arm[2]], won);
+    nearElbow = lerp(nearElbow, lerp(lerp(1.95, 1.6, calm), 1.5, pump), won);
+    farElbow = lerp(farElbow, lerp(lerp(1.95, 1.6, calm), 1.5, pump), won);
+    lean = lerp(lean, 0.06 + 0.16 * pump, won);
+    chest = mix(chest, [-0.06 + 0.16 * pump, 0, 0], won);
+    pelvis.y = lerp(pelvis.y, h * 0.92 - 0.05 * k * pump, won);
   } else if (lost > 0) {
     // Bent over, hands on his knees.
     nearArm = mix(nearArm, [0.26, -0.8, 0.62], lost);
@@ -217,5 +220,6 @@ export function standSavePose(dims, plan, a, ready, outcome) {
   }
   spec.overlay = { pose, weight: 1, yaw: 0, freeLegs: { [near]: nearFree, [far]: farFree }, source: "dive" };
   spec.floor = { settle: 0 };
+  spec.fists = won;
   return spec;
 }

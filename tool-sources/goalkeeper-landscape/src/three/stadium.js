@@ -41,16 +41,16 @@ function grassTextures() {
   const random = rand(7);
   const size = 512;
   const color = canvasTex(size, size, (ctx, w, h) => {
-    ctx.fillStyle = "#3f7a2c";
+    ctx.fillStyle = "#2a5524";
     ctx.fillRect(0, 0, w, h);
     // Thousands of short blades in varied greens.
     for (let i = 0; i < 26000; i++) {
       const x = random() * w;
       const y = random() * h;
       const l = 2 + random() * 6;
-      const g = 95 + random() * 85;
-      const r = 40 + random() * 40;
-      ctx.strokeStyle = `rgba(${r | 0},${g | 0},${(25 + random() * 30) | 0},${0.35 + random() * 0.45})`;
+      const g = 66 + random() * 70;
+      const r = 28 + random() * 46;
+      ctx.strokeStyle = `rgba(${r | 0},${g | 0},${(14 + random() * 26) | 0},${0.35 + random() * 0.45})`;
       ctx.lineWidth = 0.6 + random() * 0.9;
       ctx.beginPath();
       ctx.moveTo(x, y);
@@ -165,12 +165,12 @@ float pitchLines(vec2 p){
   vec3 toEye = normalize(cameraPosition - vPitchPos);
   float lay = band * 2.0 - 1.0;
   float facing = clamp(toEye.z * 1.6, -1.0, 1.0);
-  float stripe = (1.0 + 0.13 * lay * facing + 0.035 * (band - 0.5)) * mix(0.975, 1.025, cross);
+  float stripe = (1.0 + 0.2 * lay * facing + 0.05 * (band - 0.5)) * mix(0.95, 1.05, cross);
   float n = pitchNoise(p * 0.35) * 0.6 + pitchNoise(p * 1.7) * 0.4;
   vec3 grass = diffuseColor.rgb * stripe * (0.9 + 0.2 * n);
   // Floodlight pools: overlapping lamps leave a soft brighter field towards
   // the middle of each half and darker edges.
-  float pools = 0.94 + 0.08 * exp(-sq(p.x / 30.0)) + 0.03 * sin(p.x * 0.21 + p.y * 0.09);
+  float pools = 0.62 + 0.42 * exp(-sq(p.x / 19.0) - sq((p.y + 2.0) / 26.0)) + 0.03 * sin(p.x * 0.21 + p.y * 0.09);
   grass *= pools;
   // Grazing sheen off the blade tips.
   grass *= 1.0 + 0.16 * pow(1.0 - clamp(toEye.y, 0.0, 1.0), 3.0);
@@ -181,7 +181,7 @@ float pitchLines(vec2 p){
   float wear = clamp((mouth * 0.75 + spotWear * 0.65) * (0.55 + 0.9 * pitchNoise(p * 2.3)), 0.0, 1.0);
   grass = mix(grass, vec3(0.32, 0.27, 0.17) * (0.8 + 0.4 * n), wear * 0.55);
   float lines = pitchLines(p);
-  diffuseColor.rgb = mix(grass, vec3(0.93, 0.95, 0.92), lines * 0.92);
+  diffuseColor.rgb = mix(grass, vec3(0.66, 0.69, 0.66) * (0.86 + 0.2 * n), lines * 0.9);
 }`)
       .replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.78, pitchLines(vPitchPos.xz));");
   };
@@ -213,7 +213,7 @@ function crowdAtlas() {
       const lean = (random() - 0.5) * 12;
       const hx = ox + lean * 0.35;
       const neckY = top + 92;
-      const mode = i % 4; // 0 seated-ish, 1 scarf up, 2 clapping, 3 arms down
+      const mode = [0, 3, 2, 0, 3, 0, 1, 3, 0, 2, 3, 0, 3, 2, 0, 3][i]; // 0 seated-ish, 1 scarf up, 2 clapping, 3 arms down
       // Torso with a soft vertical light gradient (lit from the roof lights).
       const torso = ctx.createLinearGradient(0, neckY, 0, h);
       torso.addColorStop(0, shade("r", 255));
@@ -364,14 +364,14 @@ function createCrowd(seats) {
       uAtlas: { value: crowdAtlas() },
       uTime: { value: 0 },
       uExcite: { value: 0 },
-      fogColor: { value: new THREE.Color("#0b1424") },
-      fogNear: { value: 70 },
-      fogFar: { value: 260 },
+      fogColor: { value: new THREE.Color("#16233f") },
+      fogNear: { value: 40 },
+      fogFar: { value: 230 },
     },
     vertexShader: `
       attribute vec3 aOffset; attribute vec3 aShirt; attribute vec3 aScarf; attribute vec4 aExtra;
       uniform float uTime; uniform float uExcite;
-      varying vec2 vUv; varying vec3 vShirt; varying vec3 vScarf; varying float vShade; varying float vFogDepth; varying float vSkin; varying float vFar;
+      varying vec2 vUv; varying vec3 vShirt; varying vec3 vScarf; varying float vShade; varying float vFogDepth; varying float vSkin; varying float vFar; varying float vTop;
       void main(){
         float yaw = aExtra.x; float phase = aExtra.y; float variant = aExtra.z; float s = aExtra.w;
         vUv = vec2((uv.x + variant) / 16.0, uv.y);
@@ -382,7 +382,8 @@ function createCrowd(seats) {
         vec3 right = vec3(cos(yaw), 0.0, -sin(yaw));
         vec3 p = aOffset + right * (position.x * 0.64 * s) + vec3(0.0, position.y * 1.04 * s + bob, 0.0);
         // Floodlit front rows, the back rows in the shade of the roof.
-        vShade = (0.78 + 0.22 * fract(phase * 7.3)) * mix(1.08, 0.62, smoothstep(10.0, 27.0, aOffset.y));
+        vShade = (0.55 + 0.45 * fract(phase * 7.3)) * mix(0.62, 0.2, smoothstep(1.0, 24.0, aOffset.y));
+        vTop = uv.y;
         vec4 mv = modelViewMatrix * vec4(p, 1.0);
         vFogDepth = -mv.z;
         vFar = smoothstep(32.0, 105.0, vFogDepth);
@@ -390,7 +391,7 @@ function createCrowd(seats) {
       }`,
     fragmentShader: `
       uniform sampler2D uAtlas; uniform vec3 fogColor; uniform float fogNear; uniform float fogFar; uniform float uTime; uniform float uExcite;
-      varying vec2 vUv; varying vec3 vShirt; varying vec3 vScarf; varying float vShade; varying float vFogDepth; varying float vSkin; varying float vFar;
+      varying vec2 vUv; varying vec3 vShirt; varying vec3 vScarf; varying float vShade; varying float vFogDepth; varying float vSkin; varying float vFar; varying float vTop;
       void main(){
         vec4 m = texture2D(uAtlas, vUv);
         float scarf = min(m.r, m.b);
@@ -406,13 +407,16 @@ function createCrowd(seats) {
         col /= max(a, 0.2);
         col *= a;
         float luma = dot(col, vec3(0.299, 0.587, 0.114));
-        col = mix(col, mix(vec3(luma), vShirt * 0.75, 0.5), vFar * 0.35);
-        col *= vShade;
+        col = mix(col, mix(vec3(luma), vShirt * 0.75, 0.5), 0.12 + vFar * 0.3);
+        // Whites are the first thing to jump out of a dark stand.
+        col *= mix(1.0, 0.5, smoothstep(0.45, 0.9, luma));
+        // Roof lamps catch heads and shoulders; laps and rows sink into shade.
+        col *= vShade * mix(0.18, 1.25, smoothstep(0.1, 0.78, vTop)) * vec3(0.9, 0.96, 1.14);
         // Phone and camera flashes around the bowl, more of them on a goal.
         float tick = floor(uTime * 7.0);
         float spark = fract(sin(vSkin * 917.3 + tick * 13.17 + vShade * 71.1) * 43758.5453);
-        float flash = step(0.9985 - uExcite * 0.004, spark) * step(0.62, vUv.y);
-        col += vec3(1.4, 1.42, 1.5) * flash;
+        float flash = step(0.9992 - uExcite * 0.004, spark) * step(0.66, vUv.y) * step(vUv.y, 0.74);
+        col += vec3(1.5, 1.6, 1.9) * flash;
         float f = smoothstep(fogNear, fogFar, vFogDepth);
         gl_FragColor = vec4(mix(col, fogColor, f), 1.0);
         #include <tonemapping_fragment>
@@ -430,7 +434,7 @@ function createCrowd(seats) {
 
 function seatTexture(colors) {
   return canvasTex(256, 64, (ctx, w, h) => {
-    ctx.fillStyle = "#1b2230";
+    ctx.fillStyle = "#070b14";
     ctx.fillRect(0, 0, w, h);
     const seatW = w / 8;
     for (let i = 0; i < 8; i++) {
@@ -439,7 +443,7 @@ function seatTexture(colors) {
       ctx.fillStyle = "rgba(0,0,0,0.35)";
       ctx.fillRect(i * seatW + 3, 10 + h * 0.45, seatW - 6, h * 0.12);
     }
-    ctx.fillStyle = "#3a4252";
+    ctx.fillStyle = "#0c111d";
     ctx.fillRect(0, h - 10, w, 10);
   }, { repeat: true });
 }
@@ -512,10 +516,10 @@ function buildStand(opts, seats, group, materials) {
     place(seatHolder);
     // Crowd positions.
     const random = rand(Math.floor(length * 13 + tier.h0 * 7));
-    const fill = tier.fill ?? 0.86;
+    const fill = tier.fill ?? 0.95;
     const local = new THREE.Vector3();
     for (let r = 0; r < rows; r++) {
-      const count = Math.floor(length / 0.56);
+      const count = Math.floor(length / 0.52);
       for (let i = 0; i < count; i++) {
         if (random() > fill) continue;
         local.set(-length / 2 + (i + 0.5 + (random() - 0.5) * 0.2) * (length / count), tier.h0 + r * rise + 0.02, -(tier.d0 + (r + 0.55) * rowDepth));
@@ -600,7 +604,7 @@ function createRibbon(nearFront, farFront) {
     color: "#000000",
     emissive: "#ffffff",
     emissiveMap: tex,
-    emissiveIntensity: 0.85,
+    emissiveIntensity: 0.55,
     roughness: 0.4,
     side: THREE.DoubleSide,
   });
@@ -612,11 +616,11 @@ function createRibbon(nearFront, farFront) {
 
 function createStands(group) {
   const materials = {
-    concrete: new THREE.MeshStandardMaterial({ color: "#2a303b", roughness: 0.92 }),
-    seats: new THREE.MeshStandardMaterial({ map: seatTexture(["#22409a", "#1d3780", "#22409a", "#2a4bb0"]), roughness: 0.75 }),
-    roof: new THREE.MeshStandardMaterial({ color: "#151a24", roughness: 0.8, metalness: 0.2, side: THREE.DoubleSide }),
+    concrete: new THREE.MeshLambertMaterial({ color: "#070a12" }),
+    seats: new THREE.MeshLambertMaterial({ map: seatTexture(["#0f1d4a", "#0c183e", "#0f1d4a", "#132458"]) }),
+    roof: new THREE.MeshLambertMaterial({ color: "#06080f", side: THREE.DoubleSide }),
     truss: new THREE.MeshStandardMaterial({ color: "#c9ced8", roughness: 0.45, metalness: 0.6 }),
-    facade: new THREE.MeshStandardMaterial({ color: "#10141c", roughness: 0.85 }),
+    facade: new THREE.MeshLambertMaterial({ color: "#05070d" }),
   };
   materials.seats.map.repeat.set(1, 1);
   const seats = [];
@@ -627,7 +631,7 @@ function createStands(group) {
   };
   const tiersMain = [
     { d0: 0, depth: 14, h0: 0.9, rise: 9.2, rows: 18 },
-    { d0: 17, depth: 13, h0: 13.2, rise: 9.4, rows: 15, fill: 0.8 },
+    { d0: 17, depth: 13, h0: 13.2, rise: 9.4, rows: 15, fill: 0.9 },
   ];
   // Behind the near goal (seen in the shooter's view): faces -Z.
   const north = new THREE.Group();
@@ -652,7 +656,7 @@ function createStands(group) {
       length: NEAR_FRONT - FAR_FRONT,
       tiers: [
         { d0: 0, depth: 13, h0: 0.9, rise: 8.6, rows: 16 },
-        { d0: 17, depth: 12, h0: 12.6, rise: 9, rows: 14, fill: 0.78 },
+        { d0: 17, depth: 12, h0: 12.6, rise: 9, rows: 14, fill: 0.9 },
       ],
       yaw: -side * Math.PI / 2,
       team: side < 0 ? seats.palette.home : seats.palette.away,
@@ -663,7 +667,7 @@ function createStands(group) {
   // turning from each end stand into the side stand, with crowd all the way.
   const cornerTiers = [
     { d0: 0, depth: 13.5, h0: 0.9, rise: 8.9, rows: 17 },
-    { d0: 16.5, depth: 12.5, h0: 12.8, rise: 9.2, rows: 14, fill: 0.8 },
+    { d0: 16.5, depth: 12.5, h0: 12.8, rise: 9.2, rows: 14, fill: 0.9 },
   ];
   const fanFront = 0.5;
   const SEGMENTS = 12;
@@ -890,7 +894,7 @@ function createBoards(group) {
     color: "#000000",
     emissive: "#ffffff",
     emissiveMap: tex,
-    emissiveIntensity: 1.0,
+    emissiveIntensity: 0.62,
     roughness: 0.35,
   });
   const backMat = new THREE.MeshStandardMaterial({ color: "#0c0f15", roughness: 0.7 });
@@ -935,7 +939,7 @@ function updateBoards(boards, time, excite) {
     const wipe = Math.min(1, (cycle % 1) * 7 / 0.35);
     const shown = page - 1 + (wipe < 1 ? wipe * wipe * (3 - 2 * wipe) : 1);
     t.offset.y = 1 - (((shown % pages) + pages) % pages + 1) / pages;
-    t.userData.material.emissiveIntensity = 1.0 + 0.6 * excite * (0.5 + 0.5 * Math.sin(time * 14));
+    t.userData.material.emissiveIntensity = 0.62 + 0.5 * excite * (0.5 + 0.5 * Math.sin(time * 14));
   }
 }
 
@@ -955,12 +959,12 @@ function createSky() {
       float h(vec3 p){ return fract(sin(dot(p, vec3(12.9898,78.233,37.719))) * 43758.5453); }
       void main(){
         float y = clamp(vDir.y, -0.2, 1.0);
-        vec3 zenith = vec3(0.012, 0.022, 0.06);
-        vec3 horizon = vec3(0.07, 0.1, 0.18);
-        vec3 glow = vec3(0.26, 0.29, 0.4);
+        vec3 zenith = vec3(0.004, 0.009, 0.03);
+        vec3 horizon = vec3(0.02, 0.036, 0.085);
+        vec3 glow = vec3(0.12, 0.16, 0.27);
         vec3 col = mix(horizon, zenith, smoothstep(0.0, 0.55, y));
         // Floodlight haze hanging over the bowl.
-        col += glow * exp(-y * 4.5) * 0.55;
+        col += glow * exp(-y * 4.5) * 0.4;
         // Stars.
         vec3 d = floor(vDir * 380.0);
         float s = step(0.9965, h(d)) * smoothstep(0.15, 0.6, y);
@@ -1036,51 +1040,41 @@ export function createStadium(renderer, scene) {
   const sky = createSky();
   group.add(sky);
 
-  // Lighting rig: one shadow-casting key from the roof plus cool/warm fills.
-  const key = new THREE.DirectionalLight("#fff4e2", 3.0);
-  key.position.set(-18, 34, 22);
-  key.target.position.set(0, 0, -1.5);
-  key.castShadow = true;
-  key.shadow.mapSize.set(2048, 2048);
-  key.shadow.camera.left = -13;
-  key.shadow.camera.right = 13;
-  key.shadow.camera.top = 15;
-  key.shadow.camera.bottom = -15;
-  key.shadow.camera.near = 10;
-  key.shadow.camera.far = 90;
-  key.shadow.bias = -0.0004;
-  key.shadow.normalBias = 0.025;
-  key.shadow.radius = 3;
-  const counter = new THREE.DirectionalLight("#d8e6ff", 1.15);
-  counter.position.set(24, 30, -32);
-  counter.target.position.set(0, 0, -2);
-  // Floodlit pitches throw several faint shadows; a second, softer one sells it.
-  counter.castShadow = true;
-  counter.shadow.mapSize.set(1024, 1024);
-  counter.shadow.camera.left = -13;
-  counter.shadow.camera.right = 13;
-  counter.shadow.camera.top = 15;
-  counter.shadow.camera.bottom = -15;
-  counter.shadow.camera.near = 10;
-  counter.shadow.camera.far = 95;
-  counter.shadow.bias = -0.0005;
-  counter.shadow.normalBias = 0.03;
-  counter.shadow.intensity = 0.65;
-  const rim = new THREE.DirectionalLight("#ffe7cc", 0.7);
-  rim.position.set(6, 22, 40);
-  rim.target.position.set(0, 1, 0);
-  const hemi = new THREE.HemisphereLight("#9fb4e6", "#21301c", 0.42);
-  group.add(key, key.target, counter, counter.target, rim, rim.target, hemi);
+  // Lighting rig: four floodlight masts, as at a real night match. Two throw
+  // the shadows that anchor the players, and both ends of the pitch are lit so
+  // takers and keepers have a modelled face; a cool rim cuts them out of the
+  // dark stands.
+  const lamp = (color, intensity, position, shadow) => {
+    const light = new THREE.DirectionalLight(color, intensity);
+    light.position.set(...position);
+    light.target.position.set(0, 0, -1.5);
+    if (shadow) {
+      light.castShadow = true;
+      light.shadow.mapSize.set(shadow.size, shadow.size);
+      Object.assign(light.shadow.camera, { left: -12, right: 12, top: 13, bottom: -13, near: 10, far: 95 });
+      light.shadow.bias = -0.0004;
+      light.shadow.normalBias = 0.022;
+      light.shadow.radius = shadow.radius;
+      light.shadow.intensity = shadow.intensity;
+    }
+    group.add(light, light.target);
+    return light;
+  };
+  const key = lamp("#fff0da", 3.1, [-22, 30, 24], { size: 2048, radius: 3, intensity: 0.92 });
+  lamp("#fff3e2", 2.5, [21, 25, -30], { size: 2048, radius: 4, intensity: 0.8 });
+  lamp("#a9c6ff", 1.5, [-30, 13, -22]);
+  lamp("#b9d0ff", 1.25, [30, 12, 26]);
+  group.add(new THREE.HemisphereLight("#6f8fd6", "#1d3316", 0.34));
 
   let envTarget = null;
   try {
     envTarget = createEnvironmentMap(renderer);
     scene.environment = envTarget.texture;
-    scene.environmentIntensity = 0.75;
+    scene.environmentIntensity = 0.5;
   } catch {
     envTarget = null;
   }
-  scene.fog = new THREE.Fog("#0b1424", 95, 300);
+  scene.fog = new THREE.Fog("#101b33", 45, 260);
   scene.background = null;
 
   let time = 0;

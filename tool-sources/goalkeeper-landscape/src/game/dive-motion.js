@@ -13,7 +13,8 @@ import { GOAL_HALF_WIDTH } from "./penalty-kick.js";
 //   landing - hands and forearm, shoulder, ribs, hip, legs, in that order, and
 //             a slide that friction stops;
 //   ground  - on his side, top hand planted in front of the chest.
-// Afterwards he gets up (save) or stays down (goal).
+// Afterwards he is up with both fists clenched (save), or slaps the turf and
+// ends on his knees (goal).
 
 const V = (x = 0, y = 0, z = 0) => new Vector3(x, y, z);
 const G = 9.81;
@@ -136,23 +137,23 @@ export function divePose(dims, plan, a, ready, stretch, grip, outcome) {
     keyed([[0, ready.pelvis.pos.z], [T2, plan.z0 - 0.1], [T3, plan.z0 - 0.16], [T6, plan.z0 - 0.22]], a),
   );
   const alphaL = clamp(f.alpha3 + 0.5 * (T4 - T3), 1.46, f.low ? 1.5 : 1.64);
-  let alpha = keyed([[0, 0], [T1, 0.2], [T2, f.alpha3 * 0.66], [T3, f.alpha3], [T4, alphaL], [T5, 1.5], [T6, 1.46]], a);
+  let alpha = keyed([[0, 0], [T1, 0.2], [T2, f.alpha3 * 0.66], [T3, f.alpha3 - 0.1], [T4, alphaL], [T5, 1.5], [T6, 1.46]], a);
   let lean = keyed([[0, 0.17], [T1, 0.46], [T2, 0.26], [T3, 0.04], [T4, 0.02], [T6, 0.05]], a);
   let roll = keyed([[0, 0], [T3, 0.12], [T4, 0.22], [T5, 0.38], [T6, 0.5]], a);
-  let spine = keyed([[0, [0.02, 0, 0]], [T1, [0.16, 0.1, 0.06]], [T2, [0.02, 0, 0.14]], [T3, [-0.1, -0.06, 0.08]], [T4, [-0.04, 0, -0.1]], [T5, [0.08, 0.04, -0.06]], [T6, [0.14, 0.06, 0.02]]], a);
-  let chest = keyed([[0, [0.08, 0, 0]], [T1, [0.14, 0.14, 0.04]], [T2, [0, 0.02, 0.12]], [T3, [-0.1, -0.1, high ? 0.14 : 0.06]], [T4, [-0.04, 0, -0.08]], [T5, [0.1, 0.05, -0.1]], [T6, [0.16, 0.1, -0.04]]], a);
+  let spine = keyed([[0, [0.02, 0, 0]], [T1, [0.16, 0.1, 0.06]], [T2, [-0.02, 0, 0.16]], [T3, [-0.16, -0.08, 0.17]], [T4, [-0.04, 0, -0.1]], [T5, [0.08, 0.04, -0.06]], [T6, [0.14, 0.06, 0.02]]], a);
+  let chest = keyed([[0, [0.08, 0, 0]], [T1, [0.14, 0.14, 0.04]], [T2, [-0.04, 0.02, 0.14]], [T3, [-0.17, -0.12, high ? 0.2 : 0.14]], [T4, [-0.04, 0, -0.08]], [T5, [0.1, 0.05, -0.1]], [T6, [0.16, 0.1, -0.04]]], a);
 
   // --- arms: [towards the ball, up the body, forward] -----------------------
   let nearArm = keyed([[0, [0.5, -0.8, 0.45]], [T1, [0.42, -0.72, 0.5]], [T2 * 0.88, [0.75, 0.4, 0.6]], [T3, [0.1, 1, 0.26]], [T4, [0.12, 1, 0.3]], [T5, [0.1, 1, 0.3]], [T6, [0.06, 0.9, 0.5]]], a);
   let nearElbow = keyed([[0, 1], [T1, 1.25], [T2 * 0.88, 0.75], [T3, 0.1], [T4, 0.14], [T5, 0.28], [T6, 0.62]], a);
-  let farArm = keyed([[0, [-0.5, -0.8, 0.45]], [T1, [-0.4, -0.75, 0.55]], [T2 * 0.88, [0.1, 0.4, 1]], [T3, [0.02, 1, 0.34]], [T4 - 0.04, [0.02, 1, 0.42]], [T5, [0.02, 0.35, 1]], [T6, [-0.12, -0.12, 1]]], a);
-  let farElbow = keyed([[0, 1], [T1, 1.3], [T2 * 0.88, 0.85], [T3, 0.12], [T4 - 0.04, 0.22], [T5, 0.75], [T6, 1.1]], a);
+  let farArm = keyed([[0, [-0.5, -0.8, 0.45]], [T1, [-0.4, -0.75, 0.55]], [T2 * 0.88, [0.1, 0.4, 1]], [T3, [0.02, 1, 0.34]], [T4 - 0.04, [0.02, 1, 0.42]], [T5, [0.02, 0.3, 1]], [T6, [-0.05, 0.02, 1]]], a);
+  let farElbow = keyed([[0, 1], [T1, 1.3], [T2 * 0.88, 0.85], [T3, 0.12], [T4 - 0.04, 0.22], [T5, 0.42], [T6, 0.6]], a);
 
   // --- legs ----------------------------------------------------------------
-  let nearLeg = keyed([[T2, [-0.1, -1, 0.02]], [T3, [-0.06, -1, -0.24]], [T4, [0.02, -1, 0.02]], [T5, [0.02, -0.96, 0.3]], [T6, [0.04, -0.86, 0.55]]], a);
-  let nearKnee = keyed([[T2, 0.2], [T3, 0.5], [T4, 0.42], [T5, 0.7], [T6, 1.15]], a);
-  let farLeg = keyed([[T1, [-0.15, -0.95, 0.15]], [T2, [-0.1, -0.72, 0.68]], [T3, [-0.3, -0.72, 0.6]], [T4, [-0.22, -0.84, 0.46]], [T5, [-0.1, -0.84, 0.52]], [T6, [-0.06, -0.78, 0.64]]], a);
-  let farKnee = keyed([[T1, 0.6], [T2, 1.4], [T3, 1.55], [T4, 1.15], [T5, 1.1], [T6, 1.35]], a);
+  let nearLeg = keyed([[T2, [-0.1, -1, -0.04]], [T3, [0.08, -1, -0.34]], [T4, [0.03, -1, -0.06]], [T5, [0.02, -0.96, 0.3]], [T6, [0.04, -0.86, 0.55]]], a);
+  let nearKnee = keyed([[T2, 0.2], [T3, 0.72], [T4, 0.55], [T5, 0.75], [T6, 1.15]], a);
+  let farLeg = keyed([[T1, [-0.15, -0.95, 0.15]], [T2, [-0.12, -0.56, 0.8]], [T3, [-0.52, -0.3, 0.8]], [T4, [-0.34, -0.46, 0.82]], [T5, [-0.1, -0.52, 0.8]], [T6, [-0.05, -0.56, 0.78]]], a);
+  let farKnee = keyed([[T1, 0.6], [T2, 1.6], [T3, 1.95], [T4, 1.6], [T5, 1.5], [T6, 1.6]], a);
   const toes = keyed([[0, 0], [T2, 0.5], [T3, 0.7], [T4, 0.5], [T6, 0.35]], a);
 
   let nearFree = smooth((a - T2 + 0.02) / 0.1);
@@ -161,28 +162,31 @@ export function divePose(dims, plan, a, ready, stretch, grip, outcome) {
   let plantHand = smooth((a - T5 + 0.02) / 0.22);
   let celebrate = 0;
   let slam = 0;
+  let kneel = 0;
 
   const homeX = plan.x0 + s * (restX - 0.18 * k); // where he stands up again
   if (rise > 0) {
     // Both hands and a knee under him, one foot, up, and let it out.
     const r = rise;
     const on = smooth(r / 0.32);
+    const calm = smooth((r - 1.75) / 0.4);
+    const pump = (pulse(r, 1.05, 1.5) + 0.85 * pulse(r, 1.5, 1.95)) * (r > 0.9 ? 1 : 0);
     const g = (keys) => keyed(keys, r);
     const mix = (from, to) => from.map((c, i) => lerp(c, to[i], on));
     pelvis.x = g([[0, pelvis.x], [0.34, plan.x0 + s * (restX - 0.04 * k)], [0.8, homeX], [1.3, homeX]]);
-    pelvis.y = g([[0, f.yL], [0.14, 0.24 * k], [0.36, 0.5 * k], [0.62, 0.66 * k], [0.95, dims.pelvisHeight * 0.96], [1.3, dims.pelvisHeight * 0.97]]);
+    pelvis.y = g([[0, f.yL], [0.14, 0.24 * k], [0.36, 0.5 * k], [0.62, 0.66 * k], [0.95, dims.pelvisHeight * 0.92], [1.3, dims.pelvisHeight * 0.9], [2.1, dims.pelvisHeight * 0.94]]) - 0.05 * k * pump;
     pelvis.z = g([[0, plan.z0 - 0.22], [0.36, plan.z0 - 0.12], [0.8, plan.z0 - 0.04]]);
     alpha = g([[0, alpha], [0.2, 1.1], [0.4, 0.5], [0.66, 0.12], [0.9, 0]]);
-    lean = g([[0, lean], [0.2, 0.42], [0.38, 0.86], [0.62, 0.62], [0.92, 0.1], [1.2, -0.04]]);
+    lean = g([[0, lean], [0.2, 0.42], [0.38, 0.86], [0.62, 0.62], [0.92, 0.12], [1.2, 0.06]]) + 0.16 * pump;
     roll = g([[0, roll], [0.3, 0.3], [0.6, 0]]);
-    spine = mix(spine, g([[0, [0.14, 0, 0]], [0.4, [0.24, 0, 0]], [0.9, [0.04, 0, 0]], [1.2, [-0.06, 0, 0]]]));
-    chest = mix(chest, g([[0, [0.16, 0, 0]], [0.4, [0.2, 0, 0]], [0.9, [0.04, 0, 0]], [1.2, [-0.1, 0, 0]]]));
-    const pump = 0.5 + 0.5 * Math.sin((r - 1.15) * 11);
+    spine = mix(spine, g([[0, [0.14, 0, 0]], [0.4, [0.24, 0, 0]], [0.9, [0.04, 0, 0]], [1.2, [0.02, 0, 0]]]));
+    chest = mix(chest, g([[0, [0.16, 0, 0]], [0.4, [0.2, 0, 0]], [0.9, [0.04, 0, 0]], [1.2, [-0.06 + 0.16 * pump, 0, 0]]]));
+    // Fists drawn in, a crouch, and the roar: twice, then he stands over it.
     celebrate = smooth((r - 0.85) / 0.3);
-    nearArm = mix(nearArm, g([[0, [0.2, -0.5, 0.9]], [0.4, [0.25, -0.75, 0.75]], [0.85, [0.3, -0.9, 0.3]], [1.2, [0.28, 0.95, 0.22]]]));
-    nearElbow = lerp(nearElbow, g([[0, 0.6], [0.4, 0.35], [0.85, 0.7], [1.2, lerp(0.95, 0.25, pump)]]), on);
-    farArm = mix(farArm, g([[0, [-0.2, -0.3, 1]], [0.4, [-0.25, -0.75, 0.75]], [0.85, [-0.3, -0.9, 0.3]], [1.2, [-0.5, -0.82, 0.1]]]));
-    farElbow = lerp(farElbow, g([[0, 0.8], [0.4, 0.35], [0.85, 0.7], [1.2, 1.75]]), on);
+    nearArm = mix(nearArm, g([[0, [0.2, -0.5, 0.9]], [0.4, [0.25, -0.75, 0.75]], [0.85, [0.4, -0.7, 0.5]], [1.12, [0.62, lerp(lerp(-0.42, -0.78, calm), -0.86, pump), lerp(0.35, 0.12, pump)]]]));
+    nearElbow = lerp(nearElbow, g([[0, 0.6], [0.4, 0.35], [0.85, 1.5], [1.12, lerp(lerp(1.95, 1.6, calm), 1.5, pump)]]), on);
+    farArm = mix(farArm, g([[0, [-0.2, -0.3, 1]], [0.4, [-0.25, -0.75, 0.75]], [0.85, [-0.4, -0.7, 0.5]], [1.12, [-0.62, lerp(lerp(-0.42, -0.78, calm), -0.86, pump), lerp(0.35, 0.12, pump)]]]));
+    farElbow = lerp(farElbow, g([[0, 0.8], [0.4, 0.35], [0.85, 1.5], [1.12, lerp(lerp(1.95, 1.6, calm), 1.5, pump)]]), on);
     nearLeg = mix(nearLeg, g([[0, [0.04, -0.8, 0.6]], [0.36, [0.12, -0.72, 0.62]], [0.7, [0.1, -0.9, 0.35]]]));
     nearKnee = lerp(nearKnee, g([[0, 1.3], [0.36, 2.0], [0.7, 1.1]]), on);
     nearFree = 1 - smooth((r - 0.42) / 0.26);
@@ -190,28 +194,41 @@ export function divePose(dims, plan, a, ready, stretch, grip, outcome) {
     settle *= 1 - smooth(r / 0.14);
     plantHand *= 1 - smooth((r - 0.14) / 0.26);
   } else if (sunk > 0) {
-    // Beaten: face into the grass, one thump on the turf, then up on his elbows.
+    // Beaten: an open hand slams the turf, then he pushes himself up and is
+    // left kneeling on his line, hands on his thighs.
     const r = sunk;
-    const on = smooth(r / 0.4);
-    const prop = smooth((r - 1.15) / 0.5);
-    roll = lerp(roll, lerp(0.95, 0.75, prop), on);
-    const mix = (from, to) => from.map((c, i) => lerp(c, to[i], on));
-    spine = mix(spine, [lerp(0.12, -0.16, prop), 0, 0]);
-    chest = mix(chest, [lerp(0.16, -0.2, prop), 0, 0]);
-    nearArm = mix(nearArm, [0.12, lerp(0.8, 0.35, prop), 0.7]);
-    nearElbow = lerp(nearElbow, 1.45, on);
-    slam = pulse(r, 0.28, 0.62) + 0.8 * pulse(r, 0.62, 0.92);
-    nearKnee = lerp(nearKnee, 0.7, on);
-    nearLeg = mix(nearLeg, [0.03, -0.96, 0.28]);
+    const on = smooth(r / 0.3);
+    kneel = smooth((r - 0.62) / 0.62);
+    const g = (keys) => keyed(keys, r);
+    const mix = (from, to, w = on) => from.map((c, i) => lerp(c, to[i], w));
+    slam = pulse(r, 0.12, 0.46);
+    const seat = smooth((r - 1.0) / 0.5);
+    pelvis.x = lerp(pelvis.x, plan.x0 + s * (restX - 0.1 * k), kneel);
+    pelvis.y = lerp(f.yL, lerp(0.46, 0.375, seat) * k, smooth((r - 0.62) / 0.42));
+    alpha = lerp(alpha, 0, kneel);
+    lean = lerp(lean, g([[0.62, 0.1], [0.95, 0.62], [1.5, 0.2], [2.4, 0.26]]), kneel);
+    roll = lerp(lerp(roll, 0.72, on), 0, kneel);
+    spine = mix(mix(spine, [0.12, 0, 0]), [0.24, 0, 0], kneel);
+    chest = mix(mix(chest, [0.14, 0, 0]), [0.26, 0, 0], kneel);
+    nearArm = mix(mix(nearArm, [0.1, 0.55, 0.85]), [0.2, -0.86, 0.42], kneel);
+    nearElbow = lerp(lerp(nearElbow, 0.9, on), 0.55, kneel);
+    farArm = mix(farArm, [-0.2, -0.86, 0.42], kneel);
+    farElbow = lerp(farElbow, 0.55, kneel);
+    nearLeg = mix(mix(nearLeg, [0.03, -0.96, 0.28]), [0.2, -0.62, 0.78], kneel);
+    farLeg = mix(farLeg, [-0.2, -0.62, 0.78], kneel);
+    nearKnee = lerp(lerp(nearKnee, 0.7, on), 2.42, kneel);
+    farKnee = lerp(farKnee, 2.42, kneel);
+    settle *= 1 - smooth((r - 0.6) / 0.25);
+    plantHand *= 1 - smooth((r - 0.85) / 0.4);
   }
 
   const up = bodyFrame(s, alpha, lean, roll, 0.12 * pulse(a, 0, T3), pelvisQ);
   authoredPose({
     spine, chest,
-    nearArm, nearElbowTo: [-0.25, 0.25, 1], nearElbow, nearWrist: [0.9 * celebrate, 0],
-    farArm, farElbowTo: keyed([[0, [0.25, 0.25, 1]], [T4 - 0.06, [0.25, 0.25, 1]], [T5, [1, 0.1, 0.5]]], rise > 0.2 ? lerp(T5, 0, smooth((rise - 0.2) / 0.3)) : a), farElbow, farWrist: [0.9 * celebrate, 0],
-    nearLeg, nearKneeTo: [0.1, 0.1, 1], nearKnee, nearAnkle: [toes, 0.1],
-    farLeg, farKneeTo: [-0.1, 0.3, 1], farKnee, farAnkle: [toes * 0.8, 0.1],
+    nearArm, nearElbowTo: [-0.25, 0.25, 1], nearElbow, nearWrist: [0.9 * celebrate + 1.2 * kneel, 0],
+    farArm, farElbowTo: keyed([[0, [0.25, 0.25, 1]], [T4 - 0.06, [0.25, 0.25, 1]], [T5, [1, 0.1, 0.5]]], rise > 0.2 ? lerp(T5, 0, smooth((rise - 0.2) / 0.3)) : lerp(a, 0, kneel)), farElbow, farWrist: [0.9 * celebrate + 1.2 * kneel, 0],
+    nearLeg, nearKneeTo: [0.1, 0.1, 1], nearKnee, nearAnkle: [lerp(toes, 1.0, kneel), 0.1],
+    farLeg, farKneeTo: [-0.1 - 0.75 * pulse(a, T2 * 0.8, T5 + 0.1), 0.3, 1], farKnee, farAnkle: [lerp(toes * 0.8, 1.0, kneel), 0.1],
   }, m, pelvisQ, pose);
 
   // --- eyes: on the ball all the way into the gloves, then where it went -----
@@ -219,7 +236,7 @@ export function divePose(dims, plan, a, ready, stretch, grip, outcome) {
   const incoming = V(plan.tx, plan.ty, plan.z0 - 0.5 - 12 * clamp(T3 - a, 0, 0.5));
   const away = V(plan.x0 + s * (restX + 0.4), 0.4, plan.z0 - 4.5);
   const look = incoming.lerp(away, smooth((a - T3 - 0.12) / 0.35)).sub(eyes).normalize();
-  if (sunk > 0) look.lerp(V(s * 0.5, -0.85, -0.4), 0.9 * smooth(sunk / 0.35) * (1 - 0.5 * smooth((sunk - 1.2) / 0.4))).normalize();
+  if (sunk > 0) look.lerp(V(s * 0.5, -0.85, -0.4), 0.9 * smooth(sunk / 0.35)).normalize();
   lookAlong(pose, pelvisQ, look, V(0, 1, 0), 1.0);
 
   const spec = {
@@ -238,14 +255,15 @@ export function divePose(dims, plan, a, ready, stretch, grip, outcome) {
       lerp(chestX + s * (isNear ? 0.2 : 0.04), homeX + s * (isNear ? 0.42 : 0.1) * k, smooth(rise / 0.3)),
       0.052 * k + 0.32 * slam * (isNear ? 0 : 1) * k,
       // Clear of the knees that come up under him.
-      plan.z0 - ((isNear ? 0.62 : 0.56) + 0.12 * smooth(rise / 0.12) + (isNear ? 0 : 0.16) * slam) * k,
+      plan.z0 - ((isNear ? 0.62 : 0.72) + (isNear ? 0.12 : 0) * smooth(rise / 0.12) + (isNear ? 0 : 0.06) * slam) * k,
     );
     const ground = isNear ? (rise > 0 ? plantHand * smooth(rise / 0.3) : 0) : plantHand;
     const ball = grip[side].pos.clone().add(carried);
     const pin = Math.max(onBall, ground);
     spec["hand" + side] = {
       pos: ground > onBall ? rest : ball,
-      pole: V(isNear ? s * 0.3 : -s * 0.6, 0.5, 0.4).normalize(),
+      // A planted arm folds back towards the hips, never up past the ear.
+      pole: (isNear ? V(s * 0.3, 0.5, 0.4) : V(-s, lerp(0.5, 0.15, ground), 0.35 * (1 - ground))).normalize(),
       palm: ground > onBall ? V(0, -1, -0.15).normalize() : grip[side].palm,
       finger: ground > onBall ? V(s * (isNear ? 0.6 : 0.35), -0.08, -1).normalize() : up.clone().add(V(0, 0.1, -0.2)).normalize(),
       pin,
@@ -263,7 +281,7 @@ export function divePose(dims, plan, a, ready, stretch, grip, outcome) {
     if (rise > 0) {
       // The far foot comes under him first, the near one closes up.
       const u = isNear ? (rise - 0.42) / 0.36 : (rise - 0.1) / 0.28;
-      const stand = V(homeX + sign * 0.2 * k, ankle, plan.z0 - (isNear ? -0.02 : 0.1) * k);
+      const stand = V(homeX + sign * 0.27 * k, ankle, plan.z0 - (isNear ? -0.02 : 0.1) * k);
       pos = stand.add(V(0, 0.07 * pulse(u, 0, 1), 0));
       toe = V(sign * 0.22, 0, -1);
     } else if (isNear) {
@@ -290,5 +308,6 @@ export function divePose(dims, plan, a, ready, stretch, grip, outcome) {
     source: "dive",
   };
   spec.floor = { settle };
+  spec.fists = celebrate;
   return spec;
 }

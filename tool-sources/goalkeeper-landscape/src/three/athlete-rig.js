@@ -672,26 +672,28 @@ function roundBox(geometry, radius) {
 // ---------------------------------------------------------------------------
 // Athlete assembly
 
+// design: 0 Storm (chevrons), 1 Ember (burning hem), 2 Volt (splinters), 3 Flare
+// (slashes); painted in sculpted-athlete.js. under: base layer worn beneath.
 export const KITS = {
   homeKeeper: {
-    role: "keeper", jersey: "#c9f03b", jerseyAccent: "#14161b", pattern: "#9fcb17", shorts: "#15171c", socks: "#c9f03b",
-    sockAccent: "#14161b", boots: "#ff5a2c", bootAccent: "#14161b", skin: "#c58a62", hair: "#1c1511",
-    gloves: { back: "#16181d", palm: "#f3f2ea", accent: "#c9f03b" }, number: "1", sleeves: "long", numberColor: "#14161b", numberOutline: "rgba(255,255,255,0.4)",
+    role: "keeper", jersey: "#d8f03a", jerseyAccent: "#10131a", pattern: "#12151d", shorts: "#10131a", socks: "#10131a",
+    sockAccent: "#d8f03a", boots: "#f6f4ee", bootAccent: "#d8f03a", skin: "#d49d75", hair: "#17100c", design: 2, sponsor: "NOVAR",
+    gloves: { back: "#10131a", palm: "#f3f2ea", accent: "#d8f03a" }, number: "1", sleeves: "long", numberColor: "#10131a", numberOutline: "rgba(255,255,255,0.4)",
   },
   awayKeeper: {
-    role: "keeper", jersey: "#ff7a1a", jerseyAccent: "#1a1c22", pattern: "#e05b06", shorts: "#1a1c22", socks: "#ff7a1a",
-    sockAccent: "#1a1c22", boots: "#f4f4f0", bootAccent: "#1a1c22", skin: "#a8704d", hair: "#241a14",
-    gloves: { back: "#ff7a1a", palm: "#f6f4ec", accent: "#1a1c22" }, number: "1", sleeves: "long", numberColor: "#ffffff",
+    role: "keeper", jersey: "#ff6a13", jerseyAccent: "#14151b", pattern: "#1b1118", shorts: "#14151b", socks: "#ff6a13",
+    sockAccent: "#14151b", boots: "#ffffff", bootAccent: "#ff6a13", skin: "#8f5b3c", hair: "#0e0a08", design: 3, sponsor: "KRONA",
+    gloves: { back: "#14151b", palm: "#f6f4ec", accent: "#ff6a13" }, number: "1", sleeves: "long", numberColor: "#ffffff",
   },
   homeShooter: {
-    role: "shooter", jersey: "#1d3f9a", jerseyAccent: "#f4f6fb", pattern: "#16357f", shorts: "#dfe3ea", socks: "#1d3f9a",
-    sockAccent: "#f4f6fb", boots: "#28e0b8", bootAccent: "#10131a", skin: "#d39a72", hair: "#2b1d14",
-    number: "10", sleeves: "short", numberColor: "#ffffff",
+    role: "shooter", jersey: "#1f55d8", jerseyAccent: "#f3c65a", pattern: "#0a1740", shorts: "#0a1536", socks: "#0a1740",
+    sockAccent: "#f3c65a", boots: "#35f0c4", bootAccent: "#10131a", skin: "#d8a27a", hair: "#2a1a10", design: 0, sponsor: "NOVAR", under: "#0a1536",
+    number: "10", sleeves: "short", numberColor: "#fbfaf4",
   },
   awayShooter: {
-    role: "shooter", jersey: "#c8202b", jerseyAccent: "#ffffff", pattern: "#a9141e", shorts: "#e4e6ea", socks: "#c8202b",
-    sockAccent: "#ffffff", boots: "#ffd53d", bootAccent: "#111317", skin: "#8c5a3c", hair: "#120d0a",
-    number: "9", sleeves: "short", numberColor: "#ffffff",
+    role: "shooter", jersey: "#d3142c", jerseyAccent: "#f5efe4", pattern: "#140a10", shorts: "#120b10", socks: "#d3142c",
+    sockAccent: "#140a10", boots: "#ffd53d", bootAccent: "#111317", skin: "#7c4c31", hair: "#0c0806", design: 1, sponsor: "KRONA", under: "#140a10",
+    number: "9", sleeves: "short", numberColor: "#fbfaf4",
   },
 };
 
@@ -907,7 +909,10 @@ export function createAthlete(options = {}) {
     skeletonOnly: Boolean(skeletonOnly),
     number: kit.number,
     setLook,
-    pose: (spec) => applyPose(athlete, spec),
+    pose: (spec) => {
+      athlete.fists = spec.fists || 0;
+      return applyPose(athlete, spec);
+    },
     snapshot: () => snapshotAthlete(athlete),
     restore: (data) => restoreAthlete(athlete, data),
     dispose() {
@@ -1481,7 +1486,7 @@ const ARM_JOINT = /^(clav|shoulder|elbow|wrist)/;
 // Snapshots for replay: pelvis world transform + local joint quaternions.
 
 export function snapshotAthlete(athlete) {
-  const out = new Float32Array(3 + ATHLETE_JOINTS.length * 4);
+  const out = new Float32Array(4 + ATHLETE_JOINTS.length * 4);
   const p = athlete.joints.pelvis.position;
   out[0] = p.x; out[1] = p.y; out[2] = p.z;
   ATHLETE_JOINTS.forEach((name, i) => {
@@ -1491,12 +1496,15 @@ export function snapshotAthlete(athlete) {
     out[5 + i * 4] = q.z;
     out[6 + i * 4] = q.w;
   });
+  out[out.length - 1] = athlete.fists || 0;
   return out;
 }
 
 export function restoreAthlete(athlete, data, blendTo = null, t = 0) {
   if (!data) return;
   const p = athlete.joints.pelvis.position;
+  const last = data.length - 1;
+  athlete.fists = data[last] + ((blendTo ? blendTo[last] : data[last]) - data[last]) * t;
   if (blendTo && t > 0) {
     p.set(
       data[0] + (blendTo[0] - data[0]) * t,

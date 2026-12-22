@@ -101,7 +101,7 @@ describe("goalkeeper motion", () => {
     expect(planKeeperDive(d, 0, KEEPER_Z, { x: -2.8, y: 2.0 }, 0).kind).toBe("high-dive");
   });
 
-  it("gets up to celebrate a save and stays down after a goal", () => {
+  it("gets up to celebrate a save and is left on his knees by a goal", () => {
     const keeper = createAthlete({ height: 1.92, skeletonOnly: true });
     const plan = planKeeperDive(keeper.lengths, 0, KEEPER_Z, { x: -2.4, y: 0.8 }, 0);
     keeper.pose(keeperDive(keeper.lengths, plan, 3, { result: "save", time: 0.6 }));
@@ -109,7 +109,41 @@ describe("goalkeeper motion", () => {
     keeper.pose(keeperDive(keeper.lengths, plan, 3, { result: "goal", time: 0.6 }));
     const dejected = keeper.joints.pelvis.position.y;
     expect(celebrating).toBeGreaterThan(0.8);
-    expect(dejected).toBeLessThan(0.35);
+    // Kneeling: hips on the heels, trunk upright, both shins on the turf.
+    expect(dejected).toBeLessThan(0.45);
+    const at = (j) => keeper.joints[j].getWorldPosition(new Vector3());
+    expect(at("head").y - dejected).toBeGreaterThan(0.45);
+    for (const j of ["kneeL", "kneeR", "ankleL", "ankleR"]) {
+      expect(at(j).y).toBeGreaterThan(0.03);
+      expect(at(j).y).toBeLessThan(0.2);
+    }
+  });
+
+  it("celebrates with closed fists, never a flat raised hand", () => {
+    const keeper = createAthlete({ height: 1.92, skeletonOnly: true });
+    for (const target of [{ x: -2.4, y: 0.8 }, { x: 0.2, y: 1.1 }]) {
+      const plan = planKeeperDive(keeper.lengths, 0, KEEPER_Z, target, 0, { arrival: 0.45 });
+      for (let t = 2.4; t < 4; t += 0.1) {
+        keeper.pose(keeperDive(keeper.lengths, plan, t, { result: "save", time: 0.6 }));
+        expect(keeper.fists).toBeGreaterThan(0.95);
+        const head = keeper.joints.head.getWorldPosition(new Vector3()).y;
+        for (const j of ["wristL", "wristR"]) expect(keeper.joints[j].getWorldPosition(new Vector3()).y).toBeLessThan(head);
+      }
+    }
+  });
+
+  it("flies with the top knee driven up and the near leg trailing", () => {
+    const keeper = createAthlete({ height: 1.92, skeletonOnly: true });
+    for (const [x, y] of [[2.7, 1.3], [-2.7, 1.3], [2.8, 2.1]]) {
+      const plan = planKeeperDive(keeper.lengths, 0, KEEPER_Z, { x, y }, 0, { arrival: 0.5 });
+      keeper.pose(keeperDive(keeper.lengths, plan, plan.reachT, null));
+      const at = (j) => keeper.joints[j].getWorldPosition(new Vector3());
+      const [near, far] = x > 0 ? ["R", "L"] : ["L", "R"];
+      const fold = (s) => at("knee" + s).sub(at("hip" + s)).angleTo(at("ankle" + s).sub(at("knee" + s)));
+      expect(fold(far)).toBeGreaterThan(1.3);
+      expect(fold(near)).toBeLessThan(1);
+      expect(at("knee" + far).z).toBeLessThan(at("knee" + near).z - 0.2);
+    }
   });
 });
 

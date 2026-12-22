@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { HAIRLINE_GLSL } from "./hair-groom.js";
 
 // Runtime side of scripts/build-athletes.mjs: loads a character's kit mesh
 // (shirt, shorts, socks, boots, gloves, hair in one skinned surface with a
@@ -81,6 +82,15 @@ export function remapBones(geometry, names, skeleton) {
   for (let i = 0; i < a.length; i++) a[i] = lookup.get(names[a[i]]) ?? 0;
 }
 
+// The kit alone: hair is grown per person (hair-groom.js).
+export function withoutHair(geometry) {
+  const region = geometry.attributes.aRegion, index = geometry.index.array;
+  const keep = [];
+  for (let i = 0; i < index.length; i += 3) if (region.getX(index[i]) !== REGION.hair) keep.push(index[i], index[i + 1], index[i + 2]);
+  geometry.setIndex(new THREE.BufferAttribute(Uint16Array.from(keep), 1));
+  return geometry;
+}
+
 // The skin left uncovered by a kit, sharing the body's attributes.
 export function visibleSkin(body, mesh) {
   const g = new THREE.BufferGeometry();
@@ -94,7 +104,7 @@ export function visibleSkin(body, mesh) {
 // ---------------------------------------------------------------------------
 // Printed graphics: back number, chest mark and crest share one texture.
 
-export function graphicsTexture({ number = "10", color = "#ffffff", accent = "#ffffff", base = "#222222" }) {
+export function graphicsTexture({ number = "10", color = "#ffffff", accent = "#ffffff", base = "#222222", sponsor = "NOVAR" }) {
   if (typeof document === "undefined") return null;
   const c = document.createElement("canvas");
   c.width = 1024;
@@ -111,8 +121,8 @@ export function graphicsTexture({ number = "10", color = "#ffffff", accent = "#f
   x.fillText(number, 0, -70);
   x.restore();
   x.globalCompositeOperation = "destination-out";
-  x.fillStyle = "rgba(0,0,0,0.28)";
-  for (let y = 250; y < 860; y += 14) x.fillRect(0, y, 512, 2.5);
+  x.fillStyle = "rgba(0,0,0,0.12)";
+  for (let y = 250; y < 860; y += 14) x.fillRect(0, y, 512, 2);
   x.globalCompositeOperation = "source-over";
   // Chest mark: an invented sponsor, wide italic letters with a slash.
   x.save();
@@ -120,8 +130,9 @@ export function graphicsTexture({ number = "10", color = "#ffffff", accent = "#f
   x.transform(1, 0, -0.22, 1, 0, 0);
   x.font = "900 118px 'Arial Black', 'Helvetica Neue', Arial, sans-serif";
   x.fillStyle = color;
-  x.fillText("NOVAR", 0, 40);
-  x.fillRect(-232, 62, 464, 11);
+  x.fillText(sponsor, 0, 40, 470);
+  x.fillRect(-232, 62, 150, 11);
+  x.fillRect(-70, 62, 302, 11);
   x.restore();
   // Crest: shield, star and chevrons.
   x.save();
@@ -175,14 +186,19 @@ export function createSculptedUniforms(kit) {
     uBoots: c(kit.boots), uBootAccent: c(kit.bootAccent || "#111317"),
     uGloveBack: c(kit.gloves?.back || "#16181d"), uGlovePalm: c(kit.gloves?.palm || "#f3f2ea"), uGloveAccent: c(kit.gloves?.accent || kit.jersey),
     uSkinTint: { value: skinTint(kit.skin, new THREE.Color()) }, uHair: c(kit.hair || "#1c1511"),
-    uGraphics: { value: null },
+    uGraphics: { value: null }, uHairTip: c(kit.hair || "#1c1511"), uGloss: { value: 1 },
+    uDesign: { value: kit.design || 0 }, uArmband: { value: 0 }, uUnder: c(kit.under || kit.jerseyAccent),
+    // Clipped sides: where the fade starts and ends, how dark the scalp gets.
+    uFade: { value: new THREE.Vector3(1.7, 1.76, 0.9) }, uBeard: { value: 0.2 }, uBrow: c(kit.hair || "#1c1511"),
+    // Right (-X) and left (+X) arm: compression sleeve, tattoo, wrist tape.
+    uSleeves: { value: 0 }, uTattoo: { value: new THREE.Vector2() }, uTape: { value: new THREE.Vector2() },
   };
   setGraphics(u, kit, kit.number);
   return u;
 }
 export function setGraphics(u, kit, number) {
   u.uGraphics.value?.dispose?.();
-  u.uGraphics.value = graphicsTexture({ number: number || "1", color: kit.numberColor || "#ffffff", accent: kit.jerseyAccent, base: kit.pattern || kit.jersey });
+  u.uGraphics.value = graphicsTexture({ number: number || "1", color: kit.numberColor || "#ffffff", accent: kit.jerseyAccent, base: kit.pattern || kit.jersey, sponsor: kit.sponsor });
 }
 export const setSkin = (u, hex) => skinTint(hex, u.uSkinTint.value);
 
@@ -212,33 +228,58 @@ const KIT_PAINT = /* glsl */ `
   float ax = abs(p.x), bumpH = 0.0, rough = 0.6, sheenAmt = 0.0, coat = 0.0, metal = 0.0;
   vec3 base = uJersey;
   int rg = int(vRegion + 0.5);
+  #ifdef KEEPER
+  if (rg == 1 && p.y > 1.52 && ax < 0.082) rg = 9;
+  #endif
   if (rg == 1 || rg == 2 || rg == 9) {
-    // Jersey graphic: shards of tone that gather towards the hem (player) or
-    // slash down from the shoulder (keeper).
-    vec2 q = vec2(p.x + (p.z > -0.02 ? 0.0 : 0.37), p.y);
-    #ifdef KEEPER
-      vec2 s = vec2(q.x * 0.8 + q.y * 0.55, q.y * 0.9 - q.x * 0.62) * 15.0;
-      float cell = h12(vec2(floor(s.y), floor(s.x * 0.28 + h12(vec2(floor(s.y), 3.0)) * 5.0)));
-      float shade = smoothstep(0.35, 0.95, cell) * smoothstep(1.5, 1.0, p.y + ax * 0.5);
-    #else
-      vec2 s = vec2(q.x + q.y * 0.5, q.y) * vec2(21.0, 15.0);
-      vec2 f = fract(s), c = floor(s);
-      float cell = h12(c + (f.x + f.y > 1.0 ? 17.0 : 0.0));
-      float shade = cell * smoothstep(1.46, 0.98, p.y + (cell - 0.5) * 0.22);
-    #endif
-    base = mix(uJersey, uPattern, min(1.0, shade * 1.25));
-    base *= 1.0 + 0.3 * (0.35 - shade) * smoothstep(0.0, 0.2, shade);
+    // Jersey graphics, one per side.
+    float shade = 0.0, line = 0.0;
+    float back = step(p.z, -0.02);
+    if (uDesign < 0.5) {
+      // Storm: chevrons that tighten towards the hem over a night-blue fade.
+      float d = p.y + 0.62 * ax;
+      float k = (1.5 - d) * (13.0 + 9.0 * (1.5 - d));
+      float cell = floor(k), g = fract(k);
+      shade = smoothstep(1.42, 0.95, p.y) * 0.85 + 0.4 * step(0.5, g) * smoothstep(1.52, 1.2, d);
+      line = edge(abs(g - 0.5) * 0.045 - 0.0016) * step(2.0, cell) * step(cell, 3.0) * step(ax, 0.2) * (1.0 - back);
+    } else if (uDesign < 1.5) {
+      // Ember: brushed streaks burning up out of a black hem.
+      float n = vnoise(vec3(p.x * 85.0, p.y * 7.0, back * 9.0)) * 0.6 + vnoise(vec3(p.x * 210.0, p.y * 13.0, back * 5.0)) * 0.4;
+      shade = smoothstep(0.1, -0.05, p.y - 1.075 + (n - 0.5) * 0.36 - 0.25 * max(0.0, ax - 0.17));
+      line = 0.0;
+    } else if (uDesign < 2.5) {
+      // Volt: dark arms and flanks cut out of the bright front by lightning.
+      float bolt = abs(fract(p.y * 9.0) - 0.5) * 2.0;
+      float flankEdge = 0.104 + 0.075 * smoothstep(1.02, 1.36, p.y) + 0.016 * bolt;
+      float armEdge = 0.33 - 0.35 * (p.z + 0.067);
+      shade = max(edge(flankEdge - ax) * step(p.y, 1.36) * step(ax, 0.235), edge(armEdge - ax));
+      // Hairlines of charge running down the front.
+      float q = (p.x + 0.35 * abs(fract(p.y * 5.0) - 0.5)) * 62.0;
+      shade = max(shade, 0.13 * edge(abs(fract(q) - 0.5) - 0.16) * smoothstep(1.42, 1.05, p.y));
+    } else {
+      // Flare: speed slashes thrown off one shoulder.
+      float a = (p.x * 0.86 + p.y * 0.5) * 34.0, row = floor(a);
+      float reach = p.y * 0.86 - p.x * 0.5 - (h12(vec2(row, 3.0 + back)) - 0.5) * 0.34;
+      shade = edge((reach - 1.02) * 0.4) * (0.55 + 0.45 * h12(vec2(row, 8.0)));
+      shade = max(shade, smoothstep(0.4, 0.64, ax));
+    }
+    base = mix(uJersey, uPattern, clamp(shade, 0.0, 1.0));
+    base = mix(base, uAccent, line);
     // Mesh panel under the arms, piping along its edge.
     float panel = ax - (0.128 + 0.03 * smoothstep(1.12, 1.36, p.y));
     float flank = edge(-panel) * step(ax, 0.215) * step(p.y, 1.375) * (1.0 - smoothstep(0.05, 0.055, abs(p.z + 0.02)));
-    base = mix(base, uPattern * 0.82, flank * 0.75);
+    base = mix(base, base * 0.72, flank * 0.8);
     float mesh3 = sin(p.y * 900.0) * sin((p.z + p.x) * 900.0);
     base *= 1.0 - 0.16 * flank * smoothstep(0.2, 0.8, mesh3) * fine(p.y * 280.0);
-    // Shoulder flashes: two tapering stripes from collar to cuff.
+    // One line of piping from the collar over the shoulder.
     float sl = p.z + 0.067;
-    float top = step(1.455, p.y) * smoothstep(0.085, 0.1, ax);
-    float w = mix(0.0042, 0.0075, smoothstep(0.1, 0.36, ax));
-    base = mix(base, uAccent, top * max(edge(abs(sl - 0.012) - w), edge(abs(sl + 0.012) - w)));
+    float seam = step(1.44, p.y) * smoothstep(0.085, 0.1, ax);
+    base = mix(base, uAccent, seam * edge(abs(sl - 0.03) - 0.0028));
+    if (uArmband > 0.5 && p.x > 0.0) {
+      float bd = abs(ax - 0.318) - 0.0225;
+      base = mix(base, vec3(0.95, 0.72, 0.1), edge(bd));
+      base = mix(base, vec3(0.03, 0.03, 0.05), edge(bd) * edge(abs(length(vec2(ax - 0.318, p.z + 0.075)) - 0.0085) - 0.0024) * step(1.45, p.y));
+    }
     if (rg == 2) base = mix(uAccent, uJersey, edge(abs(fract((ax - 0.3) * 64.0) - 0.5) - 0.0) * 0.0);
     if (rg == 9) base = uAccent;
     // Crest, maker's chevrons, sponsor and number.
@@ -291,14 +332,7 @@ const KIT_PAINT = /* glsl */ `
     rough = 0.8; sheenAmt = 0.3;
   } else if (rg == 6) { base = uBootAccent * 1.15; rough = 0.35; coat = 0.4; }
   else if (rg == 8) { base = vec3(0.62, 0.64, 0.67); rough = 0.28; metal = 0.85; }
-  else if (rg == 7) {
-    // Hair: strands along the comb, lighter where the light catches the tips.
-    float strand = (p.x * 1.0 + p.z * 0.14) * 1500.0;
-    float s1 = vnoise(vec3(p.x * 620.0, p.y * 150.0, p.z * 90.0)), s2 = vnoise(vec3(p.x * 1500.0, p.y * 340.0, p.z * 160.0));
-    base = uHair * mix(0.55, 1.35, s1 * 0.6 + s2 * 0.4) * mix(0.6, 1.12, smoothstep(0.35, 0.95, vAo));
-    bumpH = (s1 * 0.7 + s2 * 0.5) * 0.0011 * fine(strand * 0.35);
-    rough = 0.62; sheenAmt = 0.2;
-  } else if (rg == 10) { base = uGlovePalm; float g = (p.x + p.z) * 900.0; bumpH = sin(g) * sin((p.x - p.z) * 900.0) * 0.00012 * fine(g); rough = 0.85; }
+  else if (rg == 10) { base = uGlovePalm; float g = (p.x + p.z) * 900.0; bumpH = sin(g) * sin((p.x - p.z) * 900.0) * 0.00012 * fine(g); rough = 0.85; }
   else if (rg == 11) { base = uGloveBack; float g = p.x * 1100.0; bumpH = sin(g) * 0.0001 * fine(g); rough = 0.75; sheenAmt = 0.3; }
   else if (rg == 12) { base = uGloveAccent; rough = 0.45; float m = abs(p.z + 0.066) - 0.016; base = mix(base, uGloveBack, edge(m) * edge(abs(ax - 0.686) - 0.006)); }
   else if (rg == 15) { base = uGloveAccent; base = mix(base, uGloveBack, edge(abs(fract((ax + p.z * 0.6) * 55.0) - 0.5) - 0.16) * step(ax, 0.793)); rough = 0.5; }
@@ -317,6 +351,7 @@ export function createSculptedMaterial(uniforms, { keeper = false } = {}) {
       .replace("#include <begin_vertex>", "#include <begin_vertex>\nvBind = position; vRegion = aRegion.x; vAo = aRegion.y;");
     shader.fragmentShader = shader.fragmentShader
       .replace("#include <common>", `#include <common>
+uniform float uDesign, uArmband;
 uniform vec3 uJersey, uAccent, uPattern, uShorts, uSocks, uSockAccent, uBoots, uBootAccent, uGloveBack, uGlovePalm, uGloveAccent, uHair;
 uniform sampler2D uGraphics;
 varying vec3 vBind;
@@ -338,83 +373,111 @@ vec3 print(vec3 c, vec2 uv, float m) { vec4 t = texture2D(uGraphics, uv); return
   return material;
 }
 
-// Skin of the base character: its own texture and normal map, re-toned, with
-// a barber's fade (player) or undercut and stubble (keeper) painted on.
+// Skin of the base character: its own texture and normal map, re-toned. The
+// clipped scalp, stubble, ink, tape and compression sleeves are painted on.
 export function createSkinMaterial(source, uniforms, { keeper = false } = {}) {
   const material = new THREE.MeshPhysicalMaterial({
-    map: source.map, normalMap: source.normalMap, roughnessMap: source.roughnessMap, roughness: 0.92, metalness: 0,
-    sheen: 0.35, sheenRoughness: 0.45, sheenColor: new THREE.Color("#ff9a78"),
+    map: source.map, normalMap: source.normalMap, roughnessMap: source.roughnessMap, roughness: 0.86, metalness: 0,
+    sheen: 0.22, sheenRoughness: 0.5, sheenColor: new THREE.Color("#ffb59a"),
   });
   material.name = keeper ? "skin-keeper" : "skin-player";
-  if (keeper) material.defines = { ...material.defines, KEEPER: 1 };
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms);
     shader.vertexShader = shader.vertexShader
-      .replace("#include <common>", "#include <common>\nattribute float aAo;\nvarying vec3 vBind;\nvarying float vAo;")
-      .replace("#include <begin_vertex>", "#include <begin_vertex>\nvBind = position; vAo = aAo;");
+      .replace("#include <common>", "#include <common>\nattribute float aAo; attribute vec3 aBind;\nvarying vec3 vBind;\nvarying float vAo;")
+      .replace("#include <begin_vertex>", "#include <begin_vertex>\nvBind = aBind; vAo = aAo;");
     shader.fragmentShader = shader.fragmentShader
-      .replace("#include <common>", `#include <common>\nuniform vec3 uSkinTint, uHair;\nvarying vec3 vBind;\nvarying float vAo;\n${NOISE}`)
+      .replace("#include <common>", `#include <common>
+uniform vec3 uSkinTint, uHair, uBrow, uUnder, uFade, uJersey; uniform float uBeard, uSleeves; uniform vec2 uTattoo, uTape;
+varying vec3 vBind; varying float vAo;
+${NOISE}
+${HAIRLINE_GLSL}
+// Tattoo flash laid round the arm: bands, scales, waves and a rose window.
+float ink(vec3 p) {
+  float ax = abs(p.x), a = atan(p.y - 1.452, p.z + 0.067);
+  vec2 q = vec2(ax * 100.0, a * 3.6);
+  float d = 1.0;
+  if (ax < 0.395) d = min(abs(sin(q.x * 0.9 + 1.6 * abs(fract(q.y) - 0.5) * 3.0)) - 0.24, abs(ax - 0.385) * 100.0 - 0.28);
+  else if (ax < 0.475) { vec2 c = vec2(q.x - 43.5, a * 4.3 - 6.0); float r = length(c), k = atan(c.y, c.x); d = min(abs(r - 3.1 - 0.5 * cos(k * 8.0)) - 0.24, min(abs(r - 1.7 - 0.4 * cos(k * 5.0)) - 0.2, r - 0.65)); d = min(d, abs(ax - 0.4) * 100.0 - 0.14); }
+  else if (ax < 0.57) { vec2 g = vec2(q.x * 0.55, a * 3.18); g.y += 0.5 * mod(floor(g.x), 2.0); vec2 f = fract(g) - vec2(0.0, 0.5); d = abs(length(f * vec2(0.9, 1.0)) - 0.52) * 2.2 - 0.16; d = min(d, abs(ax - 0.482) * 100.0 - 0.3); }
+  else d = min(abs(sin(q.x * 1.15 + 1.1 * sin(a * 3.0))) - 0.3, abs(ax - 0.576) * 100.0 - 0.34);
+  float w = max(fwidth(d), 0.05);
+  return smoothstep(w, -w, d) * smoothstep(0.235, 0.25, ax) * (1.0 - smoothstep(0.655, 0.662, ax)) * step(1.36, p.y) * (0.75 + 0.25 * vnoise(p * 300.0));
+}`)
       .replace("#include <map_fragment>", `#include <map_fragment>
   // The base texture has a visible seam under the ears: melt it.
   float seam = smoothstep(1.6, 1.625, vBind.y) * (1.0 - smoothstep(1.652, 1.68, vBind.y)) * (1.0 - smoothstep(0.0, 0.022, vBind.z + 0.006)) * (1.0 - smoothstep(0.064, 0.07, abs(vBind.x)));
   diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.448, 0.224, 0.112), seam * 0.9);
-  diffuseColor.rgb *= uSkinTint * vec3(1.14, 1.05, 1.0);
+  diffuseColor.rgb *= uSkinTint * vec3(1.1, 1.05, 1.03);
+  float cloth = 0.0;
   {
     vec3 p = vBind; float ax = abs(p.x);
     float grain = vnoise(p * 1500.0) * 0.6 + vnoise(p * 700.0) * 0.4;
-    // Clipped sides: dense at the top, fading out above the ears and nape.
-    float low = p.z > -0.03 ? 1.705 : mix(1.705, 1.655, smoothstep(-0.03, -0.09, p.z));
-    float clip = smoothstep(low, low + 0.052, p.y);
-    float frontLine = mix(0.022, 0.05, smoothstep(1.735, 1.775, p.y));
-    clip *= 1.0 - smoothstep(frontLine - 0.012, frontLine + 0.004, p.z + 0.004 * grain);
-    clip = max(clip, smoothstep(1.765, 1.775, p.y));
-    // Keep the ears clean.
-    clip *= 1.0 - smoothstep(0.0, 0.004, ax - 0.0815) * step(p.y, 1.735);
-    float k = clamp(clip * 1.25 - (1.0 - clip) * grain * 0.7, 0.0, 0.94);
-    // Jaw stubble, clear of lips, cheeks and neck.
-    float jaw = smoothstep(1.672, 1.652, p.y - 0.034 * smoothstep(0.045, 0.072, ax) * smoothstep(0.05, 0.012, p.z)) * smoothstep(1.578, 1.6, p.y) * smoothstep(-0.02, 0.012, p.z);
-    vec2 lip = vec2(p.x / 0.031, (p.y - 1.6375) / 0.0125);
-    jaw *= step(1.5, p.y) * smoothstep(0.85, 1.2, length(lip));
-    #ifdef KEEPER
-      k = max(k, jaw * (0.42 + 0.4 * grain));
-    #else
-      k = max(k, jaw * (0.1 + 0.14 * grain));
-    #endif
-    diffuseColor.rgb = mix(diffuseColor.rgb, uHair * 0.8 + diffuseColor.rgb * 0.06, k);
+    // Blood under the skin: lips, cheeks, nose and ears.
+    float face = step(1.58, p.y) * smoothstep(0.0, 0.03, p.z);
+    float lip = 1.0 - smoothstep(0.75, 1.05, length(vec2(ax / 0.0265, (p.y - 1.6375) / 0.0088)));
+    diffuseColor.rgb *= mix(vec3(1.0), vec3(1.0, 0.72, 0.7), lip * face * 0.7);
+    diffuseColor.rgb *= mix(vec3(1.0), vec3(1.03, 0.95, 0.93), face * exp(-dot(vec2(ax - 0.045, p.y - 1.664), vec2(ax - 0.045, p.y - 1.664)) * 2600.0));
+    // The base texture reddens the eye sockets; bring them back to skin.
+    float socket = face * exp(-dot(vec2(ax - 0.03, p.y - 1.698) * vec2(1.0, 1.3), vec2(ax - 0.03, p.y - 1.698) * vec2(1.0, 1.3)) * 2200.0);
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(0.45, 0.45, 0.1))) * vec3(1.32, 0.86, 0.68), socket * 0.6);
+    // Clipped sides under the hair, fading out above the ears.
+    float over = p.y - hairline(ax, p.z) + 0.0035 * (grain - 0.5);
+    float scalp = smoothstep(-0.0015, 0.0035, over) * (1.0 - smoothstep(0.0, 0.003, ax - 0.0825) * step(p.y, 1.735));
+    float dense = smoothstep(uFade.x, uFade.y, p.y - 0.6 * max(0.0, -p.z - 0.05));
+    float k = scalp * uFade.z * clamp(dense * 1.15 - (1.0 - dense) * grain * 0.35, 0.0, 1.0);
+    // Stubble, clear of lips and cheeks.
+    float jaw = smoothstep(1.676, 1.655, p.y - 0.032 * smoothstep(0.045, 0.07, ax) * smoothstep(0.05, 0.012, p.z)) * smoothstep(1.575, 1.6, p.y) * smoothstep(-0.018, 0.012, p.z);
+    jaw *= smoothstep(0.9, 1.25, length(vec2(ax / 0.029, (p.y - 1.6375) / 0.0105))) * smoothstep(0.8, 1.2, length(vec2(ax / 0.019, (p.y - 1.662) / 0.0125)));
+    k = max(k, jaw * uBeard * (0.62 + 0.5 * grain));
+    vec3 hairTone = mix(uHair, uBrow, jaw * step(p.y, 1.68));
+    diffuseColor.rgb = mix(diffuseColor.rgb, hairTone * 0.75 + diffuseColor.rgb * 0.1, clamp(k, 0.0, 0.95));
+    // Ink, tape and base layer.
+    float left = step(0.0, p.x);
+    float mark = ink(p) * mix(uTattoo.x, uTattoo.y, left);
+    diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 0.2 + vec3(0.012, 0.02, 0.03), mark * 0.88);
+    float tape = mix(uTape.x, uTape.y, left) * step(1.3, p.y) * edge(abs(ax - 0.668) - 0.017);
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.8, 0.79, 0.76) * (0.86 + 0.14 * step(0.5, fract((ax + 0.25 * (p.y - p.z)) * 130.0))), tape);
+    float under = uSleeves * step(1.3, p.y) * step(p.y, 1.56) * step(0.2, ax) * edge(ax - 0.683);
+    diffuseColor.rgb = mix(diffuseColor.rgb, uUnder * (0.9 + 0.1 * sin(ax * 2600.0) * fine(ax * 900.0)), under);
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.9), under * edge(abs(ax - 0.52) - 0.0016) * step(1.45, p.y) * 0.0);
+    cloth = max(tape, under);
+    // Skin that would peep through a stretched shirt takes the shirt's colour.
+    float hidden = step(1.0, p.y) * step(p.y, 1.47) * step(ax, 0.345) * step(p.y, 1.44 + 0.03 * smoothstep(0.08, 0.13, ax)) * step(0.0, ax - 0.09 + step(p.y, 1.42));
+    diffuseColor.rgb = mix(diffuseColor.rgb, uJersey, hidden * (1.0 - step(0.5, uSleeves) * step(0.3, ax)));
     diffuseColor.rgb *= mix(vec3(0.5, 0.33, 0.3), vec3(1.0), smoothstep(0.0, 0.95, vAo));
   }`)
-      .replace("#include <normal_fragment_maps>", "#include <normal_fragment_maps>\nnormal = normalize(mix(normal, nonPerturbedNormal, seam * 0.9));")
+      .replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.72, cloth);")
+      .replace("#include <normal_fragment_maps>", "#include <normal_fragment_maps>\nnormal = normalize(mix(normal, nonPerturbedNormal, max(seam * 0.9, cloth * 0.7)));")
+      // Light bleeds a little past the shadow edge, redder where it is thin.
+      .replace("#include <lights_fragment_end>", `#include <lights_fragment_end>
+  #if NUM_DIR_LIGHTS > 0
+  for (int i = 0; i < NUM_DIR_LIGHTS; i++) {
+    float nl = dot(normal, directionalLights[i].direction);
+    vec3 wrap = max(vec3(0.0), (nl + vec3(0.34, 0.14, 0.09)) / vec3(1.34, 1.14, 1.09)) - max(0.0, nl);
+    reflectedLight.directDiffuse += directionalLights[i].color * max(vec3(0.0), wrap) * diffuseColor.rgb * 0.2 * (1.0 - cloth);
+  }
+  #endif`)
       .replace("#include <aomap_fragment>", "reflectedLight.indirectDiffuse *= vAo; reflectedLight.indirectSpecular *= vAo;");
   };
   material.customProgramCacheKey = () => material.name;
   return material;
 }
 
-// The stock eyebrows are heavy; thin them towards a fitted centre curve.
-export function refineBrows(geometry) {
-  if (geometry.userData.refined) return;
-  const p = geometry.attributes.position;
-  // Least-squares parabola y(|x|).
-  const m = Array.from({ length: 3 }, () => [0, 0, 0, 0]);
-  for (let i = 0; i < p.count; i++) {
-    const x = Math.abs(p.getX(i)) * 20, b = [1, x, x * x];
-    for (let r = 0; r < 3; r++) {
-      for (let c = 0; c < 3; c++) m[r][c] += b[r] * b[c];
-      m[r][3] += b[r] * p.getY(i);
-    }
+// Puts a member of the cast (athlete-cast.js) into the uniforms.
+export function setPerson(u, look = {}, fade) {
+  if (look.skin) setSkin(u, look.skin);
+  if (look.boots) u.uBoots.value.set(look.boots);
+  if (look.hair) {
+    u.uHair.value.set(look.hair);
+    u.uHairTip.value.set(look.hairTip || look.hair);
+    u.uBrow.value.set(look.browColor || look.hair);
   }
-  for (let k = 0; k < 3; k++) for (let r = 0; r < 3; r++) {
-    if (r === k) continue;
-    const f = m[r][k] / m[k][k];
-    for (let c = k; c < 4; c++) m[r][c] -= f * m[k][c];
-  }
-  const fit = m.map((row, k) => row[3] / row[k]);
-  for (let i = 0; i < p.count; i++) {
-    const x = Math.abs(p.getX(i)) * 20;
-    const mid = fit[0] + fit[1] * x + fit[2] * x * x;
-    p.setY(i, mid + (p.getY(i) - mid) * 0.55);
-    p.setZ(i, p.getZ(i) - 0.0007);
-  }
-  p.needsUpdate = true;
-  geometry.userData.refined = true;
+  if (fade) u.uFade.value.set(fade[0], fade[1], fade[2]);
+  const arm = (side) => new THREE.Vector2(side === "right" || side === "both" ? 1 : 0, side === "left" || side === "both" ? 1 : 0);
+  u.uBeard.value = look.beard?.shade ?? 0.06;
+  u.uSleeves.value = look.sleeves ? 1 : 0;
+  u.uTattoo.value.copy(arm(look.tattoo));
+  u.uTape.value.copy(arm(look.tape));
+  u.uArmband.value = look.armband ? 1 : 0;
 }

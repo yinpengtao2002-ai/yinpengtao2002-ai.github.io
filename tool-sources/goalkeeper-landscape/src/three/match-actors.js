@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { createAthlete, KITS, restoreAthlete, snapshotAthlete } from "./athlete-rig.js";
 import { createSkinnedVisual, loadAthleteLibrary } from "./skinned-athlete.js";
+import { CAST } from "./athlete-cast.js";
 import { bakeGloveKeeper, keeperReady, poseGloveKeeper, poseKeeperSave, poseKicker } from "../game/athlete-motion.js";
 import { AI_KEEPER_BUILD, AI_KEEPER_HEIGHT } from "../physics/avatar-keeper-body.js";
 import { AIM, GOAL_LINE_Z, KEEPER_Z, SPOT, aimToIntent } from "../game/penalty-kick.js";
@@ -41,19 +42,15 @@ export function createMatchActors(scene) {
   // The rigs keep driving everything (IK, replays, colliders); once the skinned
   // footballers have loaded they take over the visuals and copy the rig pose.
   const athleteList = [awayShooter, homeShooter, aiKeeper, userKeeper];
-  const defaultLooks = new Map([
-    [awayShooter, { hairStyle: "buzzed", beard: true }],
-    [homeShooter, { hairStyle: "parted", beard: true }],
-    [aiKeeper, { hairStyle: "buzzed", beard: true }],
-    [userKeeper, { hairStyle: "parted", beard: false }],
-  ]);
   const skins = new Map();
-  const currentLooks = new Map();
+  const currentLooks = new Map([
+    [awayShooter, CAST.away[0]], [homeShooter, CAST.home[0]], [aiKeeper, CAST.awayKeeper], [userKeeper, CAST.homeKeeper],
+  ]);
   let disposed = false;
   function applyLook(athlete, look) {
     // Once the skinned body is on, the hidden rig only needs the shirt number.
     athlete.setLook(skins.has(athlete) ? { number: look.number } : look);
-    currentLooks.set(athlete, { ...(currentLooks.get(athlete) || {}), ...look });
+    currentLooks.set(athlete, look);
     skins.get(athlete)?.setLook(look);
   }
   // Contact shadows: soft occlusion under each foot and under the body, so
@@ -119,23 +116,29 @@ export function createMatchActors(scene) {
     .then((library) => {
       if (disposed) return false;
       for (const athlete of athleteList) {
-        const look = defaultLooks.get(athlete) || {};
         const visual = createSkinnedVisual(library, {
           kit: athlete.kit,
           height: athlete.lengths.height,
           name: athlete.root.name,
-          hairStyle: look.hairStyle,
-          beard: look.beard,
+          look: currentLooks.get(athlete),
         });
         athlete.root.traverse((node) => {
           if (node.isMesh) node.visible = false;
         });
         athlete.root.add(visual.model);
-        const current = currentLooks.get(athlete);
-        if (current) visual.setLook(current);
+        visual.setLook(currentLooks.get(athlete));
         skins.set(athlete, visual);
         visual.sync(athlete);
       }
+      // Get the rest of the squad ready between frames, never during a kick.
+      const waiting = [...CAST.home, ...CAST.away];
+      const idle = window.requestIdleCallback || ((f) => setTimeout(f, 60));
+      const next = () => {
+        if (disposed || !waiting.length) return;
+        library.person(waiting.shift(), library.meshes.player);
+        idle(next);
+      };
+      idle(next);
       return true;
     })
     .catch(() => false);
@@ -298,6 +301,9 @@ export function createMatchActors(scene) {
   let playback = null;
   const tmpQuat = new THREE.Quaternion();
 
+  // What the men were doing, so a replay can carry on where the tape ends.
+  let live = null;
+
   function beginRecording(meta) {
     recording = { ...meta, frames: [], contactTime: meta.contactTime, outcomeTime: null, outcome: null, closeAt: null };
   }
@@ -305,6 +311,7 @@ export function createMatchActors(scene) {
   function recordFrame(kickTime, ball, info) {
     if (!recording) return;
     if (Number.isFinite(info.contactTime)) recording.contactTime = info.contactTime;
+    if (live) recording.live = live;
     const last = recording.frames[recording.frames.length - 1];
     if (last && kickTime <= last.t + 1e-4) return;
     const frame = {
@@ -413,14 +420,23 @@ export function createMatchActors(scene) {
       camera: "goal-front",
       side: -side,
     });
-    shots.push({
-      name: "球门后机位",
-      from: Math.max(first, contact - (full ? 0.9 : 0.4)),
-      to: Math.min(last, outcome + (full ? 1.2 : 0.7)),
-      speed: full ? 0.6 : 0.8,
-      camera: "reverse",
-      side,
-    });
+    if (full) {
+      shots.push({
+        name: "球门后机位",
+        from: Math.max(first, contact - 0.9),
+        to: Math.min(last, outcome + 1.2),
+        speed: 0.6,
+        camera: "reverse",
+        side,
+      });
+    }
+    // Last word to the man it mattered to: the keeper who saved it, or the
+    // taker who scored or missed. Played on past the end of the recording.
+    const hero = rec.outcome === "save" ? "keeper" : "kicker";
+    if (rec.live?.plan && (hero === "kicker" || rec.role === "keeper" || rec.live.keeper?.plan)) {
+      const up = hero === "keeper" ? Math.max(outcome + 1.0, (keeperDiveEnd(rec) ?? outcome) + 0.75) : Math.max(outcome + 0.3, contact + 0.75);
+      shots.push({ name: "特写", from: up, to: up + 2.1, speed: 0.9, camera: "portrait", hero, side });
+    }
     let total = 0;
     for (const s of shots) {
       s.duration = Math.max(0.2, (s.to - s.from) / s.speed);
@@ -428,6 +444,13 @@ export function createMatchActors(scene) {
       total += s.duration;
     }
     return { shots, total };
+  }
+
+  // When the keeper is off the ground again, on the clock of the recording.
+  function keeperDiveEnd(rec) {
+    const dive = rec.role === "keeper" ? rec.gloveKeeper?.dive : rec.live.keeper.plan;
+    if (!dive) return null;
+    return dive.t0 + dive.landT + (rec.role === "keeper" ? 0 : rec.live.keeper.offset);
   }
 
   function startReplay(full = false) {
@@ -494,9 +517,14 @@ export function createMatchActors(scene) {
     playback.prevT = t;
     const [a, b, u] = sampleFrames(rec.frames, t);
     const kicker = rec.role === "keeper" ? awayShooter : homeShooter;
-    restoreAthlete(kicker, a.kicker, b.kicker, u);
+    // Past the last recorded frame both men play on from their plans.
+    const beyond = t > rec.frames[rec.frames.length - 1].t && rec.live?.plan;
+    if (beyond) kicker.pose(poseKicker(kicker.lengths, rec.live.plan, t, rec.live.outcome));
+    else restoreAthlete(kicker, a.kicker, b.kicker, u);
     if (rec.role === "shooter") {
-      restoreAthlete(aiKeeper, a.keeper, b.keeper, u);
+      const k = rec.live?.keeper;
+      if (beyond && k?.plan) aiKeeper.pose(poseKeeperSave(aiKeeper.lengths, k.plan, t - k.offset, k.outcome));
+      else restoreAthlete(aiKeeper, a.keeper, b.keeper, u);
     } else {
       userKeeper.pose(poseGloveKeeper(userKeeper.lengths, rec.gloveKeeper, t));
     }
@@ -508,6 +536,7 @@ export function createMatchActors(scene) {
     };
     tmpQuat.set(...a.ball.q).slerp(new THREE.Quaternion(...b.ball.q), u);
     // Cameras ---------------------------------------------------------------
+    let lens = null;
     const keeperRoot = rec.role === "keeper" ? userKeeper : aiKeeper;
     const keeperPos = keeperRoot.joints.pelvis.position;
     if (shot.camera === "broadcast") {
@@ -529,6 +558,7 @@ export function createMatchActors(scene) {
         camTarget.z = lerp(camTarget.z, KEEPER_Z, held);
       }
       camera.fov = lerp(lerp(40, 31, pan), 22, chase);
+      lens = { focus: 13, range: 14, radius: 5 };
     } else if (shot.camera === "strike") {
       // Low, in front of the ball and off to the side: plant foot, swing, contact.
       const startSide = Math.sign(rec.frames[0].kicker[0] || 1);
@@ -538,6 +568,7 @@ export function createMatchActors(scene) {
       camPos.set(-startSide * 3.1, 0.55, SPOT.z + 3.1);
       camTarget.set(lerp(SPOT.x, hips.x, 0.35 + 0.4 * past), 0.86, lerp(SPOT.z - 0.3, hips.z, 0.6 * past));
       camera.fov = 36;
+      lens = { focus: 5.2, range: 9, radius: 11 };
     } else if (shot.camera === "goal-front") {
       const side = shot.side || 1;
       // In front of the goal and off to one side, low: a dive is seen along its
@@ -546,12 +577,32 @@ export function createMatchActors(scene) {
       const held = smooth((t - (rec.keeperTouch?.t ?? rec.outcomeTime ?? t)) / 0.25);
       camTarget.set(lerp(lerp(keeperPos.x, ball.x, 0.35) * 0.85, keeperPos.x, held), lerp(1.0, 0.8, held), KEEPER_Z - 0.3);
       camera.fov = 24;
+      lens = { focus: 10.5, range: 9, radius: 8 };
+    } else if (shot.camera === "portrait") {
+      // Close, low and on a long lens, drifting in; the ground melts behind him.
+      const isKeeper = shot.hero === "keeper";
+      const man = isKeeper ? keeperRoot : kicker;
+      const p = man.joints.pelvis.position;
+      const dir = isKeeper ? -1 : 1;
+      if (cut || !shot.anchor) shot.anchor = { x: p.x, z: p.z };
+      const follow = 1 - Math.exp(-5 * Math.max(dt, 1 / 120));
+      shot.anchor.x += (p.x - shot.anchor.x) * follow;
+      shot.anchor.z += (p.z - shot.anchor.z) * follow;
+      const drift = local / shot.duration;
+      const off = lerp(1.25, 0.75, drift) * -(Math.sign(p.x) || shot.side || 1);
+      const away = lerp(4.1, 3.6, drift);
+      camPos.set(shot.anchor.x + off, 1.12, shot.anchor.z + dir * away);
+      // Room above his head for the scoreboard.
+      camTarget.set(shot.anchor.x, 1.38 + 0.35 * (p.y - 0.95), shot.anchor.z);
+      camera.fov = 27;
+      lens = { focus: away + 0.9, range: 5, radius: 15 };
     } else {
       const side = shot.side || 1;
       camPos.set(-side * 1.6, 2.35, 10.6);
       camTarget.set(lerp(0, ball.x, 0.35), 1.05, 0.5);
       camera.fov = 38;
     }
+    camera.userData.lens = lens;
     camera.position.copy(camPos);
     camera.lookAt(camTarget);
     camera.updateProjectionMatrix();
@@ -575,23 +626,6 @@ export function createMatchActors(scene) {
     };
   }
 
-  // Five different takers per side: number, skin, hair and boots change per kick.
-  const TAKERS = {
-    away: [
-      { number: "9", skin: "#8c5a3c", hair: "#120d0a", boots: "#ffd53d", hairStyle: "buzzed", beard: true },
-      { number: "7", skin: "#e0b08a", hair: "#3a2a1c", boots: "#ffffff", hairStyle: "parted", beard: false },
-      { number: "10", skin: "#5c3a26", hair: "#0d0907", boots: "#ff4f8b", hairStyle: "buzzed", beard: false },
-      { number: "4", skin: "#c99272", hair: "#4a3322", boots: "#28e0b8", hairStyle: "parted", beard: true },
-      { number: "11", skin: "#f0c8a6", hair: "#b08850", boots: "#111317", hairStyle: "parted", beard: false },
-    ],
-    home: [
-      { number: "10", skin: "#d39a72", hair: "#2b1d14", boots: "#28e0b8", hairStyle: "parted", beard: true },
-      { number: "7", skin: "#f1c9a5", hair: "#1a1310", boots: "#ff7a2f", hairStyle: "buzzed", beard: false },
-      { number: "9", skin: "#7a4a30", hair: "#0e0a08", boots: "#f4f4f0", hairStyle: "buzzed", beard: true },
-      { number: "8", skin: "#c58a62", hair: "#4a3322", boots: "#ffd53d", hairStyle: "parted", beard: false },
-      { number: "5", skin: "#e8b894", hair: "#2a1d15", boots: "#c9f03b", hairStyle: "buzzed", beard: false },
-    ],
-  };
   let lookKey = "";
   let takerCount = { away: 0, home: 0 };
   function applyTakerLook(match) {
@@ -599,7 +633,7 @@ export function createMatchActors(scene) {
     if (key === lookKey) return;
     lookKey = key;
     const team = match.role === "keeper" ? "away" : "home";
-    const list = TAKERS[team];
+    const list = CAST[team];
     const look = list[takerCount[team] % list.length];
     takerCount[team] += 1;
     applyLook(team === "away" ? awayShooter : homeShooter, look);
@@ -626,12 +660,16 @@ export function createMatchActors(scene) {
     applyTakerLook(match);
     const shooter = match.role === "keeper" ? awayShooter : homeShooter;
     shooter.root.visible = true;
+    // (The plan is rebuilt when the player lets go of the button.)
+    if (kick.plan) kick.plan.cheer = currentLooks.get(shooter)?.cheer;
     shooter.pose(poseKicker(shooter.lengths, kick.plan, kick.time, kick.outcome));
+    live = { plan: kick.plan, outcome: kick.outcome ? { ...kick.outcome } : null, keeper: null };
     if (match.role === "shooter") {
       aiKeeper.root.visible = true;
       const pose = match.aiKeeper;
       if (pose?.plan) aiKeeper.pose(poseKeeperSave(aiKeeper.lengths, pose.plan, pose.clock, pose.outcome));
-      else aiKeeper.pose(keeperReady(aiKeeper.lengths, 0, KEEPER_Z, pose?.clock ?? kick.time, { splitAt: pose?.splitAt, taunt: true, tauntEnd: pose?.tauntEnd }));
+      live.keeper = pose?.plan ? { plan: pose.plan, outcome: pose.outcome ? { ...pose.outcome } : null, offset: kick.time - pose.clock } : null;
+      if (!pose?.plan) aiKeeper.pose(keeperReady(aiKeeper.lengths, 0, KEEPER_Z, pose?.clock ?? kick.time, { splitAt: pose?.splitAt, taunt: true, tauntEnd: pose?.tauntEnd }));
     }
     updateArrow(match.aim || null);
     syncSkins();
@@ -661,7 +699,7 @@ export function createMatchActors(scene) {
     getTakerNumber: (role) => (role === "keeper" ? awayShooter : homeShooter).number,
     // Development aid: dress a taker in one of the squad looks.
     previewTakerLook(team, index) {
-      const look = TAKERS[team]?.[index];
+      const look = CAST[team]?.[index];
       if (look) applyLook(team === "away" ? awayShooter : homeShooter, look);
       return look || null;
     },

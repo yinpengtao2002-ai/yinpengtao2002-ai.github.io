@@ -3,6 +3,7 @@ import { frameQuaternion } from "../three/athlete-rig.js";
 import { diveFlight, divePose } from "./dive-motion.js";
 import { standSavePose, standSaveTiming } from "./stand-save-motion.js";
 import { STRIKE_PLANT, bootSpeed, strikeFoot, strikePelvis, strikePose } from "./strike-motion.js";
+import { kickerReaction } from "./reaction-motion.js";
 import {
   blendMocap,
   createMocapPose,
@@ -751,7 +752,7 @@ export function poseKicker(dims, plan, t, outcome = null) {
   const settle = smooth((tau - 1.0) / 0.45);
   const reacting = outcome?.time != null ? smooth((t - outcome.time - 0.25) / 0.45) * smooth((tau - 0.45) / 0.3) : 0;
   const runBase = runT > 0 ? 0.92 : 0.85;
-  const layerWeight = lerp(runBase, 1, strikeIn) * (1 - reacting);
+  const layerWeight = lerp(runBase, 1, strikeIn);
   let pose = strikeIn < 1 ? blendMocap(layers, kickerMocap) : null;
   if (strikeIn > 0) {
     // Eyes on the ball until it is gone, then after it towards the goal.
@@ -769,6 +770,7 @@ export function poseKicker(dims, plan, t, outcome = null) {
       const idle = blendMocap([{ clip: "Idle_Loop", phase: t / 2.5, weight: 1 }], kickerIdle);
       for (let j = 0; j < pose.quats.length; j++) pose.quats[j].slerp(idle.quats[j], settle);
     }
+    if (reacting > 0) spec.fists = kickerReaction(pose, outcome.result, plan.cheer, t - outcome.time - 0.25, reacting, spec, dims);
   }
   if (pose && layerWeight > 1e-3) {
     // The kicking leg belongs to the swing from toe-off until it lands again,
@@ -794,7 +796,6 @@ export function poseKicker(dims, plan, t, outcome = null) {
     };
   }
 
-  applyKickerReaction(dims, spec, plan, t, outcome, fwdDir, right);
   spec.plantDrop = true;
   return spec;
 }
@@ -812,33 +813,4 @@ function kickerFootprintIndexForStart(plan, k) {
   const supportOwnsZero = plan.steps % 2 === 0;
   const ownsZero = (k === supK) === supportOwnsZero;
   return ownsZero ? 0 : -1;
-}
-
-function applyKickerReaction(dims, spec, plan, t, outcome, fwdDir, right) {
-  if (!outcome || outcome.time == null) return;
-  const r = t - outcome.time - 0.25;
-  if (r <= 0) return;
-  const k = smooth(r / 0.45);
-  const pelvis = spec.pelvis.pos;
-  const shoulderY = pelvis.y + (dims.shoulderHeight - dims.pelvisHeight);
-  if (outcome.result === "goal") {
-    // Arms out wide, then a double fist pump.
-    const pump = Math.max(0, Math.sin(r * 8)) * smooth((r - 0.5) / 0.2);
-    for (const [kk, sv] of [["L", right.clone().multiplyScalar(-1)], ["R", right]]) {
-      const target = pelvis.clone().add(sv.clone().multiplyScalar(0.55)).add(V(0, shoulderY - pelvis.y + 0.38 + pump * 0.15, 0)).add(fwdDir.clone().multiplyScalar(0.12));
-      spec["hand" + kk] = hand(vlerp(spec["hand" + kk].pos, target, k), V(0, -1, -0.3).add(sv.clone().multiplyScalar(0.5)), fwdDir, V(0, 1, 0).add(sv.clone().multiplyScalar(0.4)));
-    }
-    spec.chest.x = lerp(spec.chest.x, -0.22, k);
-    spec.neck.x = lerp(spec.neck.x, -0.3, k);
-    spec.head.x = lerp(spec.head.x, -0.2, k);
-  } else {
-    // Hands on head, crouch slightly.
-    for (const [kk, sv] of [["L", right.clone().multiplyScalar(-1)], ["R", right]]) {
-      const target = pelvis.clone().add(sv.clone().multiplyScalar(0.12)).add(V(0, shoulderY - pelvis.y + 0.34, 0)).add(fwdDir.clone().multiplyScalar(-0.02));
-      spec["hand" + kk] = hand(vlerp(spec["hand" + kk].pos, target, k), sv.clone().add(V(0, 0.4, 0.3)), V(0, -1, 0), sv.clone().multiplyScalar(-1).add(V(0, 0.3, 0)));
-    }
-    spec.chest.x = lerp(spec.chest.x, 0.3, k);
-    spec.neck.x = lerp(spec.neck.x, 0.35, k);
-    spec.head.x = lerp(spec.head.x, 0.2, k);
-  }
 }

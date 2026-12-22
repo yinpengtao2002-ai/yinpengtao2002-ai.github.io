@@ -3,6 +3,7 @@ import * as THREE from "three";
 import { openGraphicsContext } from "./graphics-context.js";
 import { createMatchActors } from "./match-actors.js";
 import { createStadium } from "./stadium.js";
+import { createGradePass, createLensPass, createSceneTarget } from "./cinema-lens.js";
 import { KEEPER_Z as KEEPER_LINE_Z } from "../game/penalty-kick.js";
 import { PENALTY_SPOT } from "../game/player-penalty.js";
 import { createContactShadowGeometry } from "./training-ground.js";
@@ -233,10 +234,11 @@ export const SCENE_TUNING = {
     technique: "three-official-postprocessing-addons",
     addonSources: POSTPROCESSING_ADDON_SOURCES,
     enabled: true,
-    baseStrength: 0.3,
-    maxStrength: 0.48,
-    threshold: 1.02,
-    baseRadius: 0.42,
+    baseStrength: 0.16,
+    maxStrength: 0.34,
+    threshold: 1.6,
+    baseRadius: 0.5,
+    lens: { focus: 17, range: 16, radius: 4 },
     maxRadius: 0.62,
     eventDecay: 0.04,
     pixelRatioCap: 2.5,
@@ -1617,7 +1619,7 @@ export function guardTexel(shader) {
 function createPostprocessingPipeline(renderer, scene, camera, tuning = SCENE_TUNING.postprocessing) {
   if (!tuning.enabled) return null;
 
-  var composer = new EffectComposer(renderer);
+  var composer = new EffectComposer(renderer, createSceneTarget());
   var renderPass = new RenderPass(scene, camera);
   var bloomPass = new UnrealBloomPass(
     new THREE.Vector2(1, 1),
@@ -1629,22 +1631,11 @@ function createPostprocessingPipeline(renderer, scene, camera, tuning = SCENE_TU
   bloomPass.materialHighPassFilter.fragmentShader = guardTexel(bloomPass.materialHighPassFilter.fragmentShader);
   var smaaPass = new SMAAPass();
   var outputPass = new OutputPass();
-  // Broadcast grade: gentle vignette and lifted blacks, applied in linear space.
-  var gradePass = new ShaderPass({
-    uniforms: { tDiffuse: { value: null }, uVignette: { value: 0.32 }, uLift: { value: 0.012 } },
-    vertexShader: "varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }",
-    fragmentShader: guardTexel(`uniform sampler2D tDiffuse; uniform float uVignette; uniform float uLift; varying vec2 vUv;
-      void main(){
-        vec4 c = texture2D( tDiffuse, vUv );
-        vec2 d = vUv - 0.5; d.x *= 1.25;
-        float v = 1.0 - uVignette * smoothstep(0.25, 0.95, dot(d, d) * 2.4);
-        vec3 col = c.rgb * v;
-        col = col + uLift * (1.0 - col);
-        gl_FragColor = vec4(col, c.a);
-      }`),
-  });
+  var lensPass = createLensPass(guardTexel);
+  var gradePass = createGradePass(guardTexel);
 
   composer.addPass(renderPass);
+  composer.addPass(lensPass);
   bloomPass.enabled = tuning.baseStrength > 0;
   composer.addPass(bloomPass);
   composer.addPass(gradePass);
@@ -1659,6 +1650,7 @@ function createPostprocessingPipeline(renderer, scene, camera, tuning = SCENE_TU
     bloomPass,
     smaaPass,
     outputPass,
+    lensPass,
     resize(width, height, pixelRatio) {
       composer.setPixelRatio(Math.max(1, pixelRatio || 1));
       composer.setSize(width, height);
@@ -1670,6 +1662,11 @@ function createPostprocessingPipeline(renderer, scene, camera, tuning = SCENE_TU
       bloomPass.threshold = plan.threshold;
     },
     render() {
+      // The scene is always drawn into the composer's current read buffer.
+      const { readBuffer } = composer;
+      lensPass.uniforms.tDepth.value = readBuffer.depthTexture;
+      lensPass.uniforms.uTexel.value.set(1 / readBuffer.width, 1 / readBuffer.height);
+      lensPass.setView(camera, camera.userData.lens || tuning.lens, readBuffer.height);
       composer.render();
     },
     dispose() {
@@ -3676,6 +3673,8 @@ export function createGoalkeeperScene(canvas, onAssetsChanged) {
   }
 
   function applyRoleFraming() {
+    // A replay camera's shallow focus must never outlive the replay.
+    camera.userData.lens = null;
     if (attacking) {
       camera.fov=Math.max(27,THREE.MathUtils.radToDeg(2*Math.atan(.45/camera.aspect)));
       camera.position.set(0.4,1.95,PENALTY_SPOT.z-9.3);
