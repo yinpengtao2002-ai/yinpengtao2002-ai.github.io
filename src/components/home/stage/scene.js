@@ -89,8 +89,9 @@ function createChartFace() {
 /**
  * 把首页舞台接到页面上。root 里需要有 [data-stage-canvas]、按顺序排好的 section、
  * [data-stage-tip] 和 [data-stage-goal]。返回清理函数。
+ * 显卡中断或某一帧出错时停下并调用 onCrash，由调用方决定重搭还是留在静态画面。
  */
-export function mountHomeStage(root) {
+export function mountHomeStage(root, onCrash) {
     const host = root.querySelector("[data-stage-canvas]");
     const sections = [...root.querySelectorAll("section")];
     const tip = root.querySelector("[data-stage-tip]");
@@ -218,14 +219,15 @@ export function mountHomeStage(root) {
         }
         fill.castShadow = fillShadow;
         pattern.setSize(patternSize);
-        if (tier === LAST_TIER) for (const m of blocks) Object.assign(m.material, { clearcoat: 0, bumpMap: null });
+        for (const m of blocks) Object.assign(m.material, tier === LAST_TIER ? { clearcoat: 0, bumpMap: null } : { clearcoat: 0.28, bumpMap: grain });
         scene.traverse((o) => { if (o.material) o.material.needsUpdate = true; });
         root.dataset.stageTier = String(tier);
         resize();
     }
-    let samples = [], sampleTime = 0, warmup = 0;
+    let samples = [], sampleTime = 0, warmup = 0, slowest = 0, watching = !software;
     function watchFrameRate(ms) {
-        if (document.hidden || tier === LAST_TIER) { samples = []; sampleTime = 0; return; }
+        if (!watching) return;
+        if (document.hidden) { samples = []; sampleTime = 0; return; }
         warmup += ms;
         if (warmup < 700) return;
         samples.push(ms);
@@ -234,7 +236,13 @@ export function mountHomeStage(root) {
         const median = samples.sort((a, b) => a - b)[samples.length >> 1];
         samples = [];
         sampleTime = 0;
-        if (median > 24) { warmup = 0; setTier(median > 90 ? LAST_TIER : tier + 1); }
+        if (median <= 24) return;
+        warmup = 0;
+        slowest = Math.max(slowest, median);
+        if (tier < LAST_TIER) { setTier(median > 90 ? LAST_TIER : tier + 1); return; }
+        // 像素少了十几倍还没明显变快，说明是浏览器自己限了帧率（省电模式、窗口在后台），画质不背这个锅
+        watching = false;
+        if (median > slowest * 0.6) setTier(1);
     }
     setTier(software ? LAST_TIER : 0);
     addEventListener("resize", resize, { signal: listeners.signal });
@@ -383,8 +391,20 @@ export function mountHomeStage(root) {
     }
 
     let last = 0, frame = 0;
+    function crash(reason) {
+        cancelAnimationFrame(frame);
+        onCrash?.(reason);
+    }
+    canvas.addEventListener("webglcontextlost", (event) => { event.preventDefault(); crash("graphics context lost"); }, { signal: listeners.signal });
     function render(now) {
         frame = requestAnimationFrame(render);
+        try {
+            drawFrame(now);
+        } catch (error) {
+            crash(error);
+        }
+    }
+    function drawFrame(now) {
         // 没有显卡加速时最多 30 帧，把处理器留给页面
         if (software && last && now - last < 30) return;
         const ms = last ? now - last : 16, dt = Math.min(0.05, ms / 1000), time = still ? 0 : now / 1000;
@@ -482,6 +502,9 @@ export function mountHomeStage(root) {
     return () => {
         cancelAnimationFrame(frame);
         listeners.abort();
+        tip.style.opacity = "0";
+        root.style.removeProperty("--stage-bg");
+        root.style.removeProperty("--stage-ink");
         scene.traverse((o) => {
             o.geometry?.dispose();
             if (!o.material) return;

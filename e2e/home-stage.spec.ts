@@ -29,6 +29,19 @@ test("leaving the homepage and coming back starts the stage once", async ({ page
   expect(errors).toEqual([]);
 });
 
+test("losing the graphics context shows the still picture, then rebuilds the stage", async ({ page }) => {
+  await openStage(page);
+  const stage = page.locator("[data-stage-canvas]").locator("..");
+  const poster = page.locator("#home picture");
+  await expect(poster).toHaveCSS("opacity", "0");
+  await page.locator("[data-stage-canvas] canvas").evaluate((canvas: HTMLCanvasElement) => {
+    canvas.getContext("webgl2")?.getExtension("WEBGL_lose_context")?.loseContext();
+  });
+  await expect(stage).not.toHaveAttribute("data-stage", "on");
+  await expect(poster).not.toHaveCSS("opacity", "0");
+  await expect(stage).toHaveAttribute("data-stage", "on", { timeout: 20_000 });
+});
+
 test.describe("without scripts", () => {
   test.use({ javaScriptEnabled: false });
 
@@ -36,6 +49,7 @@ test.describe("without scripts", () => {
     await page.goto("/");
     await expect(page.getByRole("heading", { level: 1 })).toContainText("Lucas Yin");
     await expect(page.getByRole("heading", { name: "单车归因" })).toBeVisible();
+    await expect(page.locator("#home picture")).toHaveCSS("opacity", "1");
     await expect(page.getByRole("link", { name: "全部文章", exact: true })).toBeVisible();
   });
 });

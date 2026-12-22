@@ -88,6 +88,16 @@ test("homepage 3D loads after the text, cleans up and has a plain fallback", () 
   assert.match(stageScene, /cancelAnimationFrame\(frame\)/);
 });
 
+test("every homepage screen has a small still picture for before and without 3D", async () => {
+  const names = ["hero", ...[...homeStage.matchAll(/<Scene[^>]*poster="([^"]+)"/g)].map((match) => match[1]), "more"];
+  assert.equal(names.length, 7);
+  for (const name of names) for (const suffix of ["", "-mobile"]) {
+    const file = await readFile(new URL(`../public/images/home/stage/${name}${suffix}.webp`, import.meta.url));
+    assert.ok(file.length > 5_000 && file.length < 80_000, `${name}${suffix} is ${file.length} bytes`);
+  }
+  assert.match(stageScene, /webglcontextlost/);
+});
+
 test("homepage motion respects reduced-motion and steps quality down on slow graphics", () => {
   assert.match(stageScene, /prefers-reduced-motion: reduce/);
   assert.match(stageScene, /usesSoftwareRenderer/);

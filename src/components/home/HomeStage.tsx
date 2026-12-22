@@ -28,11 +28,24 @@ const MORE_LINKS: Array<{ label: string; href: string; external?: boolean; note?
   { label: "利润敏感性", href: "/finance/sensitivity-analysis" },
 ];
 
+const POSTERS = "/images/home/stage";
+
+/** 3D 出来之前（以及出不来时）的静态画面，由同一个场景截出来。 */
+function Poster({ name, eager }: { name: string; eager?: boolean }) {
+  return (
+    <picture className={styles.poster}>
+      <source media="(max-width: 768px)" srcSet={`${POSTERS}/${name}-mobile.webp`} />
+      <img src={`${POSTERS}/${name}.webp`} alt="" loading={eager ? "eager" : "lazy"} fetchPriority={eager ? "high" : undefined} decoding="async" />
+    </picture>
+  );
+}
+
 /** 一屏一件作品。顺序和 stage/poses.js 里的摆法一一对应。 */
-function Scene({ id, title, children }: { id?: string; title: string; children: ReactNode }) {
+function Scene({ id, poster, title, children }: { id?: string; poster: string; title: string; children: ReactNode }) {
   return (
     <section id={id} className={styles.scene}>
       <div className={styles.copy}>
+        <Poster name={poster} />
         <h2>{title}</h2>
         {children}
       </div>
@@ -48,16 +61,32 @@ export default function HomeStage() {
     if (!root) return;
     let cancelled = false;
     let dispose: (() => void) | undefined;
+    let retry = 0;
+    let retriesLeft = 2;
     // three.js 只在首页、首屏文字出来之后才下载；失败时保留纯文字版。
     import("./stage/scene.js")
       .then(({ mountHomeStage }) => {
-        if (!cancelled) dispose = mountHomeStage(root);
+        const start = () => {
+          if (cancelled) return;
+          try {
+            dispose = mountHomeStage(root, () => {
+              dispose?.();
+              dispose = undefined;
+              if (retriesLeft-- > 0) retry = window.setTimeout(start, 1200);
+              else root.dataset.stage = "failed";
+            });
+          } catch {
+            root.dataset.stage = "failed";
+          }
+        };
+        start();
       })
       .catch(() => {
         if (!cancelled) root.dataset.stage = "failed";
       });
     return () => {
       cancelled = true;
+      window.clearTimeout(retry);
       dispose?.();
     };
   }, []);
@@ -82,26 +111,28 @@ export default function HomeStage() {
 
       <section id="home" className={styles.scene}>
         <div className={styles.copy}>
+          <Poster name="hero" eager />
           <h1><span className={styles.name}>Lucas Yin</span>财务 BP。<br />做财务模型，也做 AI 小工具。</h1>
         </div>
       </section>
-      <Scene id="models" title="BC 经济性分析">
+      <Scene id="models" poster="car" title="BC 经济性分析">
         <p>测算一款车全周期的收入、毛利和 EBIT，<br />对比不同的经营假设。<br /><a href="/checkmi/">打开模型</a></p>
       </Scene>
-      <Scene title="单车归因">
+      <Scene poster="bridge" title="单车归因">
         <p>对比两期数据，看单车指标的变化<br />来自销量结构，还是单车水平。<br /><Link href="/finance/margin-analysis">打开模型</Link></p>
       </Scene>
-      <Scene title="图表制作工具">
+      <Scene poster="charts" title="图表制作工具">
         <p>从 Excel 粘贴数据，选一种图表，导出图片。<br />一共 16 种，点积木可以换着看。<br /><a href="/charts/">打开工具</a></p>
       </Scene>
-      <Scene id="ai" title="守门小游戏">
+      <Scene id="ai" poster="goal" title="守门小游戏">
         <p>用 AI 做的 3D 网页游戏，完整版由你来守门。<br /><span data-stage-goal aria-live="polite">这里可以先点球门，踢几脚。</span><br /><Link href="/tools/goalkeeper-landscape" prefetch={false}>打开游戏</Link></p>
       </Scene>
-      <Scene id="contact" title="联系我">
+      <Scene id="contact" poster="contact" title="联系我">
         <p><a href={`mailto:${siteConfig.links?.email}`}>{siteConfig.links?.email}</a><br /><a href={LINKEDIN_URL} target="_blank" rel="noopener noreferrer">LinkedIn</a></p>
       </Scene>
       <section id="more" className={styles.scene}>
         <div className={`${styles.copy} ${styles.more}`}>
+          <Poster name="more" />
           <div>
             <h2>其他</h2>
             <small>© {SITE_NAME_WITH_ZH}</small>
