@@ -22,19 +22,54 @@ test("goalkeeper alternates defending and a player-controlled penalty without do
   await page.mouse.click(695, 175);
   await expect(stage).toHaveAttribute("data-player-kick", "aim");
   await page.locator("#pauseResumeButton").click();
-  await page.mouse.move(445, 175);
-  await page.mouse.down();
-  await page.mouse.move(695, 175, { steps: 4 });
-  await page.mouse.up(); // Outside the right post; the release position must win.
+  await page.keyboard.down("Space");
+  await page.waitForTimeout(500);
+  await page.keyboard.up("Space");
   await expect(stage).toHaveAttribute("data-player-kick", "result", {
     timeout: 30_000,
   });
   const score = await page.evaluate(
     () => Reflect.get(window, "goalkeeperRuntime").getState().shootout,
   );
-  expect(score.teamKicks).toEqual(["miss"]);
+  expect(score.teamKicks).toHaveLength(1);
+  expect(score.teamGoals).toBe(score.teamKicks[0] === "goal" ? 1 : 0);
   expect(score.opponentKicks).toHaveLength(1);
-  await expect(stage).toHaveAttribute("data-player-kick", "");
+  // The kick's replay plays before the next round.
+  await expect(stage).toHaveAttribute("data-player-kick", "", {
+    timeout: 40_000,
+  });
   await expect(stage).toHaveAttribute("data-penalty-phase", "defend");
   await expect(stage).toHaveAttribute("data-penalty-round", "2");
+});
+
+test("goalkeeper opens on a hard shoot-out and offers a counted shooting practice", async ({
+  page,
+}) => {
+  test.setTimeout(90_000);
+  await page.setViewportSize({ width: 844, height: 390 });
+  await page.goto("/tools/goalkeeper-landscape/");
+  await page.waitForFunction(
+    () => Reflect.get(window, "goalkeeperBootStatus") === "started",
+  );
+  const stage = page.locator("#stage");
+  await expect(stage).toHaveAttribute("data-mode", "penalty");
+  await expect(stage).toHaveAttribute("data-difficulty", "hard");
+  await page.locator(".mode-button[data-mode=shooting]").click();
+  await expect(page.locator("#startTitle")).toHaveText("射门训练");
+  await expect(page.locator("#saveAssistSwitch")).toBeHidden();
+  await page.locator(".difficulty-button[data-difficulty=insane]").click();
+  await page.locator("#startButton").click();
+  await expect(stage).toHaveAttribute("data-player-kick", "aim", {
+    timeout: 30_000,
+  });
+  await page.keyboard.down("Space");
+  await page.waitForTimeout(500);
+  await page.keyboard.up("Space");
+  await expect(stage).toHaveAttribute("data-player-kick", "result", {
+    timeout: 30_000,
+  });
+  await expect(page.locator("#concededValue")).toHaveText(/^[01]\/1$/);
+  await expect(page.locator("#timeValue")).toHaveText("2/10", {
+    timeout: 15_000,
+  });
 });

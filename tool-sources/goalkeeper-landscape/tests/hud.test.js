@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { createGameState } from "../src/game/game-state.js";
+import { createGameState, recordShootingKick, startRound } from "../src/game/game-state.js";
 import * as HudModule from "../src/ui/hud.js";
 import { createHud } from "../src/ui/hud.js";
 
@@ -152,6 +152,10 @@ function createDocument() {
   elements.hardDifficulty.dataset.difficulty = "hard";
   elements.extremeDifficulty = createElement();
   elements.extremeDifficulty.dataset.difficulty = "extreme";
+  elements.insaneDifficulty = createElement();
+  elements.insaneDifficulty.dataset.difficulty = "insane";
+  elements.shootingMode = createElement();
+  elements.shootingMode.dataset.mode = "shooting";
   elements.timedMode = createElement();
   elements.timedMode.dataset.mode = "timed";
   elements.penaltyMode = createElement();
@@ -164,10 +168,10 @@ function createDocument() {
     },
     querySelectorAll(selector) {
       if (selector === "[data-difficulty]") {
-        return [elements.easyDifficulty, elements.mediumDifficulty, elements.hardDifficulty, elements.extremeDifficulty];
+        return [elements.easyDifficulty, elements.mediumDifficulty, elements.hardDifficulty, elements.extremeDifficulty, elements.insaneDifficulty];
       }
       if (selector === "[data-mode]") {
-        return [elements.timedMode, elements.penaltyMode];
+        return [elements.timedMode, elements.penaltyMode, elements.shootingMode];
       }
       return [];
     },
@@ -370,7 +374,7 @@ describe("hud", () => {
     expect(documentRef.elements.saveAssistSwitch.classList.contains("is-active")).toBe(false);
   });
 
-  it("shows standard and extreme difficulty choices only during penalty shootouts", () => {
+  it("offers each mode its own difficulties and start copy", () => {
     const documentRef = createDocument();
     const hud = createHud(documentRef);
     let selectedMode = "timed";
@@ -394,13 +398,13 @@ describe("hud", () => {
     expect(documentRef.elements.penaltyMode.getAttribute("aria-pressed")).toBe("false");
     expect(documentRef.elements.extremeDifficulty.classList.contains("hidden")).toBe(true);
     expect(documentRef.elements.mediumDifficulty.classList.contains("hidden")).toBe(false);
-    expect(documentRef.elements.startKicker.textContent).toBe("经典模式");
-    expect(documentRef.elements.startTitle.textContent).toBe("守住球门");
+    expect(documentRef.elements.startKicker.textContent).toBe("训练场");
+    expect(documentRef.elements.startTitle.textContent).toBe("守门训练");
     expect(documentRef.elements.startRuleA.textContent).toBe("限时 60 秒");
     expect(documentRef.elements.startRuleB.textContent).toBe("失 5 球结束");
     expect(documentRef.elements.startRuleC.textContent).toBe("连扑加分");
-    expect(documentRef.elements.startButtonLabel.textContent).toBe("开始比赛");
-    expect(documentRef.elements.startButton.getAttribute("aria-label")).toBe("开始比赛");
+    expect(documentRef.elements.startButtonLabel.textContent).toBe("开始训练");
+    expect(documentRef.elements.startButton.getAttribute("aria-label")).toBe("开始训练");
 
     documentRef.elements.penaltyMode.click();
     expect(selectedMode).toBe("penalty");
@@ -410,8 +414,7 @@ describe("hud", () => {
     expect(documentRef.elements.extremeDifficulty.classList.contains("hidden")).toBe(false);
     expect(documentRef.elements.easyDifficulty.classList.contains("hidden")).toBe(true);
     expect(documentRef.elements.mediumDifficulty.classList.contains("hidden")).toBe(true);
-    expect(documentRef.elements.hardDifficulty.textContent).toBe("标准");
-    expect(documentRef.elements.extremeDifficulty.textContent).toBe("极限");
+    expect(documentRef.elements.insaneDifficulty.classList.contains("hidden")).toBe(false);
     expect(documentRef.elements.startKicker.textContent).toBe("点球模式");
     expect(documentRef.elements.startTitle.textContent).toBe("点球大战");
     expect(documentRef.elements.startRuleA.textContent).toBe("五轮对决");
@@ -423,6 +426,42 @@ describe("hud", () => {
 
     documentRef.elements.hardDifficulty.click();
     expect(selectedDifficulty).toBe("hard");
+
+    expect(documentRef.elements.saveAssistSwitch.classList.contains("hidden")).toBe(false);
+    hud.updateMode("shooting");
+    expect(documentRef.elements.stage.dataset.mode).toBe("shooting");
+    expect(documentRef.elements.shootingMode.getAttribute("aria-pressed")).toBe("true");
+    expect(documentRef.elements.startTitle.textContent).toBe("射门训练");
+    expect(documentRef.elements.easyDifficulty.classList.contains("hidden")).toBe(false);
+    expect(documentRef.elements.insaneDifficulty.classList.contains("hidden")).toBe(false);
+    expect(documentRef.elements.saveAssistSwitch.classList.contains("hidden")).toBe(true);
+  });
+
+  it("counts kicks, goals and streaks in shooting practice without a clock", () => {
+    const documentRef = createDocument();
+    const { elements } = documentRef;
+    const hud = createHud(documentRef);
+    let state = startRound(createGameState({ mode: "shooting" }), { mode: "shooting" });
+    hud.update(state, true, {});
+    expect(elements.timeValue.textContent).toBe("1/10");
+    expect(elements.concededValue.textContent).toBe("0/0");
+    expect(elements.pressureCue.classList.contains("is-visible")).toBe(false);
+    expect(elements.penaltyScoreboard.classList.contains("hidden")).toBe(true);
+
+    state = recordShootingKick(recordShootingKick(state, "goal"), "goal");
+    hud.update(state, true, {});
+    expect(elements.eventRibbon.textContent).toBe("连进 x2 +125");
+    expect(elements.concededValue.textContent).toBe("2/2");
+
+    for (const kick of ["save", "save", "miss", "goal", "goal", "goal", "goal", "goal"]) state = recordShootingKick(state, kick);
+    hud.update(state, true, {});
+    expect(state.ended).toBe(true);
+    expect(elements.endOverlay.classList.contains("hidden")).toBe(false);
+    expect(elements.finalScore.textContent).toBe("7/10");
+    expect(elements.resultGrade.textContent).toBe("A级");
+    expect(elements.resultReason.textContent).toBe("射门训练完成");
+    expect(elements.resultSummary.textContent).toBe("被扑 2 次，打偏 1 次");
+    expect(elements.finalBestStreak.textContent).toBe("x5");
   });
 
   it("renders a real penalty scoreline with kick-by-kick marks and sudden death", () => {

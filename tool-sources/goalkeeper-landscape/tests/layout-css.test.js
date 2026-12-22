@@ -27,13 +27,24 @@ describe("responsive layout css", () => {
   it("uses natural match language instead of prototype labels", () => {
     const html = readFileSync(indexPath, "utf8");
 
-    expect(html).toContain("经典模式");
-    expect(html).toContain("守住球门");
-    expect(html).toContain("限时 60 秒");
-    expect(html).toContain("失 5 球结束");
-    expect(html).toContain("连扑加分");
+    expect(html).toContain("点球大战");
+    expect(html).toContain("训练场");
+    expect(html).toContain("射门训练");
+    expect(html).toContain("五轮对决");
     expect(html).toContain("开始比赛");
     expect(html).not.toContain("弹力手套");
+  });
+
+  it("opens on a hard shoot-out, the same in the standalone page and the site page", () => {
+    const site = readFileSync(new URL("../../../src/app/tools/goalkeeper-landscape/page.tsx", import.meta.url), "utf8").replaceAll("className=", "class=");
+    for (const html of [readFileSync(indexPath, "utf8"), site]) {
+      expect(html.match(/<button class="mode-button[^>]*>[^<]*/g)).toEqual([
+        '<button class="mode-button is-active" type="button" data-mode="penalty" aria-pressed="true">点球大战',
+        '<button class="mode-button" type="button" data-mode="timed" aria-pressed="false">训练场',
+        '<button class="mode-button" type="button" data-mode="shooting" aria-pressed="false">射门训练',
+      ]);
+      expect(html).toContain('<button class="difficulty-button is-active" type="button" data-difficulty="hard" aria-pressed="true">困难');
+    }
   });
 
   it("keeps the pointer visible outside live play", () => {
@@ -286,7 +297,9 @@ describe("responsive layout css", () => {
 
     expect(html).toContain('data-mode="timed"');
     expect(html).toContain('data-mode="penalty"');
+    expect(html).toContain('data-mode="shooting"');
     expect(html).toContain('data-difficulty="extreme"');
+    expect(html).toContain('data-difficulty="insane"');
     expect(html).toContain('id="penaltyScoreboard"');
     expect(html).toContain('id="penaltyTeamKicks"');
     expect(html).toContain('id="penaltyOpponentKicks"');

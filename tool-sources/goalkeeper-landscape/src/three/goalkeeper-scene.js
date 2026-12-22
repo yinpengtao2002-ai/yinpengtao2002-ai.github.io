@@ -3462,7 +3462,15 @@ export function createGoalkeeperScene(canvas, onAssetsChanged) {
     advanceGloveImpactState(gloveImpactState, tuning.gloves, visualFrames);
   }
 
-  // After the player's strike the camera eases forward and follows the ball.
+  // After the player's strike the camera eases forward and follows the ball,
+  // but only as far as the posts: a ball parried wide rolls out of frame while
+  // the goal and the keeper stay in it.
+  const FOLLOW_FREE_X = 2.8;
+  const FOLLOW_SLACK_X = 1.1;
+  function followBallX(x) {
+    var beyond = Math.abs(x) - FOLLOW_FREE_X;
+    return beyond <= 0 ? x : Math.sign(x) * (FOLLOW_FREE_X + FOLLOW_SLACK_X * (1 - Math.exp(-beyond / FOLLOW_SLACK_X)));
+  }
   var followCam = { amount: 0, pos: new THREE.Vector3(), look: new THREE.Vector3(), lastKey: "" };
   function updateShooterFollowCamera(snapshot, dt) {
     var kick = snapshot.playerKick;
@@ -3476,8 +3484,8 @@ export function createGoalkeeperScene(canvas, onAssetsChanged) {
     followCam.amount += (target - followCam.amount) * (1 - Math.exp(-(following ? 2.2 : 6) * Math.max(0, dt)));
     if (!attacking || followCam.amount < 0.001) return false;
     var ball = snapshot.ball?.position;
-    var bx = ball ? ball.x : 0;
-    var by = ball ? ball.y : 0.4;
+    var bx = followBallX(ball ? ball.x : 0);
+    var by = Math.max(0, ball ? ball.y : 0.4); // a wide one drops away behind the pitch
     var a = followCam.amount;
     // Out to the side the ball goes, so the taker's head never hides the save.
     if (!followCam.side && following) followCam.side = (snapshot.ball?.velocity?.x || bx) >= 0 ? 1 : -1;

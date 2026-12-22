@@ -16,20 +16,21 @@ import {
 } from "./glove-impact-review.js";
 import {
   createGameState,
+  getModeDifficulty,
   recordGoal,
   recordMiss,
   recordPenaltyTeamKick,
   recordSave,
+  recordShootingKick,
   resolveGameMode,
   startRound,
   tickRound,
   togglePause,
 } from "./game-state.js";
+import { countTrainingKicks } from "./shooting-training.js";
 import {
-  DEFAULT_SHOT_DIFFICULTY,
   completeShot3D,
   createShot3DDirector,
-  resolveShotDifficulty,
   updateShot3DDirector,
 } from "./shot-3d-director.js";
 import { createPointerInput } from "../input/pointer-input.js";
@@ -75,6 +76,8 @@ const PARRIED_GROUND_SPIN_RETENTION = 0.9;
 const PARRIED_MIN_BOUNCE_SPEED = 0.26;
 const AIRBORNE_LINEAR_DAMPING_60HZ = 0.998;
 const AIRBORNE_SPIN_DAMPING_60HZ = 0.997;
+// Long enough to read the result or ask for a replay before the next ball.
+export const SHOOTING_NEXT_KICK_DELAY = 1.3;
 export const SAVE_ASSIST_MARGIN = 0.3;
 
 function clamp01(value) {
@@ -109,6 +112,15 @@ export function getPenaltyCountdownCue(timer, state = {}) {
     kicker,
     ariaLabel: kicker + "点球，" + count + " 秒后射门",
   };
+}
+
+export function getPlayerKickCue(state, number) {
+  if (state?.mode === "shooting") {
+    var { taken, total } = countTrainingKicks(state.training);
+    var kicker = "第 " + String(taken + 1) + " / " + String(total) + " 脚";
+    return { visible: true, label: number + "号", kicker, ariaLabel: kicker };
+  }
+  return { visible: true, label: number + "号", kicker: "我方主罚", ariaLabel: "我方主罚" };
 }
 
 export function applyForcedGloveTarget(controller, target) {
@@ -218,11 +230,6 @@ export function getOutcomeAudioEvent(state, previousState = null) {
   if (state.message === "goal") return "goal-net";
   if (state.message === "frame") return "frame-rattle";
   return null;
-}
-
-export function getModeDifficulty(mode, selectedDifficulty) {
-  if (mode === "penalty") return selectedDifficulty === "hard" ? "hard" : "extreme";
-  return resolveShotDifficulty(selectedDifficulty).id;
 }
 
 export function getPenaltySequenceAction(state, outcomeTimer, teamResolved) {
@@ -593,34 +600,6 @@ export function advanceLingeringBalls(balls, dt) {
   return balls.map((ball) => advanceLingeringBall(ball, dt)).filter((ball) => ball.age < ball.duration);
 }
 
-export function resolveRuntimeDifficulty(windowRef) {
-  var search = windowRef?.location?.search || "";
-  var value = DEFAULT_SHOT_DIFFICULTY;
-
-  try {
-    var params = new URLSearchParams(search);
-    value = params.get("difficulty") || DEFAULT_SHOT_DIFFICULTY;
-  } catch {
-    value = DEFAULT_SHOT_DIFFICULTY;
-  }
-
-  return resolveShotDifficulty(value).id;
-}
-
-export function resolveRuntimeMode(windowRef) {
-  var search = windowRef?.location?.search || "";
-  var value = "timed";
-
-  try {
-    var params = new URLSearchParams(search);
-    value = params.get("mode") || "timed";
-  } catch {
-    value = "timed";
-  }
-
-  return resolveGameMode(value).id;
-}
-
 export function createRoundStartController(options) {
   var pending = false;
   var disposed = false;
@@ -664,12 +643,12 @@ export async function createThreeGameRuntime(options) {
   var windowRef = options.windowRef || window;
   var preferences = readGamePreferences(windowRef);
   var selectedMode = preferences.mode;
-  var selectedTimedDifficulty = preferences.timedDifficulty;
-  var selectedPenaltyDifficulty = preferences.penaltyDifficulty;
-  var selectedDifficulty = getModeDifficulty(
-    selectedMode,
-    selectedMode === "penalty" ? selectedPenaltyDifficulty : selectedTimedDifficulty,
-  );
+  var modeDifficulty = {
+    timed: preferences.timedDifficulty,
+    penalty: preferences.penaltyDifficulty,
+    shooting: preferences.shootingDifficulty,
+  };
+  var selectedDifficulty = modeDifficulty[selectedMode];
 
   windowRef.goalkeeperBootStatus = "hud";
   var hud = createHud(documentRef);
@@ -766,8 +745,9 @@ export async function createThreeGameRuntime(options) {
   function rememberPreferences() {
     saveGamePreferences(windowRef, {
       mode: selectedMode,
-      timedDifficulty: selectedTimedDifficulty,
-      penaltyDifficulty: selectedPenaltyDifficulty,
+      timedDifficulty: modeDifficulty.timed,
+      penaltyDifficulty: modeDifficulty.penalty,
+      shootingDifficulty: modeDifficulty.shooting,
       sound: audio.isEnabled(),
       assist: saveAssistEnabled,
     });
@@ -830,10 +810,7 @@ export async function createThreeGameRuntime(options) {
     autoReplayed = new Set();
     endReplay = null;
     keeperKickOutcome = null;
-    selectedDifficulty = getModeDifficulty(
-      selectedMode,
-      selectedMode === "penalty" ? selectedPenaltyDifficulty : selectedTimedDifficulty,
-    );
+    selectedDifficulty = modeDifficulty[selectedMode];
     syncSaveAssist();
     audio.prime();
     audio.startMusic?.();
@@ -854,12 +831,13 @@ export async function createThreeGameRuntime(options) {
     lingeringBalls = [];
     forcedGloveTarget = null;
     forcedGloveTimer = 0;
-    roundIntroTimer = selectedMode === "penalty" ? PENALTY_KICK_COUNTDOWN_SECONDS : ROUND_INTRO_SECONDS;
+    roundIntroTimer = selectedMode === "penalty" ? PENALTY_KICK_COUNTDOWN_SECONDS : selectedMode === "timed" ? ROUND_INTRO_SECONDS : 0;
     penaltyTeamResolved = false;
     penaltyAnnouncement = "";
     penaltyRoundBreak = null;
     penaltyRoundBreakTimer = 0;
     musicStoppedForResult = false;
+    if (selectedMode === "shooting") beginPlayerKick();
     if (documentRef.hidden) pauseForInterruption();
     updateHud();
   }
@@ -1012,7 +990,7 @@ export async function createThreeGameRuntime(options) {
     shotControls.resetAim();
     var aim = shotControls.getAim();
     playerKick = {
-      key: "team-" + (state.shootout?.teamKicks?.length ?? 0) + "-" + Math.round(state.elapsed * 1000),
+      key: "team-" + (++kickSerial),
       phase: "setup",
       elapsed: 0,
       kickTime: 0,
@@ -1084,6 +1062,19 @@ export async function createThreeGameRuntime(options) {
     shotControls.setPhase("flight");
     shotControls.setTiming(null);
     if (!kick.timingTapped) shotControls.flash(result.power > 0.86 ? "力量过大" : "未按时机键", "warn", 0.8);
+  }
+
+  function scoreTrainingKick(kick) {
+    var previous = state;
+    state = recordShootingKick(state, kick.recordOutcome);
+    kick.phase = "result";
+    kick.nextKickIn = SHOOTING_NEXT_KICK_DELAY;
+    audio.playEvent(kick.result === "goal" ? "penalty-team-goal" : "penalty-team-miss");
+    if (state.ended) {
+      playOutcomeAudioEvent(previous);
+      audio.stopMusic?.();
+      musicStoppedForResult = true;
+    }
   }
 
   function scorePlayerKick(result) {
@@ -1174,12 +1165,25 @@ export async function createThreeGameRuntime(options) {
       kick.settle += dt;
       // A ball he has caught is worth seeing all the way into his arms.
       if (kick.settle >= (kick.held ? 1.5 : 1.2)) {
+        if (state.mode === "shooting") {
+          scoreTrainingKick(kick);
+          return;
+        }
         scorePlayerKick(kick.result);
         var key = kick.key;
         if (!autoReplayed.has(key)) {
           autoReplayed.add(key);
           startReplay(false, true, null);
         }
+      }
+      return;
+    }
+    if (kick.phase === "result" && state.mode === "shooting") {
+      kick.nextKickIn -= dt;
+      if (kick.nextKickIn <= 0) {
+        clearPlayerKick();
+        state = { ...state, message: "play" };
+        beginPlayerKick();
       }
       return;
     }
@@ -1520,7 +1524,7 @@ export async function createThreeGameRuntime(options) {
     return {
       audioStatus: audio.getStatus?.() || (audio.isEnabled() ? "locked" : "muted"),
       roundIntroCue: replay.active ? { visible: false, label: "", kicker: "", ariaLabel: "" } : playerKick?.phase==="setup"
-        ? {visible:true, label:(scene.getTakerNumber?.("shooter") || "10") + "号", kicker:"我方主罚", ariaLabel:"我方主罚"}
+        ? getPlayerKickCue(state, scene.getTakerNumber?.("shooter") || "10")
         : state.mode === "penalty"
         ? getPenaltyCountdownCue(roundIntroTimer, state)
         : getRoundIntroCue(roundIntroTimer),
@@ -1609,6 +1613,21 @@ export async function createThreeGameRuntime(options) {
     launchCurrentShotIfNeeded();
   }
 
+  function selectMode(value) {
+    if (state.running && !state.ended) return false;
+    clearPlayerKick();
+    selectedMode = resolveGameMode(value).id;
+    rememberPreferences();
+    selectedDifficulty = modeDifficulty[selectedMode];
+    state = createGameState({ mode: selectedMode });
+    director = createShot3DDirector({ seed: Date.now() % 100000, difficulty: selectedDifficulty });
+    syncSaveAssist();
+    hud.updateMode(selectedMode);
+    hud.updateDifficulty(selectedDifficulty);
+    updateHud();
+    return true;
+  }
+
   hud.bind({
     onStart() {
       startRoundWithMobileLandscape();
@@ -1629,13 +1648,7 @@ export async function createThreeGameRuntime(options) {
       updateHud();
     },
     onDifficulty(value) {
-      if (selectedMode === "penalty") {
-        selectedPenaltyDifficulty = getModeDifficulty("penalty", value);
-        selectedDifficulty = selectedPenaltyDifficulty;
-      } else {
-        selectedTimedDifficulty = resolveShotDifficulty(value).id;
-        selectedDifficulty = selectedTimedDifficulty;
-      }
+      selectedDifficulty = modeDifficulty[selectedMode] = getModeDifficulty(selectedMode, value);
       director = { ...director, difficulty: selectedDifficulty };
       rememberPreferences();
       syncSaveAssist();
@@ -1649,22 +1662,7 @@ export async function createThreeGameRuntime(options) {
       hud.updateAssist(saveAssistEnabled);
       lifecycle.invalidate();
     },
-    onMode(value) {
-      if (state.running && !state.ended) return;
-      clearPlayerKick();
-      selectedMode = resolveGameMode(value).id;
-      rememberPreferences();
-      selectedDifficulty = getModeDifficulty(
-        selectedMode,
-        selectedMode === "penalty" ? selectedPenaltyDifficulty : selectedTimedDifficulty,
-      );
-      state = createGameState({ mode: selectedMode });
-      director = createShot3DDirector({ seed: Date.now() % 100000, difficulty: selectedDifficulty });
-      syncSaveAssist();
-      hud.updateMode(selectedMode);
-      hud.updateDifficulty(selectedDifficulty);
-      updateHud();
-    },
+    onMode: selectMode,
   });
   hud.updateMode(selectedMode);
   hud.updateDifficulty(selectedDifficulty);
@@ -1740,7 +1738,9 @@ export async function createThreeGameRuntime(options) {
     forceEnd() {
       var previousState = state;
       while (!state.ended) {
-        if (state.mode === "penalty" && state.shootout?.phase === "team-kick") {
+        if (state.mode === "shooting") {
+          state = recordShootingKick(state, "miss");
+        } else if (state.mode === "penalty" && state.shootout?.phase === "team-kick") {
           state = recordPenaltyTeamKick(state, "miss");
         } else {
           state = recordGoal(state);
@@ -1751,23 +1751,7 @@ export async function createThreeGameRuntime(options) {
       musicStoppedForResult = true;
       updateHud();
     },
-    setMode(value) {
-      if (state.running && !state.ended) return false;
-      clearPlayerKick();
-      selectedMode = resolveGameMode(value).id;
-      rememberPreferences();
-      selectedDifficulty = getModeDifficulty(
-        selectedMode,
-        selectedMode === "penalty" ? selectedPenaltyDifficulty : selectedTimedDifficulty,
-      );
-      state = createGameState({ mode: selectedMode });
-      director = createShot3DDirector({ seed: Date.now() % 100000, difficulty: selectedDifficulty });
-      syncSaveAssist();
-      hud.updateMode(selectedMode);
-      hud.updateDifficulty(selectedDifficulty);
-      updateHud();
-      return true;
-    },
+    setMode: selectMode,
     setSaveAssist(value) {
       saveAssistEnabled = Boolean(value);
       rememberPreferences();
@@ -1784,6 +1768,11 @@ export async function createThreeGameRuntime(options) {
       }
       updateHud();
       return state.shootout;
+    },
+    debugPreloadTraining(results = []) {
+      results.forEach((result) => { state = recordShootingKick(state, result); });
+      updateHud();
+      return state.training;
     },
     forcePenaltyTeamResult(result) {
       if (!scorePlayerKick(result)) return false;

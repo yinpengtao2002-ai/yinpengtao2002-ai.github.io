@@ -1,29 +1,40 @@
-const STORAGE_KEY = "goalkeeper-preferences-v1";
+import { DEFAULT_GAME_MODE, GAME_MODES, getModeDifficulty } from "./game-state.js";
 
-function normalize(values = {}) {
+const STORAGE_KEY = "goalkeeper-preferences-v2";
+// Before the shoot-out became the default. Its mode and shoot-out difficulty
+// are old defaults more often than choices, so only the rest carries over.
+const OLD_STORAGE_KEY = "goalkeeper-preferences-v1";
+
+function normalize(values) {
   return {
-    mode: values?.mode === "penalty" ? "penalty" : "timed",
-    timedDifficulty: ["easy", "medium", "hard"].includes(values?.timedDifficulty) ? values.timedDifficulty : "medium",
-    penaltyDifficulty: values?.penaltyDifficulty === "hard" ? "hard" : "extreme",
+    mode: Object.hasOwn(GAME_MODES, values?.mode) ? values.mode : DEFAULT_GAME_MODE,
+    timedDifficulty: getModeDifficulty("timed", values?.timedDifficulty),
+    penaltyDifficulty: getModeDifficulty("penalty", values?.penaltyDifficulty),
+    shootingDifficulty: getModeDifficulty("shooting", values?.shootingDifficulty),
     sound: typeof values?.sound === "boolean" ? values.sound : true,
     assist: typeof values?.assist === "boolean" ? values.assist : true,
   };
 }
 
+function readSaved(storage) {
+  var saved = JSON.parse(storage?.getItem(STORAGE_KEY) || "null");
+  if (saved) return saved;
+  var old = JSON.parse(storage?.getItem(OLD_STORAGE_KEY) || "null");
+  return old && { timedDifficulty: old.timedDifficulty, sound: old.sound, assist: old.assist };
+}
+
 export function readGamePreferences(windowRef) {
   var saved;
   try {
-    saved = JSON.parse(windowRef?.localStorage?.getItem(STORAGE_KEY) || "null");
+    saved = readSaved(windowRef?.localStorage);
   } catch {
     // Privacy settings or old, invalid storage must never prevent game startup.
   }
   var preferences = normalize(saved);
   var params = new URLSearchParams(windowRef?.location?.search || "");
-  if (params.has("mode")) preferences.mode = params.get("mode") === "penalty" ? "penalty" : "timed";
+  if (params.has("mode")) preferences.mode = normalize({ mode: params.get("mode") }).mode;
   if (params.has("difficulty")) {
-    var value = params.get("difficulty");
-    if (preferences.mode === "penalty") preferences.penaltyDifficulty = value === "hard" ? "hard" : "extreme";
-    else preferences.timedDifficulty = ["easy", "medium", "hard"].includes(value) ? value : "medium";
+    preferences[preferences.mode + "Difficulty"] = getModeDifficulty(preferences.mode, params.get("difficulty"));
   }
   return preferences;
 }

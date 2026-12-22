@@ -1,4 +1,6 @@
 import { MAX_CONCEDED, ROUND_SECONDS } from "../config/game-config.js";
+import { getModeDifficulty } from "../game/game-state.js";
+import { getShootingHudPlan, getShootingResultPlan } from "./shooting-hud.js";
 import { drawGloveImpactReview, getGloveImpactReviewCopy } from "../game/glove-impact-review.js";
 
 export const ROUND_RESULT_SUMMARY_MARKER = "round-result-summary";
@@ -16,6 +18,17 @@ export const MATCH_ATMOSPHERE_MARKER = "match-atmosphere-event-rail";
 export const HUD_STATE_SKIN_MARKER = "match-state-scorebug-skin";
 const LOW_TIME_SECONDS = 10;
 
+const START_COPY = {
+  penalty: { kicker: "点球模式", title: "点球大战", rules: ["五轮对决", "方向+力度射门", "多机位回放"], button: "开始比赛" },
+  timed: { kicker: "训练场", title: "守门训练", rules: ["限时 60 秒", "失 5 球结束", "连扑加分"], button: "开始训练" },
+  shooting: { kicker: "训练场", title: "射门训练", rules: ["连踢 10 脚", "方向+力度射门", "连进加分"], button: "开始训练" },
+};
+
+// The 60-second goalkeeping round: the only mode with a clock and a goal limit.
+function isTimedRound(state) {
+  return state?.mode !== "penalty" && state?.mode !== "shooting";
+}
+
 function getSecondsLeft(state) {
   return Math.max(0, Math.ceil(Number.isFinite(state?.timeLeft) ? state.timeLeft : 0));
 }
@@ -30,6 +43,7 @@ export function getMatchProgressPercent(state) {
     var completedPairs = Math.min(state.shootout?.teamKicks?.length || 0, state.shootout?.opponentKicks?.length || 0);
     return Math.round((clamp(completedPairs, 0, 5) / 5) * 100);
   }
+  if (state?.mode === "shooting") return getShootingHudPlan(state).progress;
   var timeLeft = Number.isFinite(state?.timeLeft) ? state.timeLeft : ROUND_SECONDS;
   return Math.round((clamp(timeLeft, 0, ROUND_SECONDS) / ROUND_SECONDS) * 100);
 }
@@ -141,7 +155,7 @@ export function getResultPerformanceTags(state) {
 
 export function getPressureCueText(state) {
   if (!state?.running || state.paused || state.ended) return "";
-  if (state.mode === "penalty") return "";
+  if (!isTimedRound(state)) return "";
 
   var secondsLeft = getSecondsLeft(state);
   var lowTime = secondsLeft <= LOW_TIME_SECONDS;
@@ -243,7 +257,7 @@ export function getMatchAtmospherePlan(state) {
     };
   }
 
-  if (state.mode === "penalty") return empty;
+  if (!isTimedRound(state)) return empty;
 
   var secondsLeft = getSecondsLeft(state);
   if (secondsLeft <= LOW_TIME_SECONDS) {
@@ -269,7 +283,7 @@ export function getHudTonePlan(state) {
   };
   if (!state?.running || state.paused || state.ended) return neutral;
 
-  if (state.message === "save") {
+  if (state.message === "save" || state.message === "kick-goal") {
     if ((state.streak || 0) >= 3) {
       return {
         marker: HUD_STATE_SKIN_MARKER,
@@ -306,7 +320,7 @@ export function getHudTonePlan(state) {
     };
   }
 
-  if (state.mode === "penalty") return neutral;
+  if (!isTimedRound(state)) return neutral;
 
   var secondsLeft = getSecondsLeft(state);
   var pressure = secondsLeft <= LOW_TIME_SECONDS || (state.conceded || 0) >= MAX_CONCEDED - 1;
@@ -412,6 +426,21 @@ export function getEventRibbonPlan(state) {
     };
   }
 
+  // A kick that did not go in has already been called out by the shot controls.
+  if (state.message === "kick-goal") {
+    var streak = state.streak || 0;
+    var kickPoints = String(state.lastSavePoints || 0);
+    return {
+      visible: true,
+      tone: streak >= 3 ? "streak" : "save",
+      priority: streak >= 3 ? "highlight" : "core",
+      kicker: streak >= 2 ? "连进 x" + String(streak) : "进球",
+      text: "+" + kickPoints,
+      ariaLabel: (streak >= 2 ? "连续进球 " + String(streak) + " 次" : "射门进球") + "，加 " + kickPoints + " 分",
+      marker: MATCH_EVENT_RIBBON_MARKER,
+    };
+  }
+
   if (state.message === "team-goal" || state.message === "team-miss") {
     var isTeamGoal = state.message === "team-goal";
     return {
@@ -434,6 +463,7 @@ export function getPauseHintText(state) {
     return "第 " + String(shootout?.round || 1) + " 轮 · 比分 "
       + String(shootout?.teamGoals || 0) + ":" + String(shootout?.opponentGoals || 0);
   }
+  if (state?.mode === "shooting") return getShootingHudPlan(state).pauseHint;
   var secondsLeft = getSecondsLeft(state);
   var conceded = state?.conceded || 0;
   var streak = state?.streak || 0;
@@ -540,7 +570,7 @@ export function getPenaltyResultPlan(state) {
     summary: shootout?.suddenDeath
       ? "骤死第 " + String(round) + " 轮决出胜负"
       : "常规点球 " + String(teamGoals) + ":" + String(opponentGoals),
-    coach: won ? "极难球路守住了，下一局继续读远角" : "先稳住中路，等发球动作结束再扑",
+    coach: won ? "赢下来了，可以换更高的难度" : "先稳住中路，等发球动作结束再扑",
   };
 }
 
@@ -737,7 +767,7 @@ export function createHud(documentRef) {
     var roundIntroCue = context?.roundIntroCue || { visible: false, label: "" };
     var isPaused = state.running && state.paused && !state.ended;
     var isCountdown = !isPaused && roundIntroCue.visible;
-    var isPenaltyCountdown = isCountdown && state.mode === "penalty" && Boolean(roundIntroCue.kicker);
+    var isPenaltyCountdown = isCountdown && Boolean(roundIntroCue.kicker);
     var visible = isPaused || isCountdown;
 
     if (!status) return;
@@ -754,10 +784,10 @@ export function createHud(documentRef) {
     setClass(status, "is-penalty-countdown", isPenaltyCountdown);
   }
 
-  function updatePressureCue(state, penaltyPlan) {
+  function updatePressureCue(state, penaltyPlan, shootingPlan) {
     var cue = refs.pressureCue;
     var secondsLeft = getSecondsLeft(state);
-    var timedMode = state.mode !== "penalty";
+    var timedMode = isTimedRound(state);
     var lowTime = timedMode && state.running && !state.paused && !state.ended && secondsLeft <= LOW_TIME_SECONDS;
     var matchPoint = timedMode && state.running && !state.paused && !state.ended && (state.conceded || 0) >= MAX_CONCEDED - 1;
     var cueText = getPressureCueText(state);
@@ -766,7 +796,7 @@ export function createHud(documentRef) {
       setClass(refs.timeValue, "is-low-time", lowTime);
       refs.timeValue.setAttribute(
         "aria-label",
-        timedMode ? "剩余 " + secondsLeft + " 秒" + (lowTime ? "，最后 10 秒" : "") : penaltyPlan.roundLabel,
+        timedMode ? "剩余 " + secondsLeft + " 秒" + (lowTime ? "，最后 10 秒" : "") : shootingPlan ? shootingPlan.label : penaltyPlan.roundLabel,
       );
     }
 
@@ -776,7 +806,9 @@ export function createHud(documentRef) {
         "aria-label",
         timedMode
           ? "失球 " + String(state.conceded || 0) + "/" + String(MAX_CONCEDED) + (matchPoint ? "，再丢一球结束" : "")
-          : "比分 " + penaltyPlan.teamScore + ":" + penaltyPlan.opponentScore,
+          : shootingPlan
+            ? shootingPlan.pauseHint
+            : "比分 " + penaltyPlan.teamScore + ":" + penaltyPlan.opponentScore,
       );
     }
 
@@ -789,22 +821,22 @@ export function createHud(documentRef) {
     }
   }
 
-  function updateMatchProgress(state, penaltyPlan, percent) {
+  function updateMatchProgress(state, penaltyPlan, shootingPlan, percent) {
     var progress = refs.matchProgress;
     var fill = refs.matchProgressFill;
     var secondsLeft = getSecondsLeft(state);
     var liveVisible = state.running && !state.ended;
     var isPenalty = state.mode === "penalty";
-    var timedPlay = !isPenalty && liveVisible && !state.paused;
+    var timedPlay = isTimedRound(state) && liveVisible && !state.paused;
     var lowTime = timedPlay && secondsLeft <= LOW_TIME_SECONDS;
     var matchPoint = timedPlay && (state.conceded || 0) >= MAX_CONCEDED - 1;
-    var text = isPenalty ? penaltyPlan.roundLabel + " " + penaltyPlan.phaseLabel : "剩余 " + String(secondsLeft) + " 秒";
+    var text = isPenalty ? penaltyPlan.roundLabel + " " + penaltyPlan.phaseLabel : shootingPlan ? shootingPlan.label : "剩余 " + String(secondsLeft) + " 秒";
 
     if (progress) {
       progress.dataset.hudSystem = MATCH_PROGRESS_HUD_MARKER;
       progress.setAttribute("aria-valuemin", "0");
-      progress.setAttribute("aria-valuemax", isPenalty ? "5" : String(ROUND_SECONDS));
-      progress.setAttribute("aria-valuenow", isPenalty ? String(Math.min(5, state.shootout?.teamKicks?.length || 0)) : String(secondsLeft));
+      progress.setAttribute("aria-valuemax", isPenalty ? "5" : shootingPlan ? "100" : String(ROUND_SECONDS));
+      progress.setAttribute("aria-valuenow", isPenalty ? String(Math.min(5, state.shootout?.teamKicks?.length || 0)) : shootingPlan ? String(percent) : String(secondsLeft));
       progress.setAttribute("aria-valuetext", text);
       progress.setAttribute("aria-label", text);
       progress.setAttribute("aria-hidden", liveVisible ? "false" : "true");
@@ -885,8 +917,8 @@ export function createHud(documentRef) {
     },
     dispose: disposeBindings,
     updateMode(selectedMode) {
-      var penaltyMode = selectedMode === "penalty";
-      if (refs.stage) refs.stage.dataset.mode = penaltyMode ? "penalty" : "timed";
+      var copy = START_COPY[selectedMode] || START_COPY.timed;
+      if (refs.stage) refs.stage.dataset.mode = selectedMode;
       refs.modeButtons.forEach((button) => {
         var active = button.dataset.mode === selectedMode;
         button.classList.toggle("is-active", active);
@@ -894,20 +926,17 @@ export function createHud(documentRef) {
       });
       refs.difficultyButtons.forEach((button) => {
         var difficulty = button.dataset.difficulty;
-        var available = penaltyMode
-          ? difficulty === "hard" || difficulty === "extreme"
-          : difficulty !== "extreme";
-        setClass(button, "hidden", !available);
-        if (difficulty === "hard") button.textContent = penaltyMode ? "标准" : "困难";
-        if (difficulty === "extreme") button.textContent = penaltyMode ? "极限" : "极难";
+        setClass(button, "hidden", getModeDifficulty(selectedMode, difficulty) !== difficulty);
       });
-      if (refs.startKicker) refs.startKicker.textContent = penaltyMode ? "点球模式" : "经典模式";
-      if (refs.startTitle) refs.startTitle.textContent = penaltyMode ? "点球大战" : "守住球门";
-      if (refs.startRuleA) refs.startRuleA.textContent = penaltyMode ? "五轮对决" : "限时 60 秒";
-      if (refs.startRuleB) refs.startRuleB.textContent = penaltyMode ? "方向+力度射门" : "失 5 球结束";
-      if (refs.startRuleC) refs.startRuleC.textContent = penaltyMode ? "多机位回放" : "连扑加分";
-      if (refs.startButtonLabel) refs.startButtonLabel.textContent = "开始比赛";
-      if (refs.startButton) refs.startButton.setAttribute("aria-label", "开始比赛");
+      // Nothing to save in shooting practice.
+      setVisible(refs.saveAssistSwitch, selectedMode !== "shooting");
+      if (refs.startKicker) refs.startKicker.textContent = copy.kicker;
+      if (refs.startTitle) refs.startTitle.textContent = copy.title;
+      if (refs.startRuleA) refs.startRuleA.textContent = copy.rules[0];
+      if (refs.startRuleB) refs.startRuleB.textContent = copy.rules[1];
+      if (refs.startRuleC) refs.startRuleC.textContent = copy.rules[2];
+      if (refs.startButtonLabel) refs.startButtonLabel.textContent = copy.button;
+      if (refs.startButton) refs.startButton.setAttribute("aria-label", copy.button);
     },
     updateDifficulty(selectedDifficulty) {
       refs.difficultyButtons.forEach((button) => {
@@ -937,7 +966,7 @@ export function createHud(documentRef) {
       var displayValues = [
         state.mode, state.running, state.paused, state.ended, state.endReason,
         state.message, state.score, state.saves, state.conceded, state.streak,
-        state.bestStreak, state.lastSavePoints, state.shootout,
+        state.bestStreak, state.lastSavePoints, state.shootout, state.training,
         getSecondsLeft(state), progressPercent, soundEnabled, context.audioStatus,
         cue?.visible, cue?.label, cue?.kicker, cue?.ariaLabel, context.penaltyAnnouncement,
         roundBreak?.visible, roundBreak?.roundLabel, roundBreak?.scoreText, roundBreak?.teamResultLabel,
@@ -946,19 +975,21 @@ export function createHud(documentRef) {
       lastDisplayValues = displayValues;
       var penaltyPlan = getPenaltyHudPlan(state);
       var penaltyMode = state.mode === "penalty";
-      var penaltyResult = penaltyMode ? getPenaltyResultPlan(state) : null;
+      var shootingPlan = state.mode === "shooting" ? getShootingHudPlan(state) : null;
+      // Modes with a result of their own; the timed round grades the saves.
+      var modeResult = penaltyMode ? getPenaltyResultPlan(state) : shootingPlan ? getShootingResultPlan(state) : null;
       var penaltyRoundBreak = context.penaltyRoundBreak || { visible: false };
       if (refs.stage) {
         refs.stage.dataset.gameActive = state.running && !state.paused && !state.ended ? "true" : "false";
       }
-      if (refs.scoreLabel) refs.scoreLabel.textContent = penaltyMode ? "扑出" : "扑救分";
-      if (refs.timeLabel) refs.timeLabel.textContent = penaltyMode ? "轮次" : "时间";
-      if (refs.streakLabel) refs.streakLabel.textContent = penaltyMode ? "阶段" : "连扑";
-      if (refs.concededLabel) refs.concededLabel.textContent = penaltyMode ? "比分" : "失球";
+      if (refs.scoreLabel) refs.scoreLabel.textContent = penaltyMode ? "扑出" : shootingPlan ? "得分" : "扑救分";
+      if (refs.timeLabel) refs.timeLabel.textContent = penaltyMode ? "轮次" : shootingPlan ? "脚数" : "时间";
+      if (refs.streakLabel) refs.streakLabel.textContent = penaltyMode ? "阶段" : shootingPlan ? "连进" : "连扑";
+      if (refs.concededLabel) refs.concededLabel.textContent = penaltyMode ? "比分" : shootingPlan ? "进球" : "失球";
       if (refs.scoreValue) refs.scoreValue.textContent = String(penaltyMode ? state.saves || 0 : state.score);
-      if (refs.timeValue) refs.timeValue.textContent = String(penaltyMode ? state.shootout?.round || 1 : getSecondsLeft(state));
+      if (refs.timeValue) refs.timeValue.textContent = String(penaltyMode ? state.shootout?.round || 1 : shootingPlan ? shootingPlan.kickText : getSecondsLeft(state));
       if (refs.streakValue) refs.streakValue.textContent = penaltyMode ? state.shootout?.suddenDeath ? "骤死" : "常规" : "x" + String(state.streak || 0);
-      if (refs.concededValue) refs.concededValue.textContent = penaltyMode ? String(penaltyPlan.teamScore) + ":" + String(penaltyPlan.opponentScore) : state.conceded + "/" + MAX_CONCEDED;
+      if (refs.concededValue) refs.concededValue.textContent = penaltyMode ? String(penaltyPlan.teamScore) + ":" + String(penaltyPlan.opponentScore) : shootingPlan ? shootingPlan.goalsText : state.conceded + "/" + MAX_CONCEDED;
       setVisible(refs.penaltyScoreboard, penaltyPlan.visible);
       if (refs.penaltyTeamKicks) refs.penaltyTeamKicks.textContent = penaltyPlan.teamMarks;
       if (refs.penaltyOpponentKicks) refs.penaltyOpponentKicks.textContent = penaltyPlan.opponentMarks;
@@ -1004,20 +1035,20 @@ export function createHud(documentRef) {
           refs.soundStatus.dataset.soundStatus = soundLabel.status;
         }
       }
-      if (refs.finalScore) refs.finalScore.textContent = penaltyMode ? penaltyResult.score : String(state.score);
+      if (refs.finalScore) refs.finalScore.textContent = modeResult ? modeResult.score : String(state.score);
       if (refs.resultGrade) {
-        var grade = penaltyMode ? penaltyResult.gradeTone : getResultGrade(state);
-        refs.resultGrade.textContent = penaltyMode ? penaltyResult.grade : grade + "级";
+        var grade = penaltyMode ? modeResult.gradeTone : modeResult ? modeResult.grade : getResultGrade(state);
+        refs.resultGrade.textContent = penaltyMode ? modeResult.grade : grade + "级";
         refs.resultGrade.dataset.grade = grade;
       }
-      if (refs.resultReason) refs.resultReason.textContent = penaltyMode ? penaltyResult.reason : getResultReasonText(state.endReason);
-      if (refs.resultVerdict) refs.resultVerdict.textContent = penaltyMode ? penaltyResult.verdict : getResultVerdictText(state);
+      if (refs.resultReason) refs.resultReason.textContent = modeResult ? modeResult.reason : getResultReasonText(state.endReason);
+      if (refs.resultVerdict) refs.resultVerdict.textContent = modeResult ? modeResult.verdict : getResultVerdictText(state);
       if (refs.resultSummary) {
-        refs.resultSummary.textContent = penaltyMode ? penaltyResult.summary : getResultSummaryText(state);
+        refs.resultSummary.textContent = modeResult ? modeResult.summary : getResultSummaryText(state);
         refs.resultSummary.dataset.summarySystem = ROUND_RESULT_SUMMARY_MARKER;
       }
       if (refs.resultCoach) {
-        refs.resultCoach.textContent = penaltyMode ? penaltyResult.coach : getResultCoachText(state);
+        refs.resultCoach.textContent = modeResult ? modeResult.coach : getResultCoachText(state);
         refs.resultCoach.dataset.resultCoachSystem = ROUND_RESULT_COACH_MARKER;
       }
       var resultReview = getResultReviewPlan(state);
@@ -1030,12 +1061,12 @@ export function createHud(documentRef) {
         refs.pauseHint.dataset.pauseHintSystem = MATCH_PAUSE_HINT_MARKER;
       }
       if (refs.startOverlay) refs.startOverlay.dataset.uiSystem = HUD_FLOW_POLISH_MARKER;
-      if (refs.finalSaves) refs.finalSaves.textContent = String(state.saves || 0);
-      if (refs.finalSavesLabel) refs.finalSavesLabel.textContent = penaltyMode ? "扑出" : "扑救";
-      if (refs.finalBestStreakLabel) refs.finalBestStreakLabel.textContent = penaltyMode ? "决胜" : "连扑";
-      if (refs.finalConcededLabel) refs.finalConcededLabel.textContent = penaltyMode ? "对手进球" : "失球";
+      if (refs.finalSaves) refs.finalSaves.textContent = String(shootingPlan ? state.score : state.saves || 0);
+      if (refs.finalSavesLabel) refs.finalSavesLabel.textContent = penaltyMode ? "扑出" : shootingPlan ? "得分" : "扑救";
+      if (refs.finalBestStreakLabel) refs.finalBestStreakLabel.textContent = penaltyMode ? "决胜" : shootingPlan ? "最多连进" : "连扑";
+      if (refs.finalConcededLabel) refs.finalConcededLabel.textContent = penaltyMode ? "对手进球" : shootingPlan ? "进球" : "失球";
       if (refs.finalBestStreak) refs.finalBestStreak.textContent = penaltyMode ? "第" + String(state.shootout?.round || 1) + "轮" : "x" + String(state.bestStreak || 0);
-      if (refs.finalConceded) refs.finalConceded.textContent = penaltyMode ? String(state.shootout?.opponentGoals || 0) : state.conceded + "/" + MAX_CONCEDED;
+      if (refs.finalConceded) refs.finalConceded.textContent = penaltyMode ? String(state.shootout?.opponentGoals || 0) : modeResult ? modeResult.score : state.conceded + "/" + MAX_CONCEDED;
       if (refs.resultTags) refs.resultTags.dataset.resultTagsSystem = ROUND_RESULT_TAGS_MARKER;
       var resultTags = getResultPerformanceTags(state);
       if (refs.finalSaveRate) refs.finalSaveRate.textContent = resultTags[0].value;
@@ -1046,8 +1077,8 @@ export function createHud(documentRef) {
       updateEventRibbon(state);
       updateMatchAtmosphere(state);
       updateMatchStatus(state, context);
-      updatePressureCue(state, penaltyPlan);
-      updateMatchProgress(state, penaltyPlan, progressPercent);
+      updatePressureCue(state, penaltyPlan, shootingPlan);
+      updateMatchProgress(state, penaltyPlan, shootingPlan, progressPercent);
       updateControlRail(state);
       setVisible(refs.startOverlay, !state.running && !state.ended);
       const paused = Boolean(state.running && state.paused && !state.ended);

@@ -2360,7 +2360,7 @@ button {
     font-size: 10px;
   }
 
-  .mode-button[data-mode="penalty"] {
+  .mode-button {
     min-width: 58px;
   }
 
@@ -2869,7 +2869,7 @@ button {
   .stage .setup-controls button:not(.is-active):hover { background: #354449; }
 }
 
-.stage[data-player-kick]:not([data-player-kick=""]) .broadcast-scorebug {
+.stage[data-player-kick]:not([data-player-kick=""], [data-mode="shooting"]) .broadcast-scorebug {
   left: auto;
   right: max(12px, env(safe-area-inset-right));
   top: max(9px, env(safe-area-inset-top));
@@ -2877,7 +2877,9 @@ button {
   transform: none;
   border-left-width: 1px;
 }
-.stage[data-player-kick]:not([data-player-kick=""]) .broadcast-scorebug .hud-metric { display: none; }
+.stage[data-player-kick]:not([data-player-kick=""], [data-mode="shooting"]) .broadcast-scorebug .hud-metric { display: none; }
+/* Shooting practice keeps its tally up during the kicks, with labels on phones too. */
+.app .stage[data-mode="shooting"] .broadcast-scorebug .hud-label { display: inline; }
 .stage[data-player-kick]:not([data-player-kick=""]) .penalty-scoreboard { top: max(9px, env(safe-area-inset-top)); }
 .stage[data-player-kick="aim"] .penalty-announcement::after {
   content: "";

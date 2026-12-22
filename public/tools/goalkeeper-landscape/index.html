@@ -13,8 +13,8 @@
     <title>守门挑战</title>
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%2369c97a'/%3E%3Ccircle cx='32' cy='32' r='16' fill='%23fffdf2'/%3E%3Cpath d='M20 32h24M32 20v24' stroke='%23222' stroke-width='5' stroke-linecap='round'/%3E%3C/svg%3E">
     <link rel="manifest" href="/tools/goalkeeper-landscape/manifest.webmanifest">
-    <script type="module" crossorigin src="/tools/goalkeeper-landscape/assets/index-Ce0N180S.js"></script>
-    <link rel="stylesheet" crossorigin href="/tools/goalkeeper-landscape/assets/index-DhRuZvfa.css">
+    <script type="module" crossorigin src="/tools/goalkeeper-landscape/assets/index--fqFYtgU.js"></script>
+    <link rel="stylesheet" crossorigin href="/tools/goalkeeper-landscape/assets/index-DZ87Sdmf.css">
   </head>
   <body data-goalkeeper-standalone>
     <main class="app" aria-label="守门挑战">
@@ -100,14 +100,16 @@
           <div class="bottom-controls" id="bottomControls" aria-label="游戏控制">
             <div class="setup-controls">
               <div class="mode-control glass-panel" role="group" aria-label="游戏模式">
-                <button class="mode-button is-active" type="button" data-mode="timed" aria-pressed="true">经典</button>
-                <button class="mode-button" type="button" data-mode="penalty" aria-pressed="false">点球大战</button>
+                <button class="mode-button is-active" type="button" data-mode="penalty" aria-pressed="true">点球大战</button>
+                <button class="mode-button" type="button" data-mode="timed" aria-pressed="false">训练场</button>
+                <button class="mode-button" type="button" data-mode="shooting" aria-pressed="false">射门训练</button>
               </div>
               <div class="difficulty-control glass-panel" role="group" aria-label="难度">
-                <button class="difficulty-button" type="button" data-difficulty="easy" aria-pressed="false">容易</button>
-                <button class="difficulty-button is-active" type="button" data-difficulty="medium" aria-pressed="true">中等</button>
-                <button class="difficulty-button" type="button" data-difficulty="hard" aria-pressed="false">困难</button>
-                <button class="difficulty-button hidden" type="button" data-difficulty="extreme" aria-pressed="false">极难</button>
+                <button class="difficulty-button hidden" type="button" data-difficulty="easy" aria-pressed="false">容易</button>
+                <button class="difficulty-button hidden" type="button" data-difficulty="medium" aria-pressed="false">中等</button>
+                <button class="difficulty-button is-active" type="button" data-difficulty="hard" aria-pressed="true">困难</button>
+                <button class="difficulty-button" type="button" data-difficulty="extreme" aria-pressed="false">极难</button>
+                <button class="difficulty-button" type="button" data-difficulty="insane" aria-pressed="false">地狱</button>
               </div>
               <button class="save-assist-switch is-active" id="saveAssistSwitch" type="button" role="switch" aria-checked="true" aria-label="扑救辅助已开启">
                 <span class="save-assist-label">扑救辅助</span>
@@ -120,12 +122,12 @@
 
           <div class="overlay start-overlay" id="startOverlay">
             <div class="start-panel" data-ui-system="match-hud-flow-polish">
-              <p class="start-kicker" id="startKicker">经典模式</p>
-              <h1 id="startTitle">守住球门</h1>
+              <p class="start-kicker" id="startKicker">点球模式</p>
+              <h1 id="startTitle">点球大战</h1>
               <div class="start-rules" aria-label="比赛规则">
-                <span id="startRuleA">限时 60 秒</span>
-                <span id="startRuleB">失 5 球结束</span>
-                <span id="startRuleC">连扑加分</span>
+                <span id="startRuleA">五轮对决</span>
+                <span id="startRuleB">方向+力度射门</span>
+                <span id="startRuleC">多机位回放</span>
               </div>
               <button class="start-disc" id="startButton" type="button" aria-label="开始比赛">
                 <span aria-hidden="true">▶</span>

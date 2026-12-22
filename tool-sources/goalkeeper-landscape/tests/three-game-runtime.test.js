@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import * as RuntimeModule from "../src/game/three-game-runtime.js";
+import { createGameState, recordShootingKick, startRound } from "../src/game/game-state.js";
 import {
   DEBUG_FORCE_GLOVE_SETTLE_DT,
   DEBUG_FORCE_GLOVE_HOLD_SECONDS,
@@ -22,9 +23,6 @@ import {
   getGroundContactAudioEvent,
   getMissMessageForBall,
   OUTCOME_HUD_HOLD_SECONDS,
-  resolveRuntimeDifficulty,
-  resolveRuntimeMode,
-  getModeDifficulty,
   getPenaltySequenceAction,
   getPenaltyCountdownCue,
   getPenaltyRoundBreak,
@@ -153,13 +151,12 @@ describe("three game runtime timing", () => {
     });
   });
 
-  it("keeps extreme as the penalty default while accepting hard as the standard option", () => {
-    expect(resolveRuntimeMode({ location: { search: "?mode=penalty&difficulty=easy" } })).toBe("penalty");
-    expect(resolveRuntimeMode({ location: { search: "?mode=unknown" } })).toBe("timed");
-    expect(getModeDifficulty("penalty", "easy")).toBe("extreme");
-    expect(getModeDifficulty("penalty", "hard")).toBe("hard");
-    expect(getModeDifficulty("penalty", "extreme")).toBe("extreme");
-    expect(getModeDifficulty("timed", "hard")).toBe("hard");
+  it("names the kick on the player's own turn, with a count in shooting practice", () => {
+    expect(RuntimeModule.getPlayerKickCue(createGameState({ mode: "penalty" }), "10")).toMatchObject({ label: "10号", kicker: "我方主罚" });
+    let state = startRound(createGameState({ mode: "shooting" }), { mode: "shooting" });
+    expect(RuntimeModule.getPlayerKickCue(state, "10")).toMatchObject({ visible: true, kicker: "第 1 / 10 脚" });
+    state = recordShootingKick(state, "goal");
+    expect(RuntimeModule.getPlayerKickCue(state, "10").kicker).toBe("第 2 / 10 脚");
   });
 
   it("keeps save assist tolerance fixed independently of shot difficulty", () => {
@@ -703,17 +700,6 @@ describe("three game runtime timing", () => {
     expect(settled.netContact.eventId).toBe(caught.netContact.eventId);
     expect(settled.netContact.age).toBeGreaterThan(caught.netContact.age);
     expect(settled.lastContact.eventId).toBe(41);
-  });
-
-  it("ignores old framing demo parameters and resolves only gameplay difficulty", async () => {
-    const runtimeModule = await import("../src/game/three-game-runtime.js");
-
-    expect(runtimeModule.resolveCompositionPreset).toBeUndefined();
-    expect(resolveRuntimeDifficulty({ location: { search: "" } })).toBe("medium");
-    expect(resolveRuntimeDifficulty({ location: { search: "?view=keeper" } })).toBe("medium");
-    expect(resolveRuntimeDifficulty({ location: { search: "?difficulty=easy" } })).toBe("easy");
-    expect(resolveRuntimeDifficulty({ location: { search: "?difficulty=hard" } })).toBe("hard");
-    expect(resolveRuntimeDifficulty({ location: { search: "?difficulty=unknown" } })).toBe("medium");
   });
 
   it("keeps the forced-save debug path aligned with a catchable Rapier shot", async () => {

@@ -5,6 +5,7 @@ import {
   recordMiss,
   recordPenaltyTeamKick,
   recordSave,
+  recordShootingKick,
   startRound,
   tickRound,
   togglePause,
@@ -35,6 +36,20 @@ describe("game state", () => {
     expect(state.conceded).toBe(5);
     expect(state.ended).toBe(true);
     expect(state.endReason).toBe("conceded");
+  });
+
+  it("ends shooting practice after ten kicks and never on a clock", () => {
+    let state = startRound(createGameState({ mode: "shooting" }), { mode: "shooting" });
+    state = tickRound(state, 600);
+    expect(state.ended).toBe(false);
+    state = recordShootingKick(recordShootingKick(state, "goal"), "goal");
+    expect(state).toMatchObject({ score: 225, streak: 2, message: "kick-goal" });
+    state = recordShootingKick(state, "save");
+    expect(state).toMatchObject({ score: 225, streak: 0, bestStreak: 2, message: "kick-miss" });
+    for (let i = 0; i < 7; i += 1) state = recordShootingKick(state, "miss");
+    expect(state).toMatchObject({ ended: true, endReason: "training-complete" });
+    expect(state.training.kicks).toHaveLength(10);
+    expect(recordShootingKick(state, "goal")).toBe(state);
   });
 
   it("rewards save streaks and resets the streak after a goal", () => {

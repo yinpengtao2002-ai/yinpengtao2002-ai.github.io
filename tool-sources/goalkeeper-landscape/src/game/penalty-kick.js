@@ -82,6 +82,8 @@ const DIFFICULTY_PROFILE = {
   medium: { honesty: 0.64, speedScale: 0.95, feintRate: 0.8, cornerBias: 0.6, missChance: 0.05 },
   hard: { honesty: 0.5, speedScale: 1.02, feintRate: 1, cornerBias: 0.74, missChance: 0.035 },
   extreme: { honesty: 0.42, speedScale: 1.06, feintRate: 1.15, cornerBias: 0.82, missChance: 0.025 },
+  // A coin toss whether the run-up tells the truth, and hardly ever a miss.
+  insane: { honesty: 0.5, speedScale: 1.17, feintRate: 1.35, cornerBias: 1.1, missChance: 0.006 },
 };
 
 export function difficultyProfile(id) {
@@ -248,8 +250,17 @@ export function playerStrike(aim, power, timingOffset, random = Math.random) {
 const GLOVES_AHEAD = 0.42; // his hands meet the ball this far in front of him
 const CENTRAL_BALL = 0.75; // closer to the middle than this, he saves it standing
 
+// How often he reads the side, how much his dive is off, and how long he waits.
+const KEEPER_PROFILE = {
+  easy: { read: 0.4, error: 1, patience: 0 },
+  medium: { read: 0.48, error: 1, patience: 0 },
+  hard: { read: 0.55, error: 1, patience: 0 },
+  extreme: { read: 0.6, error: 1, patience: 0.03 },
+  insane: { read: 0.76, error: 0.5, patience: 0.03 },
+};
+
 export function chooseAiDive(strikeResult, difficulty, random = Math.random, tells = {}) {
-  const read = difficulty === "extreme" ? 0.6 : difficulty === "hard" ? 0.55 : difficulty === "easy" ? 0.4 : 0.48;
+  const { read, error, patience } = KEEPER_PROFILE[difficulty] || KEEPER_PROFILE.medium;
   const gamble = random();
   // Where the ball will cross the keeper's line.
   const v = strikeResult.strike.velocity;
@@ -277,7 +288,7 @@ export function chooseAiDive(strikeResult, difficulty, random = Math.random, tel
     dive = { x: central ? atKeeper.x : clamp(atKeeper.x, -0.6, 0.6) * (guessRight ? 1 : 0.2), y: clamp(atKeeper.y, 0.12, 2.35) };
   } else if (guessRight) {
     // The slower the ball, the more precisely the keeper can adjust his dive.
-    const miss = easy ? 0 : 0.1 + 0.3 * clamp((strikeResult.speed - 15) / 11, 0, 1);
+    const miss = easy ? 0 : (0.1 + 0.3 * clamp((strikeResult.speed - 15) / 11, 0, 1)) * error;
     dive = {
       x: atKeeper.x + gaussian(random) * miss,
       y: clamp(atKeeper.y + gaussian(random) * miss * 0.8, 0.15, 2.35),
@@ -289,7 +300,7 @@ export function chooseAiDive(strikeResult, difficulty, random = Math.random, tel
     dive = { x: side * lerp(2.75, 3.35, random()), y: lerp(0.3, 1.9, random()) };
   }
   // Keepers commit at or just before contact; the best wait a touch longer.
-  const delay = lerp(-0.08, 0.06, random()) + (difficulty === "extreme" ? 0.03 : 0);
+  const delay = lerp(-0.08, 0.06, random()) + patience;
   // Time from the dive's start until the ball reaches the keeper's line.
   const arrival = Math.max(0.2, t - delay);
   return { target: dive, delay, guessRight, stays, arrival: guessRight || stays ? arrival : undefined };

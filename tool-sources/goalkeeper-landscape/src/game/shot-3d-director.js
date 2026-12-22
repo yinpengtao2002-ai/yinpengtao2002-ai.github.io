@@ -59,6 +59,14 @@ export const SHOT_DIFFICULTIES = {
     flightScale: 0.7,
     curveScale: 1.46,
   },
+  insane: {
+    id: "insane",
+    label: "地狱",
+    pressureOffset: 0.8,
+    cueScale: 0.6,
+    flightScale: 0.62,
+    curveScale: 1.6,
+  },
 };
 
 export function resolveShotDifficulty(id) {

@@ -78,6 +78,25 @@ describe("AI keeper and AI taker", () => {
     expect(right).toBeLessThan(230);
   });
 
+  it("makes the top tier read more kicks and take faster, straighter penalties", () => {
+    const run = (tier) => {
+      const random = makeRandom(31);
+      let read = 0;
+      for (let i = 0; i < 400; i++) {
+        const strike = playerStrike({ yaw: random() < 0.5 ? -0.6 : 0.6, loft: 0.3 }, 0.72, 0, random);
+        if (chooseAiDive(strike, tier, random).guessRight) read++;
+      }
+      const taken = Array.from({ length: 400 }, () => createAiPenalty(random, { difficulty: tier, pressure: 0.5 }));
+      return { read, flight: taken.reduce((sum, p) => sum + p.strike.flightTime, 0), off: taken.filter((p) => p.outcomeHint !== "on-target").length };
+    };
+    const extreme = run("extreme");
+    const insane = run("insane");
+    expect(insane.read).toBeGreaterThan(extreme.read + 30);
+    expect(insane.read).toBeLessThan(360);
+    expect(insane.flight).toBeLessThan(extreme.flight * 0.95);
+    expect(insane.off).toBeLessThan(extreme.off);
+  });
+
   it("against a ball down the middle either holds his ground or goes full length", () => {
     const random = makeRandom(21);
     let gone = 0;

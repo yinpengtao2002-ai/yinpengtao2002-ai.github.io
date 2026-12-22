@@ -1,11 +1,11 @@
 import type { Metadata, Viewport } from "next";
 import GoalkeeperLandscapeRuntime, { GOALKEEPER_SCRIPT_SRC } from "./GoalkeeperLandscapeRuntime";
 
-const GOALKEEPER_STYLESHEET_HREF = "/tools/goalkeeper-landscape/assets/index-DhRuZvfa.css";
+const GOALKEEPER_STYLESHEET_HREF = "/tools/goalkeeper-landscape/assets/index-DZ87Sdmf.css";
 
 export const metadata: Metadata = {
   title: "守门挑战",
-  description: "横屏 3D 守门游戏，支持经典模式和点球大战。",
+  description: "横屏 3D 守门游戏，有点球大战，也有守门和射门训练。",
   alternates: { canonical: "/tools/goalkeeper-landscape" },
   manifest: "/tools/goalkeeper-landscape/manifest.webmanifest",
   appleWebApp: {
@@ -124,14 +124,16 @@ export default function GoalkeeperLandscapePage() {
             <div className="bottom-controls" id="bottomControls" aria-label="游戏控制">
               <div className="setup-controls">
                 <div className="mode-control glass-panel" role="group" aria-label="游戏模式">
-                  <button className="mode-button is-active" type="button" data-mode="timed" aria-pressed="true">经典</button>
-                  <button className="mode-button" type="button" data-mode="penalty" aria-pressed="false">点球大战</button>
+                  <button className="mode-button is-active" type="button" data-mode="penalty" aria-pressed="true">点球大战</button>
+                  <button className="mode-button" type="button" data-mode="timed" aria-pressed="false">训练场</button>
+                  <button className="mode-button" type="button" data-mode="shooting" aria-pressed="false">射门训练</button>
                 </div>
                 <div className="difficulty-control glass-panel" role="group" aria-label="难度">
-                  <button className="difficulty-button" type="button" data-difficulty="easy" aria-pressed="false">容易</button>
-                  <button className="difficulty-button is-active" type="button" data-difficulty="medium" aria-pressed="true">中等</button>
-                  <button className="difficulty-button" type="button" data-difficulty="hard" aria-pressed="false">困难</button>
-                  <button className="difficulty-button hidden" type="button" data-difficulty="extreme" aria-pressed="false">极难</button>
+                  <button className="difficulty-button hidden" type="button" data-difficulty="easy" aria-pressed="false">容易</button>
+                  <button className="difficulty-button hidden" type="button" data-difficulty="medium" aria-pressed="false">中等</button>
+                  <button className="difficulty-button is-active" type="button" data-difficulty="hard" aria-pressed="true">困难</button>
+                  <button className="difficulty-button" type="button" data-difficulty="extreme" aria-pressed="false">极难</button>
+                  <button className="difficulty-button" type="button" data-difficulty="insane" aria-pressed="false">地狱</button>
                 </div>
                 <button
                   className="save-assist-switch is-active"
@@ -153,12 +155,12 @@ export default function GoalkeeperLandscapePage() {
 
             <div className="overlay start-overlay" id="startOverlay">
               <div className="start-panel" data-ui-system="match-hud-flow-polish">
-                <p className="start-kicker" id="startKicker">经典模式</p>
-                <h1 id="startTitle">守住球门</h1>
+                <p className="start-kicker" id="startKicker">点球模式</p>
+                <h1 id="startTitle">点球大战</h1>
                 <div className="start-rules" aria-label="比赛规则">
-                  <span id="startRuleA">限时 60 秒</span>
-                  <span id="startRuleB">失 5 球结束</span>
-                  <span id="startRuleC">连扑加分</span>
+                  <span id="startRuleA">五轮对决</span>
+                  <span id="startRuleB">方向+力度射门</span>
+                  <span id="startRuleC">多机位回放</span>
                 </div>
                 <button className="start-disc" id="startButton" type="button" aria-label="开始比赛">
                   <span aria-hidden="true">▶</span>
