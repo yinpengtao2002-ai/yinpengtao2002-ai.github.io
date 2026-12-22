@@ -7,6 +7,7 @@
  * - decorations: purely decorative effects such as the mouse trail
  *
  * Rules are checked in order and the first match wins.
+ * - `exact` matches one page only, with or without the trailing slash.
  * - `prefixes` match the raw pathname with `startsWith`, so a prefix also
  *   covers sibling routes that extend it.
  * - `below` matches pages nested under a section but not the section index
@@ -26,6 +27,7 @@ export type RouteChrome = {
 };
 
 type RouteChromeMatcher =
+    | { readonly exact: string }
     | { readonly prefixes: readonly string[] }
     | { readonly below: string };
 
@@ -41,6 +43,12 @@ export const DEFAULT_ROUTE_CHROME: RouteChrome = Object.freeze({
 });
 
 export const ROUTE_CHROME_RULES: readonly RouteChromeRule[] = Object.freeze([
+    {
+        // The homepage stage draws its own navigation in the colour of each scene.
+        name: "home",
+        exact: "/",
+        chrome: { navigation: false, assistant: true, decorations: false },
+    },
     {
         // Full-screen finance workbenches bring their own console and back button.
         name: "finance-workbench",
@@ -79,6 +87,9 @@ export const ROUTE_CHROME_RULES: readonly RouteChromeRule[] = Object.freeze([
 ]);
 
 export function routeChromeRuleMatches(rule: RouteChromeRule, pathname: string) {
+    if ("exact" in rule) {
+        return withoutTrailingSlash(pathname) === withoutTrailingSlash(rule.exact);
+    }
     if ("prefixes" in rule) {
         return rule.prefixes.some((prefix) => pathname.startsWith(prefix));
     }

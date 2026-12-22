@@ -41,6 +41,7 @@
 | sensitivity-analysis | KPI、Tornado 条形图、目标利润曲线、双变量热力图、边际瀑布、利润瀑布 | metric-card、tornado-bar、target-line、heatmap、waterfall-bridge | FBP 利润链、目标利润倒推、双变量矩阵 |
 | checkmi | KPI、版型贡献表、生命周期表现、版型比较、损益瀑布、情景比较 | 不接入（独立项目自带图表） | 不接入（BC 测算引擎在源项目内） |
 | budget-dashboard | 年度预算与 BR 卡片、月度验收柱图、项目对比、条目表 | 不接入（独立静态页面自带图表） | 不接入（浏览器内 SQLite 汇总） |
+| chart-maker | 16 种可编辑图表，由用户自己的数据生成 | 不接入（独立静态页面自带 SVG 图表） | 不接入（只画图，不做财务计算） |
 
 ## 中枢改动同步规则
 

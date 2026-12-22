@@ -38,8 +38,14 @@ function chromeOf(pathname) {
 const HIDDEN = { navigation: false, assistant: false, decorations: false };
 
 test("public pages get the full site chrome by default", () => {
-  for (const pathname of ["/", "/finance/", "/finance", "/thinking-lab/", "/thinking-lab", undefined, null, ""]) {
+  for (const pathname of ["/finance/", "/finance", "/thinking-lab/", "/thinking-lab"]) {
     assert.deepEqual(chromeOf(pathname), { ...DEFAULT_ROUTE_CHROME }, `${pathname} should keep the full chrome`);
+  }
+});
+
+test("the homepage stage draws its own navigation and keeps the site assistant", () => {
+  for (const pathname of ["/", undefined, null, ""]) {
+    assert.deepEqual(chromeOf(pathname), { navigation: false, assistant: true, decorations: false }, String(pathname));
   }
 });
 
@@ -86,7 +92,7 @@ test("every route chrome rule is reachable and named", () => {
   const names = ROUTE_CHROME_RULES.map((rule) => rule.name);
   assert.equal(new Set(names).size, names.length, "rule names should be unique");
   for (const rule of ROUTE_CHROME_RULES) {
-    const sample = "prefixes" in rule ? `${rule.prefixes[0]}/` : `${rule.below}/example/`;
+    const sample = "exact" in rule ? rule.exact : "prefixes" in rule ? `${rule.prefixes[0]}/` : `${rule.below}/example/`;
     assert.equal(getRouteChromeRule(sample)?.name, rule.name, `${rule.name} should win for ${sample}`);
   }
 });

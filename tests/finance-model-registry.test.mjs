@@ -106,10 +106,10 @@ test("finance registry is a direct model list without category metadata", () => 
 test("finance registry contains the approved model routes", () => {
   assert.deepEqual(
     registry.models.map((model) => model.slug).sort(),
-    ["budget-dashboard", "business-analysis", "checkmi", "finance-ai-assistant", "margin-analysis", "monthly-trend", "profit-structure", "sensitivity-analysis"]
+    ["budget-dashboard", "business-analysis", "chart-maker", "checkmi", "finance-ai-assistant", "margin-analysis", "monthly-trend", "profit-structure", "sensitivity-analysis"]
   );
   for (const model of registry.models) {
-    assert.match(model.href, model.standalone ? /^\/(?:checkmi|design)$/ : /^\/finance\/[a-z-]+$/);
+    assert.match(model.href, model.standalone ? /^\/(?:checkmi|design|charts)$/ : /^\/finance\/[a-z-]+$/);
     assert.equal(typeof model.summary, "string");
     assert.ok(model.summary.length >= 18, `${model.slug} summary should be visitor-facing`);
     assert.ok(Array.isArray(model.aiGuide.steps), `${model.slug} needs AI guide steps`);
@@ -154,7 +154,7 @@ test("finance registry marks only the active testing models", () => {
 test("finance registry preserves model order as the only browsing structure", () => {
   assert.deepEqual(
     registry.models.map((model) => model.slug),
-    ["business-analysis", "margin-analysis", "finance-ai-assistant", "monthly-trend", "profit-structure", "sensitivity-analysis", "checkmi", "budget-dashboard"]
+    ["business-analysis", "margin-analysis", "finance-ai-assistant", "monthly-trend", "profit-structure", "sensitivity-analysis", "checkmi", "budget-dashboard", "chart-maker"]
   );
 });
 
@@ -175,7 +175,7 @@ test("finance models include chart-stacked preview assets", async () => {
   }
 });
 
-test("finance model previews use hero-compatible product assets for home and index cards", async () => {
+test("finance model previews share one card-friendly size and ratio", async () => {
   const { readFile } = await import("node:fs/promises");
 
   for (const model of registry.models) {
@@ -185,10 +185,10 @@ test("finance model previews use hero-compatible product assets for home and ind
 
     assert.ok(
       ratio >= 1.2 && ratio <= 1.65,
-      `${model.slug} preview should fit the home hero stage before reuse, got ${dimensions.width}x${dimensions.height}`
+      `${model.slug} preview should fit the model card, got ${dimensions.width}x${dimensions.height}`
     );
-    assert.ok(dimensions.width >= 1400, `${model.slug} preview should be wide enough for the homepage`);
-    assert.ok(dimensions.height >= 850, `${model.slug} preview should have enough height for the hero stage`);
+    assert.ok(dimensions.width >= 1400, `${model.slug} preview should stay sharp on wide cards`);
+    assert.ok(dimensions.height >= 850, `${model.slug} preview should have enough height for the card`);
   }
 });
 
@@ -199,10 +199,6 @@ test("finance model library renders the preview component", async () => {
   );
   const preview = await readFile(
     new URL("../src/components/finance/FinanceModelPreview.tsx", import.meta.url),
-    "utf8"
-  );
-  const productStage = await readFile(
-    new URL("../src/components/home/ProductStageVisual.tsx", import.meta.url),
     "utf8"
   );
   const modelRegistry = await readFile(
@@ -220,13 +216,7 @@ test("finance model library renders the preview component", async () => {
   assert.match(library, /finance-model-status-ribbon/);
   assert.match(library, /测试中/);
   assert.match(preview, /draggable=\{false\}/);
-  assert.match(productStage, /draggable=\{false\}/);
   assertCssRuleHas(globals, ".finance-model-preview-image", [
-    "pointer-events: none",
-    "user-select: none",
-    "-webkit-user-drag: none",
-  ]);
-  assertCssRuleHas(globals, ".product-stage-image", [
     "pointer-events: none",
     "user-select: none",
     "-webkit-user-drag: none",
@@ -358,8 +348,6 @@ test("finance index page keeps the model library high and readable", async () =>
   assert.match(page, /FINANCE MODELS/);
   assert.match(page, /财务模型/);
   assert.match(page, /这里收录的是我自己搭建并持续打磨的财务模型和分析工具，欢迎大家使用。/);
-  assert.doesNotMatch(page, /home-finance-title-card/);
-  assert.doesNotMatch(page, /home-finance-title/);
   assert.doesNotMatch(page, /目前共有 \{financeModels\.length\} 个模型/);
   assert.doesNotMatch(page, /Finance Model Library/);
   assert.doesNotMatch(page, /MODEL LIBRARY/);

@@ -173,6 +173,9 @@ test("legacy animation and hero dead code stays out of the app surface", async (
   await assertProjectFileMissing("../src/components/ParticleField.tsx");
   await assertProjectFileMissing("../src/components/TypewriterText.tsx");
   await assertProjectFileMissing("../src/components/layout/Hero.tsx");
+  for (const name of ["CapabilityHero", "HeroModelStage", "HomeContactSection", "HomeFinanceSection", "HomeThinkingSection", "ProductStageVisual"]) {
+    await assertProjectFileMissing(`../src/components/home/${name}.tsx`);
+  }
   await assertProjectFileMissing("../src/lib/animations.ts");
   await assertProjectFileMissing("../src/lib/config/animation.ts");
 });
@@ -257,7 +260,6 @@ test("interactive viewport media queries use named breakpoint constants", async 
   const breakpoints = await readRequiredProjectFile("../src/lib/responsive/breakpoints.ts");
   const viewportHook = await readRequiredProjectFile("../src/lib/useLowMotionMode.ts");
   const mouseTrail = await readRequiredProjectFile("../src/components/ui/MouseTrail.tsx");
-  const homeFinanceSection = await readRequiredProjectFile("../src/components/home/HomeFinanceSection.tsx");
   const studyCardsTool = await readRequiredProjectFile("../src/app/tools/study-cards/StudyCardsTool.tsx");
 
   assert.match(breakpoints, /SITE_MOBILE_BREAKPOINT_PX\s*=\s*768/);
@@ -273,10 +275,6 @@ test("interactive viewport media queries use named breakpoint constants", async 
 
   assert.match(mouseTrail, /TOUCH_POINTER_QUERY/);
   assert.doesNotMatch(mouseTrail, /matchMedia\("\(pointer: coarse\), \(hover: none\)"\)/);
-
-  assert.match(homeFinanceSection, /SITE_MOBILE_QUERY/);
-  assert.doesNotMatch(homeFinanceSection, /MOBILE_FINANCE_QUERY/);
-  assert.doesNotMatch(homeFinanceSection, /max-width:\s*768px/);
 
   assert.match(studyCardsTool, /STUDY_CARDS_MOBILE_PRACTICE_QUERY/);
   assert.match(studyCardsTool, /STUDY_CARDS_RESULT_PORTRAIT_QUERY/);

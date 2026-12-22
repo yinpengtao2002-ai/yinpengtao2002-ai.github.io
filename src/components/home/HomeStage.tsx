@@ -1,0 +1,121 @@
+"use client";
+
+import Link from "next/link";
+import { useEffect, useRef, type MouseEvent, type ReactNode } from "react";
+import { siteConfig } from "@/lib/config/site";
+import { scrollToSection } from "@/lib/scroll";
+import { SITE_NAME_WITH_ZH } from "@/lib/site/config";
+import styles from "./HomeStage.module.css";
+
+const LINKEDIN_URL = "https://www.linkedin.com/in/lucasyin2002/";
+
+const NAV_ITEMS = [
+  { label: "财务模型", id: "models" },
+  { label: "AI 探索", id: "ai" },
+  { label: "联系我", id: "contact" },
+];
+
+/** 收在最后一屏的入口。external 的是独立页面，要整页打开。 */
+const MORE_LINKS: Array<{ label: string; href: string; external?: boolean; note?: string }> = [
+  { label: "全部文章", href: "/thinking-lab" },
+  { label: "全部模型", href: "/finance" },
+  { label: "AI 单词卡", href: "/tools/study-cards" },
+  { label: "字幕工作台", href: "/tools/subtitle-workbench", external: true, note: "需工作区密码" },
+  { label: "部门预算看板", href: "/design/", external: true },
+  { label: "预算实际对比", href: "/finance/business-analysis" },
+  { label: "分月趋势", href: "/finance/monthly-trend" },
+  { label: "利润质量诊断", href: "/finance/profit-structure" },
+  { label: "利润敏感性", href: "/finance/sensitivity-analysis" },
+];
+
+/** 一屏一件作品。顺序和 stage/poses.js 里的摆法一一对应。 */
+function Scene({ id, title, children }: { id?: string; title: string; children: ReactNode }) {
+  return (
+    <section id={id} className={styles.scene}>
+      <div className={styles.copy}>
+        <h2>{title}</h2>
+        {children}
+      </div>
+    </section>
+  );
+}
+
+export default function HomeStage() {
+  const rootRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const root = rootRef.current;
+    if (!root) return;
+    let cancelled = false;
+    let dispose: (() => void) | undefined;
+    // three.js 只在首页、首屏文字出来之后才下载；失败时保留纯文字版。
+    import("./stage/scene.js")
+      .then(({ mountHomeStage }) => {
+        if (!cancelled) dispose = mountHomeStage(root);
+      })
+      .catch(() => {
+        if (!cancelled) root.dataset.stage = "failed";
+      });
+    return () => {
+      cancelled = true;
+      dispose?.();
+    };
+  }, []);
+
+  const jumpTo = (event: MouseEvent, id: string) => {
+    event.preventDefault();
+    scrollToSection(id);
+  };
+
+  return (
+    <div ref={rootRef} className={styles.root}>
+      <div className={styles.canvas} data-stage-canvas aria-hidden="true" />
+      <header className={styles.nav}>
+        <a href="#home" onClick={(event) => jumpTo(event, "home")}>Lucas Yin</a>
+        <nav aria-label="首页导航">
+          {NAV_ITEMS.map((item) => (
+            <a key={item.id} href={`#${item.id}`} onClick={(event) => jumpTo(event, item.id)}>{item.label}</a>
+          ))}
+        </nav>
+      </header>
+      <div className={styles.tip} data-stage-tip aria-hidden="true" />
+
+      <section id="home" className={styles.scene}>
+        <div className={styles.copy}>
+          <h1><span className={styles.name}>Lucas Yin</span>财务 BP。<br />做财务模型，也做 AI 小工具。</h1>
+        </div>
+      </section>
+      <Scene id="models" title="BC 经济性分析">
+        <p>测算一款车全周期的收入、毛利和 EBIT，<br />对比不同的经营假设。<br /><a href="/checkmi/">打开模型</a></p>
+      </Scene>
+      <Scene title="单车归因">
+        <p>对比两期数据，看单车指标的变化<br />来自销量结构，还是单车水平。<br /><Link href="/finance/margin-analysis">打开模型</Link></p>
+      </Scene>
+      <Scene title="图表制作工具">
+        <p>从 Excel 粘贴数据，选一种图表，导出图片。<br />一共 16 种，点积木可以换着看。<br /><a href="/charts/">打开工具</a></p>
+      </Scene>
+      <Scene id="ai" title="守门小游戏">
+        <p>用 AI 做的 3D 网页游戏，完整版由你来守门。<br /><span data-stage-goal aria-live="polite">这里可以先点球门，踢几脚。</span><br /><Link href="/tools/goalkeeper-landscape" prefetch={false}>打开游戏</Link></p>
+      </Scene>
+      <Scene id="contact" title="联系我">
+        <p><a href={`mailto:${siteConfig.links?.email}`}>{siteConfig.links?.email}</a><br /><a href={LINKEDIN_URL} target="_blank" rel="noopener noreferrer">LinkedIn</a></p>
+      </Scene>
+      <section id="more" className={styles.scene}>
+        <div className={`${styles.copy} ${styles.more}`}>
+          <div>
+            <h2>其他</h2>
+            <small>© {SITE_NAME_WITH_ZH}</small>
+          </div>
+          <ul>
+            {MORE_LINKS.map(({ label, href, external, note }) => (
+              <li key={href}>
+                {external ? <a href={href}>{label}</a> : <Link href={href}>{label}</Link>}
+                {note && <small>{note}</small>}
+              </li>
+            ))}
+          </ul>
+        </div>
+      </section>
+    </div>
+  );
+}

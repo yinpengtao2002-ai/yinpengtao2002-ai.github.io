@@ -2,10 +2,10 @@ import { expect, test } from "@playwright/test";
 
 test.use({ viewport: { width: 390, height: 844 } });
 
-test("home tools link lands on the visible tools list and states subtitle access", async ({ page }) => {
+test("home backup list states subtitle access and the tools list stays visible", async ({ page }) => {
   await page.goto("/");
-  await expect(page.locator('a[href*="/tools/subtitle-workbench"]').first()).toContainText("需工作区密码");
-  await page.getByRole("link", { name: "查看全部 工具", exact: true }).first().click();
+  await expect(page.getByRole("listitem").filter({ hasText: "字幕工作台" })).toContainText("需工作区密码");
+  await page.goto(`/thinking-lab/?category=${encodeURIComponent("工具")}`);
   const tools = page.getByRole("complementary", { name: "快捷工具" });
   await expect(tools.getByRole("link")).toHaveCount(3);
   for (const link of await tools.getByRole("link").all()) {

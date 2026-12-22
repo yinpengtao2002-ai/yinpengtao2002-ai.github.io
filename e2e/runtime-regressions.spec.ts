@@ -98,6 +98,7 @@ for (const width of [1280, 390]) {
 for (const { href, heading } of [
   { href: "/checkmi/", heading: "BC 经济性分析" },
   { href: "/design/", heading: "部门预算看板" },
+  { href: "/charts/", heading: "图表工坊 V1.1" },
 ]) {
   test(`standalone model ${href} opens from the model library`, async ({ page }) => {
     const errors: string[] = [];
@@ -108,7 +109,7 @@ for (const { href, heading } of [
     });
 
     await page.goto("/finance/");
-    await expect(page.locator(".finance-model-card")).toHaveCount(8);
+    await expect(page.locator(".finance-model-card")).toHaveCount(9);
     await page.waitForLoadState("networkidle");
     expect(early, "the library must not prefetch the standalone document").toEqual([]);
 

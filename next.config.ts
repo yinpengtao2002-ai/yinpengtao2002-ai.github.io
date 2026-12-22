@@ -150,6 +150,7 @@ const nextConfig: NextConfig = {
     return [
       { source: "/checkmi/", destination: "/checkmi/index.html" },
       { source: "/design/", destination: "/design/index.html" },
+      { source: "/charts/", destination: "/charts/index.html" },
     ];
   },
 

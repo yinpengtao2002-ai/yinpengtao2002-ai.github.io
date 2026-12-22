@@ -12,7 +12,7 @@
 ├─ 页面（src/app/**/page.tsx，默认是 Server Component）
 │   ├─ 内容页：首页、财务模型库、工具与思考、文章阅读
 │   └─ 全屏工具：财务工作台、单词卡、守门游戏、财务 AI 助手
-└─ 嵌入式工具：public/ 下的静态应用（单车归因 iframe、/checkmi/、/design/）
+└─ 嵌入式工具：public/ 下的静态应用（单车归因 iframe、/checkmi/、/design/、/charts/）
 
 服务端（Vercel Functions，Node.js 运行时）
 ├─ src/app/api/**/route.ts：只做传输——限流、校验、鉴权、组装响应
@@ -43,7 +43,7 @@
 1. `src/app/finance/<slug>/page.tsx`（以及工具壳、引擎、样式）。
 2. `src/lib/finance/model-registry.json` 加一条：模型库、站点地图、AI 提示词和聊天卡片会自动带上它。
 3. 全屏工作台在 `src/lib/site/route-chrome.ts` 的 `finance-workbench` 规则里加上路由。
-4. 独立静态页面（`public/` 下的单页，如 `/checkmi/`、`/design/`）不需要第 1、3 步：在 `next.config.ts` 加 rewrite，登记项写 `standalone: true`；不希望被搜索引擎收录的再写 `noindex: true`。
+4. 独立静态页面（`public/` 下的单页，如 `/checkmi/`、`/design/`、`/charts/`）不需要第 1、3 步：在 `next.config.ts` 加 rewrite，登记项写 `standalone: true`；不希望被搜索引擎收录的再写 `noindex: true`。
 5. 按 `agent.md` 的要求同步 `docs/finance-*.md`。
 
 **托管工具**
@@ -65,7 +65,7 @@
 
 - **能被 `node --test` 直接导入**：`src/lib` 里的业务模块和 API 路由用相对路径加 `.ts` 后缀互相导入，JSON 用 `with { type: "json" }`，类型导入写 `import type`。这样测试可以直接调用真实代码，不必读源码文本。
 - **财务引擎接口**：`src/app/finance/<slug>/*-engine.js` 默认导出 `{ initApp, dispose }`，导入时不碰 `window`。React 工具壳先渲染引擎要绑定的 DOM 骨架，再通过 `bootFinanceBrowserEngine({ importEngine })` 启动，卸载时调用 `dispose()`。Plotly 和 SheetJS 仍以全局脚本形式从 `/vendor/` 加载，因为单车归因的静态 iframe 也在用这两个文件。
-- **路由外壳规则**按顺序匹配，第一条命中的生效：`prefixes` 是原始路径前缀，所以以某个前缀开头的相邻路由也会命中；`below` 只匹配某个栏目下的子页面，不匹配栏目首页。
+- **路由外壳规则**按顺序匹配，第一条命中的生效：`exact` 只匹配一个页面（首页用它换成自己的导航）；`prefixes` 是原始路径前缀，所以以某个前缀开头的相邻路由也会命中；`below` 只匹配某个栏目下的子页面，不匹配栏目首页。
 - **站点 SSE 协议**：`{ text }` 片段、最多一个 `{ error, errorCode, requestId }`，最后恰好一个 `[DONE]`。服务端用 `encodeSiteSseEvent` 编码，客户端用 `createSseDecoder` 解码，两者都在 `src/lib/ai/sse.ts`。
 
 ## 测试策略
@@ -79,7 +79,7 @@
 第一阶段（本次）：路由外壳注册表、统一站点地址、注册表驱动聊天卡片、私有接口在 handler 内鉴权并移除 middleware、AI 流式层下沉到 `src/lib/ai/`、财务引擎改为 ESM 默认导出接口。
 
 第二阶段：
-- 拆分 `src/app/globals.css`（约 9100 行）：首页、单词卡、文章阅读、财务 AI 助手的样式移到各自路由，让每个页面只下载自己用到的样式。拆分时需要逐页截图对比，因为样式顺序会变。
+- 拆分 `src/app/globals.css`（约 5300 行）：单词卡、文章阅读、财务 AI 助手的样式移到各自路由，让每个页面只下载自己用到的样式。拆分时需要逐页截图对比，因为样式顺序会变。
 - `/thinking-lab` 目前因为读取 `searchParams` 而每次请求都要服务端渲染；改成静态页面，在客户端读取分类筛选。
 - 内容生成改为输出 JSON，不再用手写的括号解析器回读上一次生成的 TS 文件；slug 覆盖表从脚本里移到数据文件。
 - 统一嵌入式工具的接入方式：静态 iframe、Vite 构建产物、外部同步产物和正则打包的 HTML 现在各有一套版本号和缓存处理。

@@ -31,9 +31,10 @@ git restore --worktree -- src/lib/data/generated/content.ts
 
 Read `docs/architecture.md` first: it maps the layers, the single sources of truth, and what to touch when adding a model, tool, private API or AI route.
 
-- `/checkmi/`: the user-requested standalone BC economics dashboard, served from `public/checkmi/` by a rewrite. No homepage/navigation/model-directory/sitemap entry. Keep the separate upstream source and business documentation; follow `docs/checkmi-maintenance.md` and `docs/checkmi-release.json` for validated asset updates. This explicit route-only request overrides the usual finance card/back-button/shell conventions for this tool. Do not change its original BC ledger to the site's FBP assumptions.
+- `/checkmi/`: the user-requested standalone BC economics dashboard, served from `public/checkmi/` by a rewrite. Since 2026-12-22 it has its own homepage screen at the user's request; still noindex and out of the sitemap. Keep the separate upstream source and business documentation; follow `docs/checkmi-maintenance.md` and `docs/checkmi-release.json` for validated asset updates. This explicit route-only request overrides the usual finance card/back-button/shell conventions for this tool. Do not change its original BC ledger to the site's FBP assumptions.
 
-- `src/app/page.tsx`: homepage sections.
+- `src/app/page.tsx`: homepage. `src/components/home/HomeStage.tsx` holds the text and links (one section per screen); `src/components/home/stage/` holds the three.js toy-block stage. `poses.js` lists every screen's layout, wall colour, light and camera in the same order as the sections.
+- `/charts/`: the user's own single-file chart tool, served from `public/charts/index.html` by a rewrite. Replace the file as a whole; do not edit it in place.
 - `src/app/layout.tsx`: site metadata and global shell.
 - `src/app/finance/page.tsx`: finance model listing page.
 - `src/app/api/chat/route.ts`: thin transport for the site AI assistant (rate limit, validation, page context, stream). The prompt lives in `src/lib/ai/site-assistant-prompt.ts`; provider failover and SSE re-encoding live in `src/lib/ai/streamProvider.ts`.

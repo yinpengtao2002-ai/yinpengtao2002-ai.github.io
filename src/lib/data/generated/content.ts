@@ -1,5 +1,5 @@
 // Auto-generated content data from markdown + Notion
-// Generated at: 2026-12-15T16:23:42.192Z
+// Generated at: 2026-12-22T08:58:12.615Z
 // DO NOT EDIT MANUALLY - run 'npm run prebuild' to regenerate
 
 export interface ContentItem {
@@ -96,6 +96,16 @@ export const financeContent: ContentItem[] = [
     "content": "用于查看一个部门的预算执行情况，同时看年度验收进度和项目生命周期 BR 占用，并从汇总下钻到具体预算条目和流水。\n\n使用步骤：\n1. 先看部门总览里的年度预算执行和项目生命周期 BR。\n2. 在左侧切换年度、专业组和项目，查看对应范围的月度验收和项目对比。\n3. 从汇总卡片、月图或项目对比进入预算条目，再查看 BR、合同和验收明细；表格可以复制到 Excel。",
     "source": "registry",
     "id": 8
+  },
+  {
+    "slug": "chart-maker",
+    "title": "图表制作工具",
+    "description": "从 Excel 粘贴数据，在 16 种常用图表里选一种，直接改标题、颜色和标注，再导出高清 PNG。",
+    "date": "2026-12-22",
+    "href": "/charts",
+    "content": "用于把表格数据做成汇报用的图表：左侧像 Excel 一样填数或粘贴，右侧实时出图，调整后导出 PNG。\n\n使用步骤：\n1. 打开后先看示例数据，或从 Excel 复制表格后直接粘贴到左侧数据区。\n2. 在“图表”里选择图表类型，工具会按列识别类别、基期和对比期，也可以手动改每列的用途。\n3. 在“样式”里调整主题、配色和画布尺寸；画布上的文字可以双击修改、拖动位置。\n4. 点击“导出 PNG”保存图片，再放进 PPT 或文档。",
+    "source": "registry",
+    "id": 9
   }
 ];
 
