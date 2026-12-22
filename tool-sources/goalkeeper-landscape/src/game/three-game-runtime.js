@@ -820,6 +820,7 @@ export async function createThreeGameRuntime(options) {
   }
 
   function resetRound() {
+    scene.qualityGovernor?.roundStart();
     clearPlayerKick();
     if (replay.active) {
       scene.stopReplay();
@@ -1536,7 +1537,9 @@ export async function createThreeGameRuntime(options) {
     scene.updateVisuals(getSnapshot(), dt);
   }
 
-  function frame(dt) {
+  function frame(dt, elapsed = dt) {
+    // Before drawing, since a new picture size clears the canvas.
+    scene.qualityGovernor?.frame(elapsed);
     setDatasetValue(stage.dataset, "finalReplay", endReplayPending() ? "pending" : "");
     updateHud(false);
     if (replay.active) {

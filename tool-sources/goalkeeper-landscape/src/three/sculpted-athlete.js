@@ -340,8 +340,11 @@ const KIT_PAINT = /* glsl */ `
   vec4 diffuseColor = vec4(base * mix(vec3(1.0), vec3(0.42, 0.4, 0.46), 1.0 - shadeAo) , opacity);
 `;
 
-export function createSculptedMaterial(uniforms, { keeper = false } = {}) {
-  const material = new THREE.MeshPhysicalMaterial({ roughness: 0.7, sheen: 1, sheenRoughness: 0.5, sheenColor: 0xffffff, clearcoat: 1, clearcoatRoughness: 0.18 });
+// `lean` leaves out cloth sheen and varnish, the dearest part of the light sum.
+export function createSculptedMaterial(uniforms, { keeper = false, lean = false } = {}) {
+  const material = lean
+    ? new THREE.MeshStandardMaterial({ roughness: 0.7 })
+    : new THREE.MeshPhysicalMaterial({ roughness: 0.7, sheen: 1, sheenRoughness: 0.5, sheenColor: 0xffffff, clearcoat: 1, clearcoatRoughness: 0.18 });
   material.name = keeper ? "kit-keeper" : "kit-player";
   if (keeper) material.defines = { ...material.defines, KEEPER: 1 };
   material.onBeforeCompile = (shader) => {
@@ -366,19 +369,19 @@ vec3 print(vec3 c, vec2 uv, float m) { vec4 t = texture2D(uGraphics, uv); return
       // Across a thin edge the two sides' normals can cancel: face the camera there.
       .replace("#include <normal_fragment_begin>", "#include <normal_fragment_begin>\nif (!(dot(vNormal, vNormal) > 1e-6)) normal = nonPerturbedNormal = normalize(vViewPosition);")
       .replace("#include <normal_fragment_maps>", "#include <normal_fragment_maps>\nnormal = bumpNormal(-vViewPosition, normal, bumpH, faceDirection);")
-      .replace("#include <lights_physical_fragment>", "#include <lights_physical_fragment>\nmaterial.sheenColor = (base * 0.6 + 0.12) * sheenAmt;\nmaterial.clearcoat = coat;")
+      .replace("#include <lights_physical_fragment>", "#include <lights_physical_fragment>" + (lean ? "" : "\nmaterial.sheenColor = (base * 0.6 + 0.12) * sheenAmt;\nmaterial.clearcoat = coat;"))
       .replace("#include <aomap_fragment>", "reflectedLight.indirectDiffuse *= vAo; reflectedLight.indirectSpecular *= vAo * vAo; reflectedLight.directSpecular *= mix(0.35, 1.0, vAo);");
   };
-  material.customProgramCacheKey = () => material.name;
+  material.customProgramCacheKey = () => material.name + (lean ? "-lean" : "");
   return material;
 }
 
 // Skin of the base character: its own texture and normal map, re-toned. The
 // clipped scalp, stubble, ink, tape and compression sleeves are painted on.
-export function createSkinMaterial(source, uniforms, { keeper = false } = {}) {
-  const material = new THREE.MeshPhysicalMaterial({
+export function createSkinMaterial(source, uniforms, { keeper = false, lean = false } = {}) {
+  const material = new (lean ? THREE.MeshStandardMaterial : THREE.MeshPhysicalMaterial)({
     map: source.map, normalMap: source.normalMap, roughnessMap: source.roughnessMap, roughness: 0.86, metalness: 0,
-    sheen: 0.22, sheenRoughness: 0.5, sheenColor: new THREE.Color("#ffb59a"),
+    ...(lean ? {} : { sheen: 0.22, sheenRoughness: 0.5, sheenColor: new THREE.Color("#ffb59a") }),
   });
   material.name = keeper ? "skin-keeper" : "skin-player";
   material.onBeforeCompile = (shader) => {
@@ -460,7 +463,7 @@ float ink(vec3 p) {
   #endif`)
       .replace("#include <aomap_fragment>", "reflectedLight.indirectDiffuse *= vAo; reflectedLight.indirectSpecular *= vAo;");
   };
-  material.customProgramCacheKey = () => material.name;
+  material.customProgramCacheKey = () => material.name + (lean ? "-lean" : "");
   return material;
 }
 

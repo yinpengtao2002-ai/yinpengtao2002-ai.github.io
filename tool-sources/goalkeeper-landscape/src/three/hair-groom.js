@@ -542,17 +542,18 @@ function headband(skull, band) {
 }
 
 // -> { hair, brows, band }: geometries in the head's bind space.
-export function groom(skull, { style = "quiff", face = {}, beard = null, brows = {}, band = null, seed = 7 } = {}) {
+export function groom(skull, { style = "quiff", face = {}, beard = null, brows = {}, band = null, seed = 7, thin = 1 } = {}) {
   const rnd = random(seed * 7919 + 13);
   const cut = cutOf(style);
   const hair = new Strands(face);
-  if (cut.grow) growCut(hair, skull, cut, rnd);
+  // `thin` grows fewer but wider strands, for slow graphics.
+  if (cut.grow) growCut(hair, skull, thin < 1 ? { ...cut, count: Math.round(cut.count * thin), width: cut.width / Math.sqrt(thin), segments: Math.min(cut.segments || 5, cut.curl ? 9 : 5) } : cut, rnd);
   if (style === "bun") growBun(hair, rnd);
   if (cut.rows) growBraids(hair, skull, cut, rnd);
   if (cut.locs) growLocs(hair, skull, cut, rnd);
   const facial = new Strands(face);
   growBrows(facial, skull, brows, rnd);
-  if (beard?.length) growBeard(facial, skull, beard, rnd);
+  if (beard?.length) growBeard(facial, skull, thin < 1 ? { ...beard, density: beard.density * thin } : beard, rnd);
   return { hair: hair.idx.length ? hair.geometry() : null, facial: facial.geometry(), band: band ? headband(skull, band) : null };
 }
 

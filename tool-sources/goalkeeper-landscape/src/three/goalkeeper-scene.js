@@ -3,6 +3,7 @@ import * as THREE from "three";
 import { openGraphicsContext } from "./graphics-context.js";
 import { createMatchActors } from "./match-actors.js";
 import { createStadium } from "./stadium.js";
+import { createQualityGovernor, LEAN_FROM, QUALITY_TIERS, readGpuName, readStartTier } from "./render-quality.js";
 import { createGradePass, createLensPass, createSceneTarget } from "./cinema-lens.js";
 import { KEEPER_Z as KEEPER_LINE_Z } from "../game/penalty-kick.js";
 import { PENALTY_SPOT } from "../game/player-penalty.js";
@@ -91,11 +92,13 @@ export function getRenderQualityPlan(
   var cssHeight = Math.max(1, Math.round(Number(height) || 1));
   var requestedPixelRatio = Math.max(1, Number(devicePixelRatio) || 1);
   var pixelRatioCap = Math.max(1, Number(tuning.pixelRatioCap) || 1);
+  // Slow machines may draw fewer pixels than the page shows.
+  var minPixelRatio = Math.min(1, Number(tuning.minPixelRatio) || 1);
   var basePixelCount = cssWidth * cssHeight;
-  var maxPixelCount = Math.max(basePixelCount, Number(tuning.maxPixelCount) || basePixelCount);
+  var maxPixelCount = Math.max(basePixelCount * minPixelRatio * minPixelRatio, Number(tuning.maxPixelCount) || basePixelCount);
   var budgetPixelRatio = Math.sqrt(maxPixelCount / basePixelCount);
   var pixelRatio = Math.max(
-    1,
+    minPixelRatio,
     Math.min(requestedPixelRatio, pixelRatioCap, budgetPixelRatio),
   );
 
@@ -242,7 +245,7 @@ export const SCENE_TUNING = {
     maxRadius: 0.62,
     eventDecay: 0.04,
     pixelRatioCap: 2.5,
-    maxPixelCount: 7_000_000,
+    maxPixelCount: 3_200_000,
   },
   feedback: {
     assetSystem: "matchday-feedback-kit",
@@ -1616,11 +1619,23 @@ export function guardTexel(shader) {
   ` + shader.replace(read, "finiteTexel( " + read + " )");
 }
 
+// Lets a composer pass use another target in place of the previous pass's picture.
+function readFrom(pass, choose) {
+  var render = pass.render;
+  pass.render = function (renderer, writeBuffer, readBuffer, ...rest) {
+    return render.call(pass, renderer, writeBuffer, choose(readBuffer), ...rest);
+  };
+}
+
 function createPostprocessingPipeline(renderer, scene, camera, tuning = SCENE_TUNING.postprocessing) {
   if (!tuning.enabled) return null;
 
-  var composer = new EffectComposer(renderer, createSceneTarget());
+  // Only the scene itself is multisampled. The screen passes swap plain targets:
+  // resolving samples after each of them cost more than drawing the match.
+  var sceneTarget = createSceneTarget();
+  var composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType }));
   var renderPass = new RenderPass(scene, camera);
+  readFrom(renderPass, () => sceneTarget);
   var bloomPass = new UnrealBloomPass(
     new THREE.Vector2(1, 1),
     tuning.baseStrength,
@@ -1633,6 +1648,10 @@ function createPostprocessingPipeline(renderer, scene, camera, tuning = SCENE_TU
   var outputPass = new OutputPass();
   var lensPass = createLensPass(guardTexel);
   var gradePass = createGradePass(guardTexel);
+  var quality = QUALITY_TIERS[0];
+  // The first pass after the scene takes the drawn scene as its input.
+  readFrom(lensPass, () => sceneTarget);
+  readFrom(gradePass, (previous) => (lensPass.enabled ? previous : sceneTarget));
 
   composer.addPass(renderPass);
   composer.addPass(lensPass);
@@ -1652,25 +1671,35 @@ function createPostprocessingPipeline(renderer, scene, camera, tuning = SCENE_TU
     outputPass,
     lensPass,
     resize(width, height, pixelRatio) {
-      composer.setPixelRatio(Math.max(1, pixelRatio || 1));
+      composer.setPixelRatio(pixelRatio || 1);
       composer.setSize(width, height);
+      sceneTarget.setSize(Math.floor(width * pixelRatio), Math.floor(height * pixelRatio));
+    },
+    setQuality(tier) {
+      quality = tier;
+      lensPass.enabled = tier.lens;
+      smaaPass.enabled = tier.smaa;
+      if (!tier.bloom) bloomPass.enabled = false;
+      if (sceneTarget.samples !== tier.samples) {
+        sceneTarget.samples = tier.samples;
+        sceneTarget.dispose();
+      }
     },
     apply(plan) {
-      bloomPass.enabled = plan.active || plan.strength > 0.01;
+      bloomPass.enabled = quality.bloom && (plan.active || plan.strength > 0.01);
       bloomPass.strength = plan.strength;
       bloomPass.radius = plan.radius;
       bloomPass.threshold = plan.threshold;
     },
     render() {
-      // The scene is always drawn into the composer's current read buffer.
-      const { readBuffer } = composer;
-      lensPass.uniforms.tDepth.value = readBuffer.depthTexture;
-      lensPass.uniforms.uTexel.value.set(1 / readBuffer.width, 1 / readBuffer.height);
-      lensPass.setView(camera, camera.userData.lens || tuning.lens, readBuffer.height);
+      lensPass.uniforms.tDepth.value = sceneTarget.depthTexture;
+      lensPass.uniforms.uTexel.value.set(1 / sceneTarget.width, 1 / sceneTarget.height);
+      lensPass.setView(camera, camera.userData.lens || tuning.lens, sceneTarget.height);
       composer.render();
     },
     dispose() {
       for (const pass of composer.passes) pass.dispose();
+      sceneTarget.dispose();
       composer.dispose();
     },
   };
@@ -2024,7 +2053,11 @@ export function createSkyEnvironment(tuning = SCENE_TUNING.environment) {
 
 export function createGoalkeeperScene(canvas, onAssetsChanged) {
   var tuning = SCENE_TUNING;
-  openGraphicsContext(canvas);
+  var gpuName = readGpuName(openGraphicsContext(canvas));
+  var startQuality = readStartTier(window, gpuName);
+  var quality = QUALITY_TIERS[startQuality.tier];
+  // Lights and materials are compiled once, so this part is settled at load.
+  var lean = startQuality.tier >= LEAN_FROM;
   var renderer = new THREE.WebGLRenderer({
     canvas,
     antialias: true,
@@ -2070,7 +2103,7 @@ export function createGoalkeeperScene(canvas, onAssetsChanged) {
   var attacking = false;
   var postprocessingPipeline = createPostprocessingPipeline(renderer, scene, camera, tuning.postprocessing);
   scene.add(camera);
-  var stadium = createStadium(renderer, scene);
+  var stadium = createStadium(renderer, scene, { lean });
   scene.add(stadium.group);
 
   scene.userData.lightingAssetSystem = tuning.lighting.assetSystem;
@@ -2090,7 +2123,7 @@ export function createGoalkeeperScene(canvas, onAssetsChanged) {
   // The stadium owns the night lighting rig; keep a faint fill for the gloves.
   hemi.intensity = 0.0;
   fill.intensity = 0.35;
-  scene.add(fill);
+  if (!lean) scene.add(fill);
 
   var presentationWash = new THREE.Mesh(
     new THREE.PlaneGeometry(1, 1),
@@ -2549,7 +2582,7 @@ export function createGoalkeeperScene(canvas, onAssetsChanged) {
     ...goalWaves,
     ...streakPulses,
   );
-  var actors = createMatchActors(scene);
+  var actors = createMatchActors(scene, { lean });
   if (typeof window !== "undefined" && /^(localhost|127\.0\.0\.1)$/.test(window.location?.hostname || "")) {
     window.__goalkeeperScene = {
       scene,
@@ -2600,12 +2633,15 @@ export function createGoalkeeperScene(canvas, onAssetsChanged) {
   function resize(bounds) {
     var width = Math.max(1, Math.round(bounds.width || canvas.clientWidth || 1280));
     var height = Math.max(1, Math.round(bounds.height || canvas.clientHeight || 720));
-    var qualityPlan = getRenderQualityPlan(width, height, window.devicePixelRatio || 1, tuning.postprocessing);
+    var qualityPlan = getRenderQualityPlan(width, height, window.devicePixelRatio || 1, {
+      ...tuning.postprocessing, maxPixelCount: quality.pixels, minPixelRatio: quality.minRatio,
+    });
     renderer.setPixelRatio(qualityPlan.pixelRatio);
     renderer.setSize(width, height, false);
     postprocessingPipeline?.resize(width, height, qualityPlan.pixelRatio);
     if (canvas.dataset) {
       setDatasetValue(canvas.dataset, "renderQualitySystem", qualityPlan.system);
+      setDatasetValue(canvas.dataset, "renderQualityTier", quality.name);
       setDatasetValue(canvas.dataset, "renderPixelRatio", String(qualityPlan.pixelRatio));
       setDatasetValue(canvas.dataset, "renderWidth", String(qualityPlan.renderWidth));
       setDatasetValue(canvas.dataset, "renderHeight", String(qualityPlan.renderHeight));
@@ -2616,6 +2652,20 @@ export function createGoalkeeperScene(canvas, onAssetsChanged) {
     applyRoleFraming();
     resizePresentationLayer();
   }
+
+  function setQualityTier(index) {
+    quality = QUALITY_TIERS[index];
+    postprocessingPipeline?.setQuality(quality);
+    stadium.setShadowSize(quality.shadow);
+    actors.setHairShadow(quality.hairShadow);
+    resize({ width: canvas.clientWidth, height: canvas.clientHeight });
+  }
+  var qualityGovernor = createQualityGovernor({
+    start: startQuality, windowRef: window, gpu: gpuName, onChange: setQualityTier,
+  });
+  postprocessingPipeline?.setQuality(quality);
+  stadium.setShadowSize(quality.shadow);
+  actors.setHairShadow(quality.hairShadow);
 
   function setBallViewVisible(view, visible) {
     view.mesh.visible = visible;
@@ -3484,7 +3534,7 @@ export function createGoalkeeperScene(canvas, onAssetsChanged) {
     var plan = match?.kick?.plan;
     var t = match?.kick?.time ?? 0;
     var wide = (canvas.clientWidth || 0) >= 700;
-    takerCamActive = Boolean(wide && match?.role === "keeper" && plan && t > plan.setTime - 0.3 && t < plan.contactTime - 0.05 && !actors.isReplaying());
+    takerCamActive = Boolean(quality.takerCam && wide && match?.role === "keeper" && plan && t > plan.setTime - 0.3 && t < plan.contactTime - 0.05 && !actors.isReplaying());
     var frame = ensureTakerFrame();
     if (frame) {
       frame.classList.toggle("is-visible", takerCamActive);
@@ -3698,6 +3748,7 @@ export function createGoalkeeperScene(canvas, onAssetsChanged) {
     postprocessingPipeline,
     resize,
     updateVisuals,
+    qualityGovernor,
     projectPointerToGlovePlane,
     projectWorldPointToScreen: projectGlovePointToScreen,
     startReplay(full = false) {

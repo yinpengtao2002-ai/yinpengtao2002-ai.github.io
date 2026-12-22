@@ -26,7 +26,7 @@ export function replayDepth(z) {
   return HAND_PLANE_Z + ((z - GLOVE_PLANE_Z) * (GOAL_LINE_Z - HAND_PLANE_Z)) / (GOAL_LINE_Z - GLOVE_PLANE_Z);
 }
 
-export function createMatchActors(scene) {
+export function createMatchActors(scene, { lean = false } = {}) {
   const awayShooter = createAthlete({ kit: KITS.awayShooter, height: 1.81, name: "away-shooter", build: 1.0 });
   const homeShooter = createAthlete({ kit: KITS.homeShooter, height: 1.79, name: "home-shooter", build: 0.98 });
   const aiKeeper = createAthlete({ kit: KITS.awayKeeper, height: AI_KEEPER_HEIGHT, name: "ai-keeper", build: AI_KEEPER_BUILD });
@@ -47,6 +47,11 @@ export function createMatchActors(scene) {
     [awayShooter, CAST.away[0]], [homeShooter, CAST.home[0]], [aiKeeper, CAST.awayKeeper], [userKeeper, CAST.homeKeeper],
   ]);
   let disposed = false;
+  let hairShadow = !lean;
+  function setHairShadow(on) {
+    hairShadow = on;
+    for (const visual of skins.values()) visual.setHairShadow(on);
+  }
   function applyLook(athlete, look) {
     // Once the skinned body is on, the hidden rig only needs the shirt number.
     athlete.setLook(skins.has(athlete) ? { number: look.number } : look);
@@ -112,7 +117,7 @@ export function createMatchActors(scene) {
     for (const [athlete, visual] of skins) if (athlete.root.visible) visual.sync(athlete);
     updateContactShadows();
   }
-  const skinsReady = loadAthleteLibrary()
+  const skinsReady = loadAthleteLibrary(undefined, { lean })
     .then((library) => {
       if (disposed) return false;
       for (const athlete of athleteList) {
@@ -121,6 +126,8 @@ export function createMatchActors(scene) {
           height: athlete.lengths.height,
           name: athlete.root.name,
           look: currentLooks.get(athlete),
+          lean,
+          hairShadow,
         });
         athlete.root.traverse((node) => {
           if (node.isMesh) node.visible = false;
@@ -677,6 +684,7 @@ export function createMatchActors(scene) {
 
   return {
     update,
+    setHairShadow,
     beginRecording,
     recordFrame,
     finishRecording,

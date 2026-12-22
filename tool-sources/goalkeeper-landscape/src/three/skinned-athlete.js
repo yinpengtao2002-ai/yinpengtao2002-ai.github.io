@@ -20,7 +20,7 @@ const MODEL_HEIGHT = 1.81;
 
 let libraryPromise = null;
 
-export function loadAthleteLibrary(base = ATHLETE_ASSET_BASE) {
+export function loadAthleteLibrary(base = ATHLETE_ASSET_BASE, { lean = false } = {}) {
   if (libraryPromise) return libraryPromise;
   if (typeof window === "undefined" || typeof document === "undefined") return Promise.reject(new Error("no browser"));
   const loader = new GLTFLoader();
@@ -50,7 +50,7 @@ export function loadAthleteLibrary(base = ATHLETE_ASSET_BASE) {
       const made = {
         skin: shapedGeometry(outfit.skin, look.face),
         eyes: shapedGeometry(parts.MI_Eyes.geometry, look.face),
-        ...groom(skull, { style: look.hairStyle, face: look.face, beard: look.beard, brows: look.brows, band: look.band, seed: look.seed }),
+        ...groom(skull, { style: look.hairStyle, face: look.face, beard: look.beard, brows: look.brows, band: look.band, seed: look.seed, thin: lean ? 0.35 : 1 }),
       };
       people.set(look, made);
       return made;
@@ -135,7 +135,7 @@ export function createSkinnedVisual(library, options) {
     if (name === "MI_Superhero_Male") {
       bodyMesh = node;
       node.castShadow = true;
-      node.material = own(createSkinMaterial(node.material, uniforms, { keeper }));
+      node.material = own(createSkinMaterial(node.material, uniforms, { keeper, lean: options.lean }));
     } else if (name === "MI_Hair_1") {
       node.visible = false; // brows are groomed with the rest of the hair
     } else if (name === "MI_Eyes") {
@@ -144,7 +144,7 @@ export function createSkinnedVisual(library, options) {
       node.material.roughness = 0.1;
     }
   });
-  const mesh = new THREE.SkinnedMesh(outfit.kit, own(createSculptedMaterial(uniforms, { keeper })));
+  const mesh = new THREE.SkinnedMesh(outfit.kit, own(createSculptedMaterial(uniforms, { keeper, lean: options.lean })));
   mesh.name = model.name + "-kit";
   mesh.castShadow = true;
   mesh.receiveShadow = true;
@@ -157,7 +157,7 @@ export function createSkinnedVisual(library, options) {
   const onHead = (label, material) => {
     const m = new THREE.Mesh(new THREE.BufferGeometry(), own(material));
     m.name = `${model.name}-${label}`;
-    m.castShadow = label !== "facial-hair";
+    m.castShadow = label !== "facial-hair" && options.hairShadow !== false;
     m.receiveShadow = true;
     m.frustumCulled = false;
     m.visible = false;
@@ -295,6 +295,9 @@ export function createSkinnedVisual(library, options) {
   return {
     model,
     sync,
+    setHairShadow(on) {
+      hair.castShadow = on;
+    },
     setLook(look) {
       if (look.number) setGraphics(uniforms, kit, look.number);
       become(look);

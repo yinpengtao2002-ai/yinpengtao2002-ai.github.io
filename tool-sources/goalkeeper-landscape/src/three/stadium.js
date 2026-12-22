@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 
 // A floodlit match-night stadium: striped natural grass with regulation
 // markings, two-tier stands with an animated crowd, LED perimeter boards, roof
@@ -319,46 +320,61 @@ function crowdAtlas() {
   }, { srgb: false });
 }
 
+// Tens of thousands of people fill the bowl, but a camera only ever sees one side
+// of it. They are grouped into sectors so everyone out of view is skipped.
+const CROWD_SECTORS = 24;
+
 function createCrowd(seats) {
-  const count = seats.length;
-  const base = new THREE.PlaneGeometry(1, 1, 1, 1);
-  base.translate(0, 0.5, 0);
-  const geometry = new THREE.InstancedBufferGeometry();
-  geometry.index = base.index;
-  geometry.setAttribute("position", base.getAttribute("position"));
-  geometry.setAttribute("uv", base.getAttribute("uv"));
-  const offsets = new Float32Array(count * 3);
-  const shirts = new Float32Array(count * 3);
-  const scarves = new Float32Array(count * 3);
-  const extra = new Float32Array(count * 4); // yaw, phase, variant, scale
   const random = rand(3);
   const palette = seats.palette;
   const c = new THREE.Color();
-  seats.forEach((s, i) => {
-    offsets[i * 3] = s.x;
-    offsets[i * 3 + 1] = s.y;
-    offsets[i * 3 + 2] = s.z;
+  const sectors = Array.from({ length: CROWD_SECTORS }, () => []);
+  const middle = (GOAL_LINE_Z + FAR_LINE_Z) / 2;
+  for (const s of seats) {
     const r = random();
     const team = s.team || palette.home;
     c.set(r < 0.62 ? team[Math.floor(random() * team.length)] : palette.neutral[Math.floor(random() * palette.neutral.length)]);
     c.offsetHSL(0, 0, (random() - 0.5) * 0.12);
-    shirts[i * 3] = c.r;
-    shirts[i * 3 + 1] = c.g;
-    shirts[i * 3 + 2] = c.b;
-    c.set(team[(Math.floor(random() * team.length) + 1) % team.length]);
-    scarves[i * 3] = c.r;
-    scarves[i * 3 + 1] = c.g;
-    scarves[i * 3 + 2] = c.b;
-    extra[i * 4] = s.yaw;
-    extra[i * 4 + 1] = random() * Math.PI * 2;
-    extra[i * 4 + 2] = Math.floor(random() * 16);
-    extra[i * 4 + 3] = 0.88 + random() * 0.24;
+    const shirt = c.toArray();
+    const scarf = c.set(team[(Math.floor(random() * team.length) + 1) % team.length]).toArray();
+    const person = { seat: s, shirt, scarf, phase: random() * Math.PI * 2, variant: Math.floor(random() * 16), scale: 0.88 + random() * 0.24 };
+    const turn = Math.atan2(s.x, s.z - middle) / (Math.PI * 2) + 0.5;
+    sectors[Math.min(CROWD_SECTORS - 1, Math.floor(turn * CROWD_SECTORS))].push(person);
+  }
+  const geometries = sectors.filter((people) => people.length).map((people) => {
+    const n = people.length * 4;
+    const position = new Float32Array(n * 3), uv = new Float32Array(n * 2);
+    const shirt = new Uint16Array(n * 3), scarf = new Uint16Array(n * 3), extra = new Float32Array(n * 2); // phase, foot height
+    const index = new Uint32Array(people.length * 6);
+    people.forEach((person, i) => {
+      const { seat, scale, phase, variant } = person;
+      for (let k = 0; k < 4; k++) {
+        const v = i * 4 + k, across = (k % 2) - 0.5, up = k < 2 ? 1 : 0;
+        position[v * 3] = seat.x + Math.cos(seat.yaw) * across * 0.64 * scale;
+        position[v * 3 + 1] = seat.y + up * 1.04 * scale;
+        position[v * 3 + 2] = seat.z - Math.sin(seat.yaw) * across * 0.64 * scale;
+        uv[v * 2] = (across + 0.5 + variant) / 16;
+        uv[v * 2 + 1] = up;
+        for (let j = 0; j < 3; j++) {
+          shirt[v * 3 + j] = Math.round(Math.min(1, Math.max(0, person.shirt[j])) * 65535);
+          scarf[v * 3 + j] = Math.round(Math.min(1, Math.max(0, person.scarf[j])) * 65535);
+        }
+        extra[v * 2] = phase;
+        extra[v * 2 + 1] = seat.y;
+      }
+      index.set([0, 2, 1, 2, 3, 1].map((k) => i * 4 + k), i * 6);
+    });
+    const geometry = new THREE.BufferGeometry();
+    geometry.setIndex(new THREE.BufferAttribute(index, 1));
+    geometry.setAttribute("position", new THREE.BufferAttribute(position, 3));
+    geometry.setAttribute("uv", new THREE.BufferAttribute(uv, 2));
+    geometry.setAttribute("aShirt", new THREE.BufferAttribute(shirt, 3, true));
+    geometry.setAttribute("aScarf", new THREE.BufferAttribute(scarf, 3, true));
+    geometry.setAttribute("aExtra", new THREE.BufferAttribute(extra, 2));
+    geometry.computeBoundingSphere();
+    geometry.boundingSphere.radius += 0.5; // room to jump
+    return geometry;
   });
-  geometry.setAttribute("aOffset", new THREE.InstancedBufferAttribute(offsets, 3));
-  geometry.setAttribute("aShirt", new THREE.InstancedBufferAttribute(shirts, 3));
-  geometry.setAttribute("aScarf", new THREE.InstancedBufferAttribute(scarves, 3));
-  geometry.setAttribute("aExtra", new THREE.InstancedBufferAttribute(extra, 4));
-  geometry.instanceCount = count;
   const material = new THREE.ShaderMaterial({
     uniforms: {
       uAtlas: { value: crowdAtlas() },
@@ -369,20 +385,19 @@ function createCrowd(seats) {
       fogFar: { value: 230 },
     },
     vertexShader: `
-      attribute vec3 aOffset; attribute vec3 aShirt; attribute vec3 aScarf; attribute vec4 aExtra;
+      attribute vec3 aShirt; attribute vec3 aScarf; attribute vec2 aExtra;
       uniform float uTime; uniform float uExcite;
       varying vec2 vUv; varying vec3 vShirt; varying vec3 vScarf; varying float vShade; varying float vFogDepth; varying float vSkin; varying float vFar; varying float vTop;
       void main(){
-        float yaw = aExtra.x; float phase = aExtra.y; float variant = aExtra.z; float s = aExtra.w;
-        vUv = vec2((uv.x + variant) / 16.0, uv.y);
+        float phase = aExtra.x;
+        vUv = uv;
         vShirt = aShirt;
         vScarf = aScarf;
         vSkin = fract(phase * 3.17);
         float bob = sin(uTime * (1.6 + fract(phase) * 1.4) + phase) * 0.035 + uExcite * abs(sin(uTime * 6.0 + phase)) * 0.22;
-        vec3 right = vec3(cos(yaw), 0.0, -sin(yaw));
-        vec3 p = aOffset + right * (position.x * 0.64 * s) + vec3(0.0, position.y * 1.04 * s + bob, 0.0);
+        vec3 p = position + vec3(0.0, bob, 0.0);
         // Floodlit front rows, the back rows in the shade of the roof.
-        vShade = (0.55 + 0.45 * fract(phase * 7.3)) * mix(0.62, 0.2, smoothstep(1.0, 24.0, aOffset.y));
+        vShade = (0.55 + 0.45 * fract(phase * 7.3)) * mix(0.62, 0.2, smoothstep(1.0, 24.0, aExtra.y));
         vTop = uv.y;
         vec4 mv = modelViewMatrix * vec4(p, 1.0);
         vFogDepth = -mv.z;
@@ -423,10 +438,15 @@ function createCrowd(seats) {
         #include <colorspace_fragment>
       }`,
   });
-  const mesh = new THREE.Mesh(geometry, material);
-  mesh.name = "stadium-crowd";
-  mesh.frustumCulled = false;
-  return mesh;
+  const crowd = new THREE.Group();
+  crowd.name = "stadium-crowd";
+  crowd.userData.uniforms = material.uniforms;
+  for (const geometry of geometries) {
+    const mesh = new THREE.Mesh(geometry, material);
+    mesh.name = "stadium-crowd-sector";
+    crowd.add(mesh);
+  }
+  return crowd;
 }
 
 // ---------------------------------------------------------------------------
@@ -1021,7 +1041,36 @@ function createEnvironmentMap(renderer) {
 
 // ---------------------------------------------------------------------------
 
-export function createStadium(renderer, scene) {
+// The bowl is built from hundreds of fixed pieces in a handful of materials.
+// Drawn as one mesh per material it costs a few draw calls instead.
+export function mergeStatic(root) {
+  root.updateMatrixWorld(true);
+  const toRoot = root.matrixWorld.clone().invert();
+  const batches = new Map();
+  root.traverse((node) => {
+    if (!node.isMesh || node.isInstancedMesh || node.name || node.children.length || Array.isArray(node.material) || !node.visible) return;
+    const layout = Object.entries(node.geometry.attributes).map(([k, a]) => k + a.itemSize + a.array.constructor.name).sort().join();
+    const key = [node.material.uuid, layout, Boolean(node.geometry.index), node.receiveShadow, node.castShadow, node.renderOrder].join();
+    if (!batches.has(key)) batches.set(key, []);
+    batches.get(key).push(node);
+  });
+  for (const nodes of batches.values()) {
+    if (nodes.length < 2) continue;
+    const parts = nodes.map((n) => n.geometry.clone().applyMatrix4(new THREE.Matrix4().multiplyMatrices(toRoot, n.matrixWorld)));
+    const geometry = mergeGeometries(parts);
+    parts.forEach((g) => g.dispose());
+    if (!geometry) continue;
+    const mesh = new THREE.Mesh(geometry, nodes[0].material);
+    mesh.name = "stadium-merged";
+    mesh.receiveShadow = nodes[0].receiveShadow;
+    mesh.castShadow = nodes[0].castShadow;
+    mesh.renderOrder = nodes[0].renderOrder;
+    root.add(mesh);
+    for (const n of nodes) { n.geometry.dispose(); n.removeFromParent(); }
+  }
+}
+
+export function createStadium(renderer, scene, { lean = false } = {}) {
   const group = new THREE.Group();
   group.name = "matchday-stadium";
   const pitch = createPitch();
@@ -1036,6 +1085,7 @@ export function createStadium(renderer, scene) {
   group.add(surround);
   const { crowd } = createStands(group);
   const ribbon = group.getObjectByName("stadium-led-ribbon");
+  mergeStatic(group);
   const boards = createBoards(group);
   const sky = createSky();
   group.add(sky);
@@ -1061,10 +1111,14 @@ export function createStadium(renderer, scene) {
     return light;
   };
   const key = lamp("#fff0da", 3.1, [-22, 30, 24], { size: 2048, radius: 3, intensity: 0.92 });
-  lamp("#fff3e2", 2.5, [21, 25, -30], { size: 2048, radius: 4, intensity: 0.8 });
-  lamp("#a9c6ff", 1.5, [-30, 13, -22]);
-  lamp("#b9d0ff", 1.25, [30, 12, 26]);
-  group.add(new THREE.HemisphereLight("#6f8fd6", "#1d3316", 0.34));
+  // Slow graphics get two lamps: one shadow, and a stronger far lamp in place of
+  // the rims.
+  const far = lamp("#fff3e2", lean ? 3 : 2.5, [21, 25, -30], lean ? null : { size: 2048, radius: 4, intensity: 0.8 });
+  if (!lean) {
+    lamp("#a9c6ff", 1.5, [-30, 13, -22]);
+    lamp("#b9d0ff", 1.25, [30, 12, 26]);
+  }
+  group.add(new THREE.HemisphereLight("#6f8fd6", "#1d3316", lean ? 0.75 : 0.34));
 
   let envTarget = null;
   try {
@@ -1087,10 +1141,18 @@ export function createStadium(renderer, scene) {
     update(dt) {
       time += dt;
       excite = Math.max(0, excite - dt * 0.45);
-      crowd.material.uniforms.uTime.value = time;
-      crowd.material.uniforms.uExcite.value = Math.min(1, excite);
+      crowd.userData.uniforms.uTime.value = time;
+      crowd.userData.uniforms.uExcite.value = Math.min(1, excite);
       updateBoards(boards, time, Math.min(1, excite));
       if (ribbon) ribbon.userData.scroll.offset.x = (time * 0.05) % 1;
+    },
+    setShadowSize(size) {
+      for (const light of [key, far]) {
+        if (!light.castShadow || light.shadow.mapSize.x === size) continue;
+        light.shadow.mapSize.set(size, size);
+        light.shadow.map?.dispose();
+        light.shadow.map = null;
+      }
     },
     cheer(amount = 1) {
       excite = Math.max(excite, amount);

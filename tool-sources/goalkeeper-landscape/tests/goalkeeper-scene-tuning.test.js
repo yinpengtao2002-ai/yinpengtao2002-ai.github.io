@@ -1453,7 +1453,7 @@ describe("goalkeeper 3D scene tuning", () => {
     expect(SCENE_TUNING.postprocessing.maxRadius).toBeLessThanOrEqual(0.65);
     expect(SCENE_TUNING.postprocessing.eventDecay).toBeLessThanOrEqual(0.045);
     expect(SCENE_TUNING.postprocessing.pixelRatioCap).toBeGreaterThanOrEqual(2.5);
-    expect(SCENE_TUNING.postprocessing.maxPixelCount).toBeGreaterThanOrEqual(7_000_000);
+    expect(SCENE_TUNING.postprocessing.maxPixelCount).toBeGreaterThanOrEqual(3_000_000);
 
     expect(sceneModule.getEventBloomPlan).toBeTypeOf("function");
     expect(sceneModule.getRenderQualityPlan).toBeTypeOf("function");
@@ -1503,7 +1503,8 @@ describe("goalkeeper 3D scene tuning", () => {
     expect(mobileQuality.antialiasSystem).toBe("hardware-msaa-plus-smaa");
 
     const retinaDesktopQuality = sceneModule.getRenderQualityPlan(1920, 1080, 2);
-    expect(retinaDesktopQuality.pixelRatio).toBeGreaterThan(1.8);
+    // Sharper than the page, yet far from the full 8 million pixels that ran at 18 fps.
+    expect(retinaDesktopQuality.pixelRatio).toBeGreaterThan(1.2);
     expect(retinaDesktopQuality.pixelRatio).toBeLessThan(2);
     expect(retinaDesktopQuality.pixelCount).toBeLessThanOrEqual(
       SCENE_TUNING.postprocessing.maxPixelCount,
@@ -1535,7 +1536,7 @@ describe("goalkeeper 3D scene tuning", () => {
     const sceneSource = await readFile(new URL("../src/three/goalkeeper-scene.js", import.meta.url), "utf8");
     const stadiumSource = await readFile(new URL("../src/three/stadium.js", import.meta.url), "utf8");
 
-    expect(sceneSource).toMatch(/createStadium\(renderer, scene\)/);
+    expect(sceneSource).toMatch(/createStadium\(renderer, scene, /);
     expect(sceneSource).toMatch(/stadium\.dispose\(\)/);
     expect(stadiumSource).toMatch(/PMREMGenerator/);
     expect(stadiumSource).toMatch(/castShadow = true/);
