@@ -163,4 +163,27 @@ describe("AI keeper and AI taker", () => {
     expect(read(1)).toBeLessThan(read(0) - 20);
     expect(read(1)).toBeGreaterThan(150);
   });
+
+  it("lets opponents bend about half their kicks on the top tier only", () => {
+    const random = makeRandom(77);
+    const take = (difficulty) => Array.from({ length: 600 }, () => createAiPenalty(random, { difficulty, pressure: 0.8 }));
+    for (const tier of ["easy", "medium", "hard", "extreme"]) expect(take(tier).every((p) => p.bow === 0)).toBe(true);
+    const kicks = take("insane");
+    const bent = kicks.filter((p) => p.bow);
+    expect(bent.length).toBeGreaterThan(250);
+    expect(bent.length).toBeLessThan(400);
+    expect(bent.some((p) => p.type === "chip")).toBe(false);
+    // Mostly round the inside of the boot, but he cannot count on it.
+    const inside = bent.filter((p) => Math.sign(p.bow) === p.kicker.foot).length / bent.length;
+    expect(inside).toBeGreaterThan(0.7);
+    expect(inside).toBeLessThan(0.9);
+    for (const { strike, target, bow, kicker } of bent) {
+      const x = (t) => strike.velocity.x * (-Math.expm1(-0.035 * t) / 0.035) + 0.5 * strike.curveForce.x * t * t;
+      const T = strike.flightTime;
+      expect(x(T)).toBeCloseTo(target.x, 1);
+      expect(Math.abs(target.x / 2 - x(T / 2) - bow)).toBeLessThan(0.06);
+      expect(Math.sign(strike.velocity.x - (target.x / T))).toBe(-Math.sign(bow));
+      expect(kicker.shotDir.x * 11 / kicker.shotDir.z).toBeCloseTo(target.x - 3 * bow, 5);
+    }
+  });
 });

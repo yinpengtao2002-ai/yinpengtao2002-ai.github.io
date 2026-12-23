@@ -82,8 +82,9 @@ const DIFFICULTY_PROFILE = {
   medium: { honesty: 0.64, speedScale: 0.95, feintRate: 0.8, cornerBias: 0.6, missChance: 0.05 },
   hard: { honesty: 0.5, speedScale: 1.02, feintRate: 1, cornerBias: 0.74, missChance: 0.035 },
   extreme: { honesty: 0.42, speedScale: 1.06, feintRate: 1.15, cornerBias: 0.82, missChance: 0.025 },
-  // A coin toss whether the run-up tells the truth, and hardly ever a miss.
-  insane: { honesty: 0.5, speedScale: 1.17, feintRate: 1.35, cornerBias: 1.1, missChance: 0.006 },
+  // A coin toss whether the run-up tells the truth, hardly ever a miss, and
+  // every other ball bends.
+  insane: { honesty: 0.5, speedScale: 1.17, feintRate: 1.35, cornerBias: 1.1, missChance: 0.006, bendRate: 0.55 },
 };
 
 export function difficultyProfile(id) {
@@ -126,12 +127,23 @@ export function createAiPenalty(random, options = {}) {
     y = clamp(y, 0.4, 2.1);
     outcomeHint = "post";
   }
-  const curl = side * lerp(shape.curl[0], shape.curl[1], random()) * (foot === side ? -1 : 1) * 0.6;
+  let curve = side * lerp(shape.curl[0], shape.curl[1], random()) * (foot === side ? -1 : 1) * 0.6;
+  // Signed metres the ball swings out of the straight line: mostly wrapped
+  // round with the inside of the boot, now and then off the outside.
+  let bow = 0;
+  if (profile.bendRate && type !== "chip" && random() < profile.bendRate) {
+    bow = (random() < 0.8 ? foot : -foot) * lerp(0.4, 0.75, random());
+    speed *= 0.94;
+    const flight = Math.hypot(x - SPOT.x, GOAL_LINE_Z - SPOT.z) / speed;
+    curve = (8 * bow) / (flight * flight);
+  }
   const strike = planStrike({ x, y }, speed, {
-    curve: curl,
+    curve,
     dip: type === "top-corner" ? -0.8 : type === "chip" ? 0 : -0.25,
     spin: type === "chip"
       ? { x: 6, y: 0, z: 0 }
+      : bow
+      ? { x: -9 - speed * 0.32, y: 70 * bow, z: side * 3 }
       : { x: -10 - speed * 0.35, y: side * (shape.strike === "side-foot" ? 14 : 7), z: side * 4 },
   });
 
@@ -158,9 +170,10 @@ export function createAiPenalty(random, options = {}) {
 
   const kicker = {
     foot,
-    shotType: shape.strike === "chip" ? "chip" : shape.strike,
+    shotType: bow ? "side-foot" : shape.strike,
     power: clamp((speed - 10) / 18, 0.2, 1),
-    shotDir: normalize3({ x: x - SPOT.x, y: (y - SPOT.y) * 0.25, z: GOAL_LINE_Z - SPOT.z }),
+    // The boot goes the way the ball sets off, not where it ends up.
+    shotDir: normalize3({ x: x - 3 * bow - SPOT.x, y: (y - SPOT.y) * 0.25, z: GOAL_LINE_Z - SPOT.z }),
     plantYaw,
     hipYaw,
     lean: type === "chip" ? -0.12 : y > 1.6 ? -0.06 : 0.08,
@@ -172,7 +185,8 @@ export function createAiPenalty(random, options = {}) {
   };
   return {
     type,
-    label: shape.label,
+    label: bow ? `弧线${shape.label}` : shape.label,
+    bow,
     honest,
     outcomeHint,
     side: Math.sign(x) || side,
