@@ -1,11 +1,11 @@
-/* Shared tokens. Brand red carries identity; warnings add a tinted tag, so the two never read alike. */
+/* Shared tokens. Clay carries identity; warnings add a tinted tag, so the two never read alike. */
 :root {
-  --paper:#f7f5f3; --surface:#fff; --wash:#f5f3f0; --line:#e6e1dc;
-  --ink:#242120; --sub:#514b48; --mut:#6e6763;
-  --brand:#d63a17; --brand-deep:#c93112; --brand-soft:#fdeee8;
-  --on-brand:#fff; --on-brand-mut:#ffeee8; --on-brand-line:#e2694a; --on-brand-track:#a92809;
-  --pending:#e89a82; --pending-soft:#fbe3da;
-  --alert:#9c0f2e; --alert-soft:#fbe4e8;
+  --paper:#f7f5ef; --surface:#fffefb; --wash:#f4f1e9; --line:#e5e0d5;
+  --ink:#2c2723; --sub:#544d46; --mut:#6d665d;
+  --brand:#a95037; --brand-deep:#9b4b33; --brand-soft:#f5e8df;
+  --bar:#cc785c; --pending:#d3a18c; --pending-soft:#f4e4da;
+  --on-brand:#fffaf2; --on-brand-mut:#f9e5d8; --on-brand-line:#bd7359; --on-brand-track:#7c3722;
+  --alert:#96202b; --alert-soft:#f6e2dc;
   --r-panel:12px; --r-control:6px;
   --serif:"Songti SC","STSong","Noto Serif CJK SC","Source Han Serif SC",serif;
   --sans:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",Arial,sans-serif;
@@ -47,7 +47,7 @@ h1 { font-size:26px; line-height:1.3; letter-spacing:-.03em; }
 
 /* The year leads; the lifetime account sits beside it. */
 .metrics { display:grid; grid-template-columns:minmax(0,1.45fr) minmax(0,1fr); gap:14px; margin-bottom:14px; }
-.scope-card { --c-mut:var(--mut); --c-line:var(--line); --c-track:var(--line); --c-fill:var(--brand); --c-link:var(--brand);
+.scope-card { --c-mut:var(--mut); --c-line:var(--line); --c-track:var(--line); --c-fill:var(--bar); --c-link:var(--brand);
   display:flex; flex-direction:column; min-width:0; padding:16px 20px 12px; border:1px solid var(--line); border-radius:var(--r-panel); background:var(--surface); }
 .scope-card.annual { --c-mut:var(--on-brand-mut); --c-line:var(--on-brand-line); --c-track:var(--on-brand-track); --c-fill:#fff; --c-link:#fff; border-color:var(--brand-deep); background:var(--brand-deep); color:var(--on-brand); }
 .scope-card.annual :focus-visible { outline-color:#fff; }
@@ -64,7 +64,7 @@ h1 { font-size:26px; line-height:1.3; letter-spacing:-.03em; }
 .metric-balance small { font-size:.62em; }
 .metric-detail dd { font-size:18px; }
 .metric-rate { display:flex; align-items:center; gap:10px; }
-.metric-rate strong { color:var(--c-fill); font-size:14px; }
+.metric-rate strong { color:var(--c-link); font-size:14px; }
 .track { position:relative; flex:1; display:flex; height:8px; border-radius:2px; background:var(--c-track); }
 .track i { background:var(--c-fill); border-radius:2px 0 0 2px; }
 .track em { background:repeating-linear-gradient(135deg,var(--c-fill) 0 1.5px,transparent 1.5px 5px); }

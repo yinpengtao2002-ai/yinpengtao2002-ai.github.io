@@ -3,14 +3,14 @@
   --pc-muted:var(--mut);
   --pc-line:var(--line);
   --pc-limit:#c9c2bb;
-  --pc-used:var(--brand);
+  --pc-used:var(--bar);
   container-type:inline-size;
   color:var(--pc-ink);
   width:100%;
   min-width:0;
   font-variant-numeric:tabular-nums lining-nums;
 }
-.pc-compare.pc-life { --pc-used:var(--brand); --pc-limit:#c9c2bb; }
+.pc-compare.pc-life { --pc-used:var(--bar); --pc-limit:#c9c2bb; }
 .pc-compare *, .pc-compare *::before { box-sizing:border-box; }
 .pc-compare button { color:inherit; font:inherit; cursor:pointer; }
 .pc-compare button:focus-visible { outline:2px solid var(--brand); outline-offset:2px; }

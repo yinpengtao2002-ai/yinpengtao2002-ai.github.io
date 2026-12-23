@@ -29,8 +29,8 @@ GUIDE = """<!--
 部门预算看板 · 单文件副本
 双击即可打开，不需要联网。样式、脚本和模拟数据都在本文件里，用文本编辑器搜索下面的标记就能找到要改的地方。
 
-改颜色：搜「样式：native-page.css」，开头 :root 里的 --brand（主色）、--brand-deep（年度卡片）、--brand-soft（浅底）、
-        --pending（预计待验收）、--alert（落后和超支提醒）。小米橙可用 --brand:#d95300; --brand-deep:#cf4e00; --brand-soft:#fff0e4;
+改颜色：搜「样式：native-page.css」，开头 :root 里的 --brand（按钮和选中）、--brand-deep（年度卡片）、--bar（柱子和进度条）、--brand-soft（浅底）、
+        --pending（预计待验收）、--alert（落后和超支提醒）。
 改标题和版面：搜「部门预算看板」和「<main class="paper">」；数字和文字的拼接在「脚本：native-page.js」。
 换数据：看文末「数据接口说明」。按其中示例挂一段 CircleBudgetReader，内置的模拟数据就不再使用。
         模拟数据本身在「脚本：data.js」。金额单位是元，页面自动换算成万元。
