@@ -37,14 +37,3 @@ test("mobile site navigation manages focus, Escape, dynamic labels, and current 
   assert.match(source, /aria-current=\{active \? "page" : undefined\}/);
 });
 
-test("finance dimension order exposes keyboard moves and polite status updates", async () => {
-  const marginHtml = await readFile(path.join(root, "public/tools/margin-analysis/index.html"), "utf8");
-  const marginEngine = await readFile(path.join(root, "public/tools/margin-analysis/app.js"), "utf8");
-
-  assert.match(marginHtml, /margin-dimension-order-status[\s\S]*aria-live="polite"/);
-  assert.match(marginEngine, /data-margin-dimension-move="up"/);
-  assert.match(marginEngine, /data-margin-dimension-move="down"/);
-  assert.match(marginEngine, /data-margin-dimension-move="first"/);
-  assert.match(marginEngine, /data-margin-dimension-move="last"/);
-  assert.match(marginEngine, /announceDrillOrder/);
-});

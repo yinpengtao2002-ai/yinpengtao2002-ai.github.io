@@ -49,7 +49,7 @@ test("Playwright suite covers security, charts and mobile regressions", async ()
   assert.match(config, /npm run start -- -p 3100/);
   assert.match(config, /baseURL:\s*"http:\/\/127\.0\.0\.1:3100"/);
   assert.match(security, /script-src-attr 'none'/);
-  assert.match(regressions, /js-plotly-plot/);
+  assert.match(regressions, /unit attribution renders its sample chart/);
   assert.match(mobile, /390/);
   assert.match(mobile, /scrollWidth/);
   assert.match(mobile, /Escape/);

@@ -7,20 +7,14 @@ globalThis.FinanceCore = financeCore.default;
 const financeTemplates = await import("../public/tools/shared/operating-detail-templates.js");
 const xlsxModule = await import("xlsx");
 const XLSX = xlsxModule.default ?? xlsxModule;
-const marginAnalysis = await import("../public/tools/margin-analysis/app.js");
-const marginAnalysisSource = await readFile(new URL("../public/tools/margin-analysis/app.js", import.meta.url), "utf8");
-const marginAnalysisStyles = await readFile(new URL("../public/tools/margin-analysis/styles.css", import.meta.url), "utf8");
+const marginAnalysis = await import("../public/tools/margin-analysis/engine.js");
+const marginAnalysisSource = await readFile(new URL("../public/tools/margin-analysis/engine.js", import.meta.url), "utf8");
 const marginAnalysisHtml = await readFile(new URL("../public/tools/margin-analysis/index.html", import.meta.url), "utf8");
 
 const {
     calculateGlobalMetrics,
     calculateDimensionPVMEffects,
     calculateBottomUpPVMEffects,
-    prepareDisplayData,
-    applyDrillDimensionFilters,
-    getImpactBaselineContext,
-    resolveExcelFilterAppliedValues,
-    resolveExcelFilterSearchValues,
     normalizeUploadedRows,
     applySelectedMetricToRows,
     generateDemoData,
@@ -33,21 +27,14 @@ const {
     parseMetricRoleDictionary,
     buildUnitMetricLabel,
     buildMetricDisplayLabel,
-    buildWaterfallTooltipHTML,
-    formatPercentPoint,
     formatMetricNumber,
     formatSignedMetricNumber,
     formatMetricValue,
     formatSignedMetricValue,
-    buildWaterfallAxisRange,
-    getMetricTickFormat,
-    buildDetailExportRows,
-    buildDetailClipboardText,
     parseCSV,
     selectDefaultComparisonPeriods,
     validateMarginNumericRows,
     formatMarginDataIssues,
-    getMetricUnitSuffix,
 } = marginAnalysis.default;
 
 const EPSILON = 1e-9;
@@ -111,13 +98,6 @@ test("margin row validation accepts explicit zero values but requires every dime
     ]);
 });
 
-test("margin upload pipeline keeps business rows whose numeric fields are all zero", () => {
-    assert.doesNotMatch(
-        marginAnalysisSource,
-        /rows\s*=\s*rows\.filter\(r\s*=>\s*r\['Sales Volume'\]\s*!==\s*0/,
-    );
-});
-
 test("margin validation messages distinguish period formats from invalid numbers", () => {
     const message = formatMarginDataIssues([
         { status: "invalid", reason: "invalid_period", sheet: "经营明细", row: 3, column: "月份" },
@@ -149,12 +129,6 @@ test("dimension aggregation safely preserves special object keys and numeric zer
     const current = calculateGlobalMetrics(rows, "curr");
     const effects = calculateDimensionPVMEffects(rows, "base", "curr", "Dim_A", current.totalVol, base.totalVol, base.avgMargin);
     assert.deepEqual(new Set(effects.map((row) => row.Dim_A)), new Set(["__proto__", "0"]));
-});
-
-test("generic margin chart units do not assume a currency", () => {
-    assert.equal(getMetricUnitSuffix("number", "车"), "");
-    assert.equal(getMetricUnitSuffix("percent", "车"), "%");
-    assert.doesNotMatch(marginAnalysisSource, /metricUnitSuffix\s*=\s*[^;]*['"]¥['"]/);
 });
 
 test("current-dimension attribution splits mix and rate for comparable items", () => {
@@ -227,44 +201,6 @@ test("new and exited dimension items are treated as structure effect", () => {
     approx(totalContribution, curr.avgMargin - base.avgMargin, "sum ties to unit margin movement");
 });
 
-test("display total row preserves totals and weighted unit margin", () => {
-    const data = [
-        { Month: "base", Dim_A: "A", "Sales Volume": 100, "Total Margin": 1000 },
-        { Month: "base", Dim_A: "B", "Sales Volume": 100, "Total Margin": 2000 },
-        { Month: "curr", Dim_A: "A", "Sales Volume": 150, "Total Margin": 1800 },
-        { Month: "curr", Dim_A: "B", "Sales Volume": 50, "Total Margin": 900 },
-    ];
-
-    const base = calculateGlobalMetrics(data, "base");
-    const curr = calculateGlobalMetrics(data, "curr");
-    const effects = calculateDimensionPVMEffects(
-        data,
-        "base",
-        "curr",
-        "Dim_A",
-        curr.totalVol,
-        base.totalVol,
-        base.avgMargin
-    );
-    const displayData = prepareDisplayData(
-        effects,
-        "Dim_A",
-        base.totalVol,
-        curr.totalVol,
-        base.totalMargin,
-        curr.totalMargin
-    );
-    const totalRow = rowByDim(displayData, "总计");
-
-    assert.equal(totalRow.Vol_Base, 200);
-    assert.equal(totalRow.Vol_Curr, 200);
-    approx(totalRow.Weight_Base_Pct, 100, "base weight total");
-    approx(totalRow.Weight_Curr_Pct, 100, "current weight total");
-    approx(totalRow.Margin_Unit_Base, 15, "base total unit margin");
-    approx(totalRow.Margin_Unit_Curr, 13.5, "current total unit margin");
-    approx(totalRow.Total_Contribution, -1.5, "display total contribution");
-});
-
 test("zero-volume nonzero-margin rows are included in the same pivot key unit metric", () => {
     const data = [
         { Month: "base", Dim_A: "Core", "Sales Volume": 100, "Total Margin": 1000 },
@@ -284,14 +220,6 @@ test("zero-volume nonzero-margin rows are included in the same pivot key unit me
         base.totalVol,
         base.avgMargin
     );
-    const displayData = prepareDisplayData(
-        effects,
-        "Dim_A",
-        base.totalVol,
-        curr.totalVol,
-        base.totalMargin,
-        curr.totalMargin
-    );
 
     const core = rowByDim(effects, "Core");
     approx(core.Margin_Unit_Base, 11, "base unit metric includes zero-volume same-key margin");
@@ -301,11 +229,6 @@ test("zero-volume nonzero-margin rows are included in the same pivot key unit me
 
     const totalContribution = effects.reduce((sum, row) => sum + row.Total_Contribution, 0);
     approx(totalContribution, curr.avgMargin - base.avgMargin, "sum ties to true unit metric movement");
-
-    const totalRow = rowByDim(displayData, "总计");
-    approx(totalRow.Total_Contribution, curr.avgMargin - base.avgMargin, "display total ties to true unit metric movement");
-    approx(totalRow.Margin_Unit_Base, 11, "base total unit metric includes zero-volume margin");
-    approx(totalRow.Margin_Unit_Curr, 12, "current total unit metric includes zero-volume margin");
 });
 
 test("zero-volume margin is aggregated before calculating rate effect", () => {
@@ -509,133 +432,6 @@ test("drilled global-impact decomposition ties back to parent bar contribution",
     approx(childContribution, euParentContribution, "EU child decomposition should equal parent bar height");
 });
 
-test("local impact baseline keeps upper filters and supports multiple selected parent values", () => {
-    assert.equal(typeof getImpactBaselineContext, "function");
-
-    const data = [
-        { Month: "base", Dim_A: "EU", Dim_B: "DE", Dim_C: "Sedan", "Sales Volume": 100, "Total Margin": 1000 },
-        { Month: "base", Dim_A: "EU", Dim_B: "DE", Dim_C: "SUV", "Sales Volume": 50, "Total Margin": 600 },
-        { Month: "base", Dim_A: "EU", Dim_B: "FR", Dim_C: "Sedan", "Sales Volume": 80, "Total Margin": 1200 },
-        { Month: "base", Dim_A: "EU", Dim_B: "FR", Dim_C: "SUV", "Sales Volume": 20, "Total Margin": 300 },
-        { Month: "base", Dim_A: "EU", Dim_B: "IT", Dim_C: "Sedan", "Sales Volume": 60, "Total Margin": 900 },
-        { Month: "base", Dim_A: "NA", Dim_B: "US", Dim_C: "Sedan", "Sales Volume": 200, "Total Margin": 3000 },
-        { Month: "curr", Dim_A: "EU", Dim_B: "DE", Dim_C: "Sedan", "Sales Volume": 110, "Total Margin": 1210 },
-        { Month: "curr", Dim_A: "EU", Dim_B: "DE", Dim_C: "SUV", "Sales Volume": 70, "Total Margin": 910 },
-        { Month: "curr", Dim_A: "EU", Dim_B: "FR", Dim_C: "Sedan", "Sales Volume": 70, "Total Margin": 980 },
-        { Month: "curr", Dim_A: "EU", Dim_B: "FR", Dim_C: "SUV", "Sales Volume": 40, "Total Margin": 680 },
-        { Month: "curr", Dim_A: "EU", Dim_B: "IT", Dim_C: "Sedan", "Sales Volume": 60, "Total Margin": 840 },
-        { Month: "curr", Dim_A: "NA", Dim_B: "US", Dim_C: "Sedan", "Sales Volume": 210, "Total Margin": 3150 },
-    ];
-    const drillOrder = ["Dim_A", "Dim_B", "Dim_C"];
-    const selectedDims = { Dim_A: ["EU"], Dim_B: ["DE", "FR"], Dim_C: ["SUV"] };
-
-    const globalContext = getImpactBaselineContext(data, drillOrder, 2, "__global__", "base", "curr", selectedDims, {});
-    assert.equal(globalContext.base.totalVol, 510);
-    assert.equal(globalContext.curr.totalVol, 560);
-    assert.equal(globalContext.targetLabel, "全局");
-
-    const regionContext = getImpactBaselineContext(data, drillOrder, 2, "Dim_A", "base", "curr", selectedDims, {});
-    assert.equal(regionContext.base.totalVol, 310);
-    assert.equal(regionContext.curr.totalVol, 350);
-    assert.equal(regionContext.targetLabel, "大区");
-
-    const countryContext = getImpactBaselineContext(data, drillOrder, 2, "Dim_B", "base", "curr", selectedDims, {});
-    assert.equal(countryContext.base.totalVol, 250);
-    assert.equal(countryContext.curr.totalVol, 290);
-    assert.equal(countryContext.targetLabel, "国家");
-});
-
-test("impact baseline at model level uses the intersection of all filters up to that baseline", () => {
-    const data = [
-        { Month: "base", Dim_A: "EU", Dim_B: "IT", Dim_C: "T19C", Dim_D: "ICE", Dim_E: "Brand A", "Sales Volume": 100, "Total Margin": 1000 },
-        { Month: "base", Dim_A: "EU", Dim_B: "IT", Dim_C: "T1E", Dim_D: "EV", Dim_E: "Brand A", "Sales Volume": 40, "Total Margin": 600 },
-        { Month: "base", Dim_A: "EU", Dim_B: "IT", Dim_C: "Other", Dim_D: "ICE", Dim_E: "Brand B", "Sales Volume": 900, "Total Margin": 9000 },
-        { Month: "base", Dim_A: "EU", Dim_B: "DE", Dim_C: "T19C", Dim_D: "ICE", Dim_E: "Brand A", "Sales Volume": 700, "Total Margin": 7000 },
-        { Month: "base", Dim_A: "NA", Dim_B: "IT", Dim_C: "T19C", Dim_D: "ICE", Dim_E: "Brand A", "Sales Volume": 500, "Total Margin": 5000 },
-        { Month: "curr", Dim_A: "EU", Dim_B: "IT", Dim_C: "T19C", Dim_D: "ICE", Dim_E: "Brand A", "Sales Volume": 120, "Total Margin": 1440 },
-        { Month: "curr", Dim_A: "EU", Dim_B: "IT", Dim_C: "T1E", Dim_D: "EV", Dim_E: "Brand A", "Sales Volume": 60, "Total Margin": 840 },
-        { Month: "curr", Dim_A: "EU", Dim_B: "IT", Dim_C: "Other", Dim_D: "ICE", Dim_E: "Brand B", "Sales Volume": 950, "Total Margin": 9500 },
-        { Month: "curr", Dim_A: "EU", Dim_B: "DE", Dim_C: "T19C", Dim_D: "ICE", Dim_E: "Brand A", "Sales Volume": 800, "Total Margin": 8800 },
-        { Month: "curr", Dim_A: "NA", Dim_B: "IT", Dim_C: "T19C", Dim_D: "ICE", Dim_E: "Brand A", "Sales Volume": 550, "Total Margin": 6050 },
-    ];
-    const drillOrder = ["Dim_A", "Dim_B", "Dim_C", "Dim_D", "Dim_E"];
-    const selectedDims = {
-        Dim_A: ["EU"],
-        Dim_B: ["IT"],
-        Dim_C: ["T19C", "T1E"],
-    };
-
-    const modelContext = getImpactBaselineContext(data, drillOrder, 4, "Dim_C", "base", "curr", selectedDims, {}, { Dim_C: "车型" });
-
-    assert.equal(modelContext.targetLabel, "车型");
-    assert.equal(modelContext.base.totalVol, 140);
-    assert.equal(modelContext.curr.totalVol, 180);
-    assert.deepEqual(modelContext.scopeData.map(row => `${row.Month}-${row.Dim_A}-${row.Dim_B}-${row.Dim_C}`), [
-        "base-EU-IT-T19C",
-        "base-EU-IT-T1E",
-        "curr-EU-IT-T19C",
-        "curr-EU-IT-T1E",
-    ]);
-});
-
-test("left drill filters use an Excel-style checklist menu", () => {
-    assert.match(marginAnalysisSource, /className = 'excel-filter-trigger'/);
-    assert.match(marginAnalysisSource, /className = 'excel-filter-menu'/);
-    assert.match(marginAnalysisSource, /createExcelFilterAction\('全选'/);
-    assert.match(marginAnalysisSource, /createExcelFilterAction\('反选'/);
-    assert.match(marginAnalysisSource, /footerActions\.className = 'excel-filter-footer-actions'/);
-    assert.match(marginAnalysisSource, /keepSearchButton\.textContent = '仅保留搜索结果'/);
-    assert.match(marginAnalysisSource, /applyButton\.textContent = keyword \? '应用到当前勾选' : '应用'/);
-    assert.match(marginAnalysisSource, /applyExcelFilterSelection\(dim, availableValues, new Set\(searchValues\)\)/);
-    assert.match(marginAnalysisSource, /footerActions\.appendChild\(keepSearchButton\)[\s\S]*footerActions\.appendChild\(applyButton\)/);
-    assert.doesNotMatch(marginAnalysisSource, /excel-filter-search-tools/);
-    assert.match(marginAnalysisSource, /scrollExcelFilterMenuIntoView\(menu\)/);
-    assert.match(marginAnalysisSource, /sidebar\.scrollTo\(\{[\s\S]*behavior: 'smooth'/);
-    assert.doesNotMatch(marginAnalysisSource, /className = 'filter-mode-toggle'/);
-    assert.doesNotMatch(marginAnalysisHtml, /保留筛选|排除筛选/);
-    assert.match(marginAnalysisStyles, /\.excel-filter-trigger/);
-    assert.match(marginAnalysisStyles, /\.excel-filter-checkmark/);
-    assert.match(marginAnalysisStyles, /\.excel-filter-footer-actions/);
-});
-
-test("drill order panel exposes the impact baseline as a path anchor", () => {
-    assert.match(marginAnalysisSource, /impactBaselineDim:\s*'__global__'/);
-    assert.match(marginAnalysisSource, /buildImpactBaselineTarget\(IMPACT_BASELINE_GLOBAL/);
-    assert.match(marginAnalysisSource, /buildImpactBaselineAnchor/);
-    assert.match(marginAnalysisSource, /baselineAnchor\.draggable = true/);
-    assert.match(marginAnalysisSource, /baselineAnchor\.className = 'impact-baseline-handle'/);
-    assert.match(marginAnalysisSource, /baselineAnchor\.innerHTML = `[\s\S]*impact-baseline-handle-label[\s\S]*基准/);
-    assert.doesNotMatch(marginAnalysisSource, /impact-baseline-grip/);
-    assert.match(marginAnalysisSource, /className = 'dimension-train-car global-baseline/);
-    assert.match(marginAnalysisSource, /拖动左侧绿色“基准”条/);
-    assert.match(marginAnalysisSource, /影响基准/);
-    assert.match(marginAnalysisSource, /分析对\$\{impactTargetLabel\}影响/);
-    assert.doesNotMatch(marginAnalysisSource, /impact-baseline-select/);
-    assert.doesNotMatch(marginAnalysisStyles, /\.impact-baseline-anchor/);
-    assert.match(marginAnalysisStyles, /\.impact-baseline-handle/);
-    assert.doesNotMatch(marginAnalysisStyles, /\.impact-baseline-grip/);
-    assert.match(marginAnalysisStyles, /\.dimension-train-car\.global-baseline/);
-    assert.match(marginAnalysisStyles, /\.baseline-tail-visible/);
-    assert.match(marginAnalysisStyles, /width:\s*38px/);
-    assert.match(marginAnalysisStyles, /height:\s*22px/);
-    assert.match(marginAnalysisStyles, /background:\s*#6f8457/);
-    assert.match(marginAnalysisStyles, /color:\s*#fff/);
-    assert.doesNotMatch(marginAnalysisStyles, /\.impact-baseline-handle::before/);
-    assert.doesNotMatch(marginAnalysisStyles, /writing-mode:\s*vertical-rl/);
-});
-
-test("impact baseline changes refresh sidebar state without clearing drill filters", () => {
-    assert.match(marginAnalysisSource, /function applyImpactBaselineSelection\(value\)/);
-    assert.match(marginAnalysisSource, /applyImpactBaselineSelection\(targetDim\)/);
-
-    const helperBody = marginAnalysisSource.match(/function applyImpactBaselineSelection\(value\) \{([\s\S]*?)\n\}/)?.[1] || "";
-    assert.match(helperBody, /AppState\.impactBaselineDim = normalizeImpactBaselineDim\(value, AppState\.drillOrder\);/);
-    assert.match(helperBody, /populateDrillOrder\(\);/);
-    assert.match(helperBody, /populateDrillFilters\(\);/);
-    assert.match(helperBody, /triggerUpdate\(\);/);
-    assert.doesNotMatch(helperBody, /selectedDims|excludedDims|drillOrder\s*=/);
-});
-
 test("adaptive metric formatter preserves small unit values", () => {
     assert.equal(typeof formatMetricNumber, "function");
     assert.equal(typeof formatSignedMetricNumber, "function");
@@ -647,73 +443,10 @@ test("adaptive metric formatter preserves small unit values", () => {
     assert.equal(formatSignedMetricNumber(-0.236), "-0.236");
 });
 
-test("waterfall axis range adapts to small unit metrics", () => {
-    assert.equal(typeof buildWaterfallAxisRange, "function");
-    assert.equal(typeof getMetricTickFormat, "function");
-
-    const smallRange = buildWaterfallAxisRange(2, 2.2, [2, 0.1, 0.1, 0]);
-    assert.ok(smallRange[0] > 0, `expected small positive range to stay focused, got ${smallRange}`);
-    assert.ok(smallRange[1] - smallRange[0] < 2, `expected small range to avoid fixed 100 padding, got ${smallRange}`);
-    assert.equal(getMetricTickFormat(smallRange[0], smallRange[1]), ",.2f");
-
-    const tinyRange = buildWaterfallAxisRange(0, 0.24, [0, 0.12, 0.12, 0]);
-    assert.ok(tinyRange[1] - tinyRange[0] < 1, `expected tiny impact range to remain readable, got ${tinyRange}`);
-    assert.equal(getMetricTickFormat(tinyRange[0], tinyRange[1]), ",.3f");
-    assert.doesNotMatch(marginAnalysisSource, /Math\.max\(delta \* 1\.5, dataRange \* 0\.3, 100\)/);
-    assert.match(marginAnalysisSource, /tickformat: getMetricTickFormat\(yRangeMin, yRangeMax\)/);
-});
-
-test("left drill filters can exclude one value while keeping all other values", () => {
-    assert.equal(typeof applyDrillDimensionFilters, "function");
-
-    const data = [
-        { Month: "base", Dim_A: "Germany", Dim_B: "T19", "Sales Volume": 100, "Total Margin": 1000 },
-        { Month: "base", Dim_A: "France", Dim_B: "T19", "Sales Volume": 90, "Total Margin": 900 },
-        { Month: "base", Dim_A: "Spain", Dim_B: "T19", "Sales Volume": 80, "Total Margin": 800 },
-    ];
-
-    const filtered = applyDrillDimensionFilters(
-        data,
-        ["Dim_A", "Dim_B"],
-        1,
-        { Dim_A: null },
-        { Dim_A: ["Germany"] }
-    );
-
-    assert.deepEqual(filtered.map(row => row.Dim_A), ["France", "Spain"]);
-    assert.match(marginAnalysisSource, /AppState\.excludedDims/);
-    assert.match(marginAnalysisSource, /uncheckedValues = availableValues\.filter\(value => !selectedValues\.has\(value\)\)/);
-});
-
-test("left drill filter search supports keep-search and apply-current-selection modes", () => {
-    assert.equal(typeof resolveExcelFilterAppliedValues, "function");
-    assert.equal(typeof resolveExcelFilterSearchValues, "function");
-
-    const availableValues = ["中国", "美国", "德国", "墨西哥"];
-
-    assert.deepEqual(
-        resolveExcelFilterSearchValues(availableValues, "美国"),
-        ["美国"]
-    );
-    assert.deepEqual(
-        resolveExcelFilterSearchValues(availableValues, "国"),
-        ["中国", "美国", "德国"]
-    );
-    assert.deepEqual(
-        resolveExcelFilterAppliedValues(availableValues, new Set(["中国", "德国", "墨西哥"])),
-        ["中国", "德国", "墨西哥"]
-    );
-    assert.deepEqual(
-        resolveExcelFilterAppliedValues(availableValues, new Set(["美国", "德国"])),
-        ["美国", "德国"]
-    );
-});
-
 test("spreadsheet template keeps a clean row-1 data sheet and separate guidance sheets", () => {
     assert.match(TEMPLATE_HEADER_NOTE, /可直接修改标题行/);
     assert.match(TEMPLATE_HEADER_NOTE, /插入或删除维度列/);
     assert.match(TEMPLATE_HEADER_NOTE, /表头、样本类型和指标角色/);
-    assert.match(TEMPLATE_HEADER_NOTE, /页面内请你确认/);
     assert.doesNotMatch(TEMPLATE_HEADER_NOTE, /销量列之后的数值列/);
     assert.doesNotMatch(TEMPLATE_HEADER_NOTE, /数据口径/);
     assert.match(TEMPLATE_HEADER_NOTE, /备注/);
@@ -849,85 +582,6 @@ test("legacy metric total column remains compatible as the default margin metric
     assert.equal(normalized.rows[0]["Total Margin"], 3000);
 });
 
-test("detail table header filters open from the full header and text filters apply immediately", () => {
-    assert.match(marginAnalysisSource, /inner\.className = 'detail-th-inner filterable'/);
-    assert.match(marginAnalysisSource, /inner\.addEventListener\('click', openMenu\)/);
-    assert.match(marginAnalysisSource, /const syncTextFilter = \(\) => \{[\s\S]*applyDetailTableFilters\(rowMetas, state\);[\s\S]*\};/);
-    assert.match(marginAnalysisSource, /checkbox\.addEventListener\('change', \(\) => \{[\s\S]*syncTextFilter\(\);[\s\S]*\}\);/);
-    assert.match(marginAnalysisStyles, /\.detail-th-inner\.filterable\s*\{[\s\S]*cursor:\s*pointer/s);
-});
-
-test("detail table copy uses the current filtered and sorted view", () => {
-    assert.equal(typeof buildDetailExportRows, "function");
-    assert.equal(typeof buildDetailClipboardText, "function");
-    const hiddenGermanyRow = { hidden: true };
-    const chinaRow = { hidden: false };
-    const totalRow = { hidden: false };
-    const state = {
-        columns: [{ label: "国家" }, { label: "总贡献" }],
-        rowMetas: [
-            { tr: hiddenGermanyRow, cells: ["德国", "-24"] },
-            { tr: chinaRow, cells: ["中国", "+53"] },
-            { tr: totalRow, cells: ["总计", "+101"], isTotal: true },
-        ],
-        tbody: {
-            children: [chinaRow, hiddenGermanyRow, totalRow],
-        },
-    };
-
-    assert.deepEqual(buildDetailExportRows(state), [
-        ["国家", "总贡献"],
-        ["中国", "+53"],
-        ["总计", "+101"],
-    ]);
-    assert.equal(buildDetailClipboardText(state), "国家\t总贡献\n中国\t+53\n总计\t+101");
-    assert.match(marginAnalysisSource, /copyDetailButton\.textContent = '复制当前表格'/);
-    assert.match(marginAnalysisSource, /exportDetailButton\.textContent = '导出当前表'/);
-    assert.match(marginAnalysisSource, /showDetailCopyFallback\(filterState, text\)/);
-    assert.match(marginAnalysisStyles, /\.detail-copy-fallback\s*\{/);
-});
-
-test("detail table exports neutralize spreadsheet formulas only in text columns", () => {
-    const state = {
-        columns: [
-            { label: "维度", type: "text" },
-            { label: "数值", type: "number" },
-        ],
-        rowMetas: [
-            { tr: { hidden: false }, cells: ["=HYPERLINK(\"https://example.test\")", "-300"] },
-            { tr: { hidden: false }, cells: ["@IMPORTXML", "+12"] },
-        ],
-    };
-
-    assert.deepEqual(buildDetailExportRows(state), [
-        ["维度", "数值"],
-        ["'=HYPERLINK(\"https://example.test\")", "-300"],
-        ["'@IMPORTXML", "+12"],
-    ]);
-});
-
-test("upload template and sidebar use business dimension headers instead of Dim labels", () => {
-    assert.deepEqual(TEMPLATE_HEADERS, ["月份", "大区", "国家", "品牌", "品牌市场", "经营模式", "业务单元", "车型", "燃油品类", "备注", "销量", "净收入", "成本", "边际"]);
-    assert.deepEqual(TEMPLATE_ROLE_ROW, ["指标角色", "", "", "", "", "", "", "", "", "", "分母", "分子", "分子", "分子"]);
-    assert.ok(!TEMPLATE_HEADERS.some(header => /^Dim_/i.test(header)));
-    assert.doesNotMatch(marginAnalysisHtml, /维度配置|dim-config-section/);
-    assert.doesNotMatch(marginAnalysisHtml, /id="user-settings-section"/);
-    assert.match(marginAnalysisHtml, /<details class="sidebar-details" open>\s*<summary class="sidebar-summary">📁 数据中心<\/summary>/);
-    const loadedDataCenter = marginAnalysisHtml.match(/<section id="data-center-loaded"[\s\S]*?<\/section>/);
-    assert.ok(loadedDataCenter, "Expected loaded data center section");
-    assert.match(loadedDataCenter[0], /for="input-metric-type">当前分析对象<\/label>/);
-    assert.match(loadedDataCenter[0], /<select id="input-metric-type"/);
-    assert.match(loadedDataCenter[0], /名称来自底表表头/);
-    assert.match(marginAnalysisSource, /sheetRowsToObjects\(sheetRows, firstSheetName\)/);
-    assert.match(marginAnalysisHtml, /可新增或删除维度列/);
-    assert.match(marginAnalysisHtml, /销量列之后的数值列会识别为可分析指标/);
-    assert.match(marginAnalysisHtml, /指标角色/);
-    assert.match(marginAnalysisHtml, /分母/);
-    assert.match(marginAnalysisHtml, /分子/);
-    assert.doesNotMatch(marginAnalysisHtml, /未启用维度/);
-    assert.doesNotMatch(marginAnalysisHtml, /Dim_[A-E]|Sales Volume|Total Margin/);
-});
-
 test("unit metric naming stays single-vehicle by default and supports configurable unit names", () => {
     assert.equal(typeof buildUnitMetricLabel, "function");
     assert.equal(buildUnitMetricLabel("车", "边际"), "单车边际");
@@ -938,64 +592,7 @@ test("unit metric naming stays single-vehicle by default and supports configurab
     assert.equal(buildUnitMetricLabel("台", "单台边际"), "单台边际");
 
     assert.match(marginAnalysisHtml, /<title>单车指标变动归因模型<\/title>/);
-    assert.match(marginAnalysisHtml, /<h1 class="main-header">单车指标变动归因模型<\/h1>/);
     assert.doesNotMatch(marginAnalysisHtml, /单均|单位指标变动分析模型/);
-});
-
-test("loaded data center exposes unit name, current metric selector, and visual metric basis together", () => {
-    const loadedDataCenter = marginAnalysisHtml.match(/<section id="data-center-loaded"[\s\S]*?<\/section>/);
-    assert.ok(loadedDataCenter, "Expected loaded data center section");
-    assert.match(loadedDataCenter[0], /for="input-unit-name">单位名称<\/label>/);
-    assert.match(loadedDataCenter[0], /id="input-unit-name"[^>]*value="车"/);
-    assert.match(loadedDataCenter[0], /for="input-metric-type">当前分析对象<\/label>/);
-    assert.match(loadedDataCenter[0], /<select id="input-metric-type" class="form-select"/);
-    assert.match(loadedDataCenter[0], /for="input-metric-format">指标口径<\/label>/);
-    assert.match(loadedDataCenter[0], /<select id="input-metric-format" class="form-select"/);
-    assert.match(loadedDataCenter[0], /单车\/单位指标/);
-    assert.match(loadedDataCenter[0], /比率指标/);
-    assert.match(loadedDataCenter[0], /只识别分母和分子/);
-    assert.doesNotMatch(loadedDataCenter[0], /指标名称|指标类型/);
-    assert.match(marginAnalysisSource, /unitName:\s*'车'/);
-    assert.match(marginAnalysisSource, /metricDisplayFormat:\s*'number'/);
-    assert.match(marginAnalysisSource, /document\.getElementById\('input-unit-name'\)/);
-    assert.match(marginAnalysisSource, /document\.getElementById\('input-metric-format'\)/);
-    assert.match(marginAnalysisSource, /unitInput\.addEventListener\('input'/);
-    assert.match(marginAnalysisSource, /populateMetricSelector\(\)/);
-    assert.match(marginAnalysisSource, /metricInput\.addEventListener\('change'/);
-});
-
-test("static margin analysis shell version-busts the shared core and app bundle", () => {
-    assert.match(marginAnalysisHtml, /<script src="\.\.\/shared\/finance-core\.js\?v=20261223-reconcile"><\/script>/);
-    assert.match(marginAnalysisHtml, /<link rel="stylesheet" href="styles\.css\?v=20261223-reconcile">/);
-    assert.match(marginAnalysisHtml, /<script src="app\.js\?v=20261223-reconcile"><\/script>/);
-    assert.doesNotMatch(marginAnalysisHtml, /<script src="app\.js"><\/script>/);
-});
-
-test("upload validation failures use an accessible persistent dialog", () => {
-    assert.match(marginAnalysisHtml, /id="margin-validation-dialog"/);
-    assert.match(marginAnalysisHtml, /role="dialog"/);
-    assert.match(marginAnalysisHtml, /aria-modal="true"/);
-    assert.match(marginAnalysisHtml, /数据未通过校验/);
-    assert.match(marginAnalysisSource, /function showMarginValidationDialog\(/);
-    assert.match(marginAnalysisSource, /function closeMarginValidationDialog\(/);
-    assert.match(marginAnalysisSource, /showMarginValidationDialog\(formatMarginDataIssues\(validated\.issues\)\)/);
-    assert.match(marginAnalysisSource, /dialog\.contains\(document\.activeElement\)[\s\S]*?document\.activeElement\.blur\(\)[\s\S]*?dialog\.hidden = true/);
-    assert.match(marginAnalysisStyles, /\.margin-validation-dialog-backdrop/);
-    assert.match(marginAnalysisStyles, /\.margin-validation-dialog-panel/);
-    assert.doesNotMatch(marginAnalysisStyles, /\.margin-validation-dialog\s*\{\s*align-items:\s*end;/);
-});
-
-test("field governance stays visible after demo data loads and uploads can reselect the same file", () => {
-    const initialDataCenter = marginAnalysisHtml.match(/<section id="data-center-init"[\s\S]*?<\/section>/);
-    const loadedDataCenter = marginAnalysisHtml.match(/<section id="data-center-loaded"[\s\S]*?<\/section>/);
-    assert.ok(initialDataCenter, "Expected initial data center section");
-    assert.ok(loadedDataCenter, "Expected loaded data center section");
-    assert.doesNotMatch(initialDataCenter[0], /id="margin-field-governance"/);
-    assert.doesNotMatch(loadedDataCenter[0], /id="margin-field-governance"/);
-    assert.match(marginAnalysisHtml, /<\/section>\s*<section id="margin-field-governance" class="margin-field-governance"/);
-    assert.match(marginAnalysisSource, /input\.addEventListener\('click',\s*\(\)\s*=>\s*\{/);
-    assert.match(marginAnalysisSource, /input\.value\s*=\s*''/);
-    assert.match(marginAnalysisSource, /e\.target\.value\s*=\s*''/);
 });
 
 test("visual metric basis controls unit labels versus ratio labels without auto-naming rates", () => {
@@ -1007,89 +604,12 @@ test("visual metric basis controls unit labels versus ratio labels without auto-
     assert.doesNotMatch(marginAnalysisSource, /毛利率/);
 });
 
-test("percent metric display formats ratio charts and tooltips without currency", () => {
+test("percent metric display formats ratios without currency", () => {
     assert.equal(typeof formatMetricValue, "function");
     assert.equal(typeof formatSignedMetricValue, "function");
     assert.equal(formatMetricValue(0.236, "percent"), "23.6%");
     assert.equal(formatSignedMetricValue(0.024, "percent"), "+2.4%");
     assert.equal(formatSignedMetricValue(-0.024, "percent"), "-2.4%");
-
-    const html = buildWaterfallTooltipHTML({
-        type: "current",
-        label: "当期毛利/净收入",
-        value: 0.25,
-        baseMargin: 0.2,
-        currMargin: 0.25,
-        unitMetricLabel: "毛利/净收入",
-        denominatorLabel: "净收入",
-        metricDisplayFormat: "percent",
-        volBase: 1000,
-        volCurr: 1200,
-    });
-
-    assert.match(html, /毛利\/净收入[\s\S]*25\.0%/);
-    assert.match(html, /基期净收入[\s\S]*1,000/);
-    assert.match(html, /当期净收入[\s\S]*1,200/);
-    assert.doesNotMatch(html, /¥25\.0%|¥0\.25/);
-});
-
-test("loaded data center exposes attribution method choice and mode two uses the bottom-up engine", () => {
-    const loadedDataCenter = marginAnalysisHtml.match(/<section id="data-center-loaded"[\s\S]*?<\/section>/);
-    assert.ok(loadedDataCenter, "Expected loaded data center section");
-    assert.match(loadedDataCenter[0], /for="input-attribution-method">归因口径<\/label>/);
-    assert.match(loadedDataCenter[0], /<select id="input-attribution-method" class="form-select"/);
-    assert.match(loadedDataCenter[0], /模式一：逐层独立归因/);
-    assert.match(loadedDataCenter[0], /模式二：最细粒度向上归因/);
-    assert.doesNotMatch(loadedDataCenter[0], /试用/);
-    assert.match(loadedDataCenter[0], /id="attribution-method-note"/);
-
-    assert.match(marginAnalysisSource, /attributionMethod:\s*'layered'/);
-    assert.match(marginAnalysisSource, /const ATTRIBUTION_METHOD_LAYERED = 'layered'/);
-    assert.match(marginAnalysisSource, /const ATTRIBUTION_METHOD_BOTTOM_UP = 'bottom-up'/);
-    assert.match(marginAnalysisSource, /document\.getElementById\('input-attribution-method'\)/);
-    assert.match(marginAnalysisSource, /methodInput\.addEventListener\('change'/);
-    assert.match(marginAnalysisSource, /updateAttributionMethodNote\(\)/);
-    assert.match(marginAnalysisSource, /先按最细维度组合计算，再汇总到各层图表/);
-
-    const triggerUpdateBody = marginAnalysisSource.match(/function triggerUpdate\(\) \{[\s\S]*?\n\/\/ ==================== 渲染图表和表格/)?.[0] || "";
-    assert.match(triggerUpdateBody, /calculateAttributionEffects\(/);
-    assert.match(triggerUpdateBody, /AppState\.attributionMethod/);
-});
-
-test("analysis footer explains the difference between attribution modes in a collapsible section", () => {
-    assert.match(marginAnalysisHtml, /<details id="attribution-mode-guide" class="usage-details" style="display:none;">/);
-    assert.match(marginAnalysisHtml, /<summary class="usage-summary">.*模式一与模式二区别.*<\/summary>/);
-    assert.match(marginAnalysisHtml, /模式一：逐层独立归因/);
-    assert.match(marginAnalysisHtml, /模式二：最细粒度向上归因/);
-    assert.match(marginAnalysisHtml, /当前层视角/);
-    assert.match(marginAnalysisHtml, /底层 SKU 视角/);
-    assert.match(marginAnalysisHtml, /当前维度看不见的底层结构变化/);
-    assert.match(marginAnalysisHtml, /多数情况下会表现为费率效应/);
-    assert.match(marginAnalysisHtml, /每到一层，就在这一层重新做一次归因/);
-    assert.match(marginAnalysisHtml, /固定在最细颗粒做一次归因，再把答案往上卷/);
-    assert.match(marginAnalysisHtml, /柱子总贡献通常保持一致/);
-    assert.match(marginAnalysisHtml, /最细颗粒越稳定/);
-    assert.doesNotMatch(marginAnalysisHtml, /结果特征/);
-    assert.doesNotMatch(marginAnalysisHtml, /如何阅读/);
-    assert.match(marginAnalysisSource, /document\.getElementById\('attribution-mode-guide'\)/);
-});
-
-test("chart interaction guidance is a bottom collapsible section instead of a top chart banner", () => {
-    assert.match(marginAnalysisHtml, /<details id="chart-interaction-guide" class="usage-details" style="display:none;">/);
-    assert.match(marginAnalysisHtml, /<summary class="usage-summary">.*图表交互.*<\/summary>/);
-    assert.match(marginAnalysisHtml, /电脑端：悬停查看拆解卡片，点击柱子下钻/);
-    assert.match(marginAnalysisHtml, /手机端：点击柱子看明细卡片，在卡片里进入下一层/);
-    assert.match(marginAnalysisHtml, /下钻后：在图表标题右侧切换/);
-
-    const attributionGuideIndex = marginAnalysisHtml.indexOf('id="attribution-mode-guide"');
-    const interactionGuideIndex = marginAnalysisHtml.indexOf('id="chart-interaction-guide"');
-    const footerIndex = marginAnalysisHtml.indexOf('<div class="footer">');
-    assert.ok(attributionGuideIndex > 0, "attribution mode guide should exist before the interaction guide");
-    assert.ok(interactionGuideIndex > attributionGuideIndex, "interaction guide should sit below the other analysis notes");
-    assert.ok(footerIndex > interactionGuideIndex, "interaction guide should sit at the bottom before the footer");
-
-    assert.match(marginAnalysisSource, /document\.getElementById\('chart-interaction-guide'\)/);
-    assert.doesNotMatch(marginAnalysisSource, /container\.appendChild\(buildChartInteractionGuide\(\)\)/);
 });
 
 test("demo data gives revenue, cost, and margin distinct unit-metric movements", () => {
@@ -1134,57 +654,6 @@ test("demo data provides a richer drill path for first-time exploration", () => 
     assert.ok(uniqueCount("品牌") >= 3, "demo should include brand-level drilldown");
 });
 
-test("analysis area no longer renders the top KPI card strip", () => {
-    assert.doesNotMatch(marginAnalysisHtml, /id="metrics-row"|class="metric-card"|metric-value-\d|metric-label-\d/);
-    assert.doesNotMatch(marginAnalysisSource, /metric-value-\d|metric-label-\d|function updateMetricCards/);
-    assert.doesNotMatch(marginAnalysisStyles, /\.metrics-row|\.metric-card|\.metric-value|\.metric-label/);
-});
-
-test("drilled attribution switch explains the two analysis views in its own control", () => {
-    assert.match(marginAnalysisSource, /className = 'attribution-view-hint'/);
-    assert.match(marginAnalysisSource, /可切换两个分析视角/);
-    assert.match(marginAnalysisSource, /分析自身\$\{unitMetricLabel\}变动/);
-    assert.match(marginAnalysisSource, /preserveScrollPosition\(section\)/);
-    assert.match(marginAnalysisSource, /window\.scrollTo\(scrollX, scrollY\)/);
-    assert.match(marginAnalysisSource, /renderPromise\?\.then/);
-    assert.match(marginAnalysisStyles, /\.attribution-view-hint/);
-    assert.match(marginAnalysisStyles, /\.attribution-view-switch/);
-});
-
-test("mobile waterfall taps keep the detail card while blank chart taps still dismiss it", () => {
-    assert.match(marginAnalysisSource, /graphDiv\.__waterfallBlankClickHandler = \(event\) => \{/);
-    assert.match(marginAnalysisSource, /window\.setTimeout\(\(\) => \{[\s\S]*clearWaterfallTouchCards\(\);[\s\S]*\}, 0\);/);
-    assert.match(marginAnalysisSource, /graphDiv\.__waterfallSuppressBlankClickUntil = Date\.now\(\) \+ 350/);
-    assert.match(marginAnalysisSource, /window\.requestAnimationFrame\(\(\) => handleWaterfallBarTap\(meta, dimCol, level\)\)/);
-    assert.match(marginAnalysisSource, /getWaterfallMetaAtClientPoint\(graphDiv, event\.clientX, event\.clientY\)/);
-    assert.match(marginAnalysisSource, /handleWaterfallBarTap\(fallbackMeta, dimCol, level\)/);
-});
-
-test("waterfall total tooltips include volume totals", () => {
-    assert.equal(typeof buildWaterfallTooltipHTML, "function");
-    const html = buildWaterfallTooltipHTML({
-        type: "current",
-        label: "本期单车边际",
-        value: 3024,
-        baseMargin: 2923,
-        currMargin: 3024,
-        unitMetricLabel: "单车边际",
-        volBase: 27300,
-        volCurr: 30500,
-    });
-
-    assert.match(html, /基期销量[\s\S]*27,300/);
-    assert.match(html, /当期销量[\s\S]*30,500/);
-    assert.match(marginAnalysisSource, /createWaterfallTotalMeta\('current'[\s\S]*totalVolBase, totalVolCurr/);
-});
-
-test("waterfall mix share change uses percent sign instead of pct", () => {
-    assert.equal(typeof formatPercentPoint, "function");
-    assert.equal(formatPercentPoint(1.8), "+1.8%");
-    assert.equal(formatPercentPoint(-1.8), "-1.8%");
-    assert.doesNotMatch(formatPercentPoint(1.8), /pct/);
-});
-
 test("business headers map into dimensions and all uploaded dimensions are enabled by default", () => {
     assert.equal(typeof normalizeUploadedRows, "function");
 
@@ -1211,30 +680,6 @@ test("business headers map into dimensions and all uploaded dimensions are enabl
     assert.equal(normalized.rows[1]["Sales Volume"], 120);
     assert.equal(normalized.rows[1]["Total Margin"], 1800);
     assert.deepEqual(normalized.metricColumns.map(metric => metric.metricType), ["边际"]);
-});
-
-test("attribution overview totals summarise mix, rate and the largest driver per dimension", () => {
-    const { getLevelTotals, formatContributionLabel } = marginAnalysis.default ?? marginAnalysis;
-    const totals = getLevelTotals({
-        dim: "Dim_A",
-        displayData: [
-            { Dim_A: "欧洲", Mix_Effect: 0.004, Rate_Effect: 0.013, Total_Contribution: 0.017 },
-            { Dim_A: "中东", Mix_Effect: -0.001, Rate_Effect: 0.001, Total_Contribution: 0 },
-            { Dim_A: "拉美", Mix_Effect: 0.001, Rate_Effect: -0.03, Total_Contribution: -0.029 },
-            { Dim_A: "总计", Mix_Effect: 0.004, Rate_Effect: -0.016, Total_Contribution: -0.012 },
-        ],
-    });
-    approx(totals.mix, 0.004, "mix total comes from the summary row");
-    approx(totals.rate, -0.016, "rate total comes from the summary row");
-    assert.equal(totals.topName, "拉美");
-    approx(totals.topValue, -0.029, "largest absolute contribution wins");
-    assert.equal(getLevelTotals({ dim: "Dim_A", displayData: [] }), null);
-
-    assert.equal(formatContributionLabel(0), "0");
-    assert.equal(formatContributionLabel(0.0002), "≈0");
-    assert.equal(formatContributionLabel(0.017), "+0.017");
-    assert.match(marginAnalysisSource, /buildAttributionOverview\(levelResults, dimNames\)/);
-    assert.match(marginAnalysisHtml, /metric-format-field/);
 });
 
 test("contributions reconcile when a period carries amounts without volume", () => {
@@ -1301,4 +746,78 @@ test("demo shows every model improving while the overall unit margin falls", () 
     assert.ok(curr.avgMargin < base.avgMargin);
     calculateDimensionPVMEffects(rows, "2026-05", "2026-06", "Dim_G", curr.totalVol, base.totalVol, base.avgMargin)
         .forEach((item) => assert.ok(item.Margin_Unit_Curr > item.Margin_Unit_Base, item.Dim_G));
+});
+
+test("the page loads engine and interface with one shared version", () => {
+    const versions = [...marginAnalysisHtml.matchAll(/(?:src|href)="[^"]+\.(?:js|css)\?v=([\w-]+)"/g)].map((match) => match[1]);
+    assert.equal(versions.length, 5);
+    assert.equal(new Set(versions).size, 1);
+    assert.doesNotMatch(marginAnalysisSource, /document\.|window\./, "the engine stays free of page code");
+});
+
+test("contribution labels tell zero from too small to show", () => {
+    const { formatContributionLabel } = marginAnalysis.default;
+    assert.equal(formatContributionLabel(0), "0");
+    assert.equal(formatContributionLabel(0.0002), "≈0");
+    assert.equal(formatContributionLabel(0.017), "+0.017");
+});
+
+test("a drilled item is measured against the whole or any level above it", () => {
+    const { analyze } = marginAnalysis.default;
+    const row = (Month, Dim_A, Dim_B, Dim_C, volume, amount) => ({ Month, Dim_A, Dim_B, Dim_C, "Sales Volume": volume, Metric_1: amount });
+    const rows = [
+        row("b", "EU", "DE", "Sedan", 100, 1000), row("b", "EU", "DE", "SUV", 50, 600), row("b", "EU", "FR", "Sedan", 80, 1200), row("b", "NA", "US", "Sedan", 200, 3000),
+        row("c", "EU", "DE", "Sedan", 110, 1210), row("c", "EU", "DE", "SUV", 70, 910), row("c", "EU", "FR", "Sedan", 70, 980), row("c", "NA", "US", "Sedan", 210, 3150),
+    ];
+    const dims = ["Dim_A", "Dim_B", "Dim_C"];
+    const path = [{ dim: "Dim_A", value: "EU" }, { dim: "Dim_B", value: "DE" }];
+    for (const mode of ["layered", "bottom-up"]) {
+        const run = (options) => analyze(rows, { metric: "Metric_1", base: "b", curr: "c", dims, mode, ...options });
+        const deep = { dim: "Dim_C", path };
+        const whole = run({ dim: "Dim_A" });
+        approx(whole.total, whole.self.curr.avgMargin - whole.self.base.avgMargin, `${mode} whole reconciles`);
+
+        const self = run(deep);
+        assert.equal(self.impact, false);
+        approx(self.total, self.self.curr.avgMargin - self.self.base.avgMargin, `${mode} self reconciles`);
+
+        const onAll = run({ ...deep, view: "impact" });
+        assert.equal(onAll.ref.base.totalVol, 430);
+        approx(onAll.total, run({ dim: "Dim_B" }).items.find((item) => item.name === "DE").Total_Contribution, `${mode} impact on everything equals its bar`);
+
+        const onRegion = run({ ...deep, view: "impact", anchor: 1 });
+        assert.equal(onRegion.ref.base.totalVol, 230);
+        approx(onRegion.total, run({ dim: "Dim_B", path: path.slice(0, 1) }).items.find((item) => item.name === "DE").Total_Contribution, `${mode} impact on the region equals its bar there`);
+        assert.equal(run({ ...deep, view: "impact", anchor: 9 }).depth, 1, "an item is never its own baseline");
+    }
+    const filtered = analyze(rows, { metric: "Metric_1", base: "b", curr: "c", dim: "Dim_B", dims, hidden: { Dim_A: new Set(["NA"]) } });
+    assert.deepEqual(filtered.items.map((item) => item.name).sort(), ["DE", "FR"]);
+    assert.equal(filtered.ref.base.totalVol, 230);
+});
+
+test("an item missing in one period falls back to its impact view", () => {
+    const rows = [["b", "X", 100, 1000], ["b", "Y", 50, 300], ["c", "X", 100, 1100]]
+        .map(([Month, Dim_A, volume, amount]) => ({ Month, Dim_A, Dim_B: "all", "Sales Volume": volume, Metric_1: amount }));
+    const gone = marginAnalysis.default.analyze(rows, { metric: "Metric_1", base: "b", curr: "c", dim: "Dim_B", dims: ["Dim_A", "Dim_B"], path: [{ dim: "Dim_A", value: "Y" }] });
+    assert.equal(gone.missing, "当期没有");
+    assert.equal(gone.impact, true);
+    approx(gone.total, (50 / 150) * (1300 / 150 - 6), "exit effect");
+});
+
+test("downloaded templates upload straight back with the same data", () => {
+    const { buildCsvTemplate, parseWorkbook, isRatioDenominator } = marginAnalysis.default;
+    const bytes = XLSX.write(buildXlsxTemplateWorkbook(XLSX), { bookType: "xlsx", type: "array" });
+    const demo = normalizeUploadedRows(generateDemoData());
+    for (const rows of [parseWorkbook(XLSX, new Uint8Array(bytes)), parseCSV(`\uFEFF${buildCsvTemplate()}`)]) {
+        const parsed = normalizeUploadedRows(rows);
+        assert.deepEqual(parsed.missingCols, []);
+        assert.deepEqual(parsed.dimCols, demo.dimCols);
+        const checked = validateMarginNumericRows(parsed.rows, parsed.metricColumns, parsed.dimCols);
+        assert.deepEqual(checked.issues, []);
+        assert.equal(checked.rows.length, demo.rows.length);
+        approx(checked.rows.reduce((sum, row) => sum + row.Metric_3, 0), demo.rows.reduce((sum, row) => sum + Number(row.Metric_3), 0), "margin total");
+    }
+    assert.equal(isRatioDenominator("净收入"), true);
+    assert.equal(isRatioDenominator("销量"), false);
+    assert.equal(isRatioDenominator("交付量"), false);
 });

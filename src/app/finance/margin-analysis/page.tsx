@@ -1,13 +1,12 @@
 import type { Metadata } from "next";
 import ModelNav from "@/components/finance/ModelNav";
-import ToolBackButton from "@/components/finance/ToolBackButton";
 import JsonLd from "@/components/seo/JsonLd";
 import { financeModels } from "@/lib/finance/modelRegistry";
 import { dateUpdateMeta, webApplicationJsonLd } from "@/lib/site/structuredData";
 
 const model = financeModels.find((item) => item.slug === "margin-analysis")!;
 
-const MARGIN_ANALYSIS_TOOL_VERSION = "20261223-reconcile";
+const MARGIN_ANALYSIS_TOOL_VERSION = "20261223-redesign";
 
 export const metadata: Metadata = {
     title: "单车指标变动归因模型｜财务模型",
@@ -59,7 +58,6 @@ export default function MarginAnalysisPage() {
             </noscript>
 
             <ModelNav />
-            <ToolBackButton />
 
             <div className="absolute inset-0">
                 <iframe

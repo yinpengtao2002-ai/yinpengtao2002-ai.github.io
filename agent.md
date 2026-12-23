@@ -65,7 +65,7 @@ Current models:
 - `margin-analysis`: `/finance/margin-analysis`
   - Route: `src/app/finance/margin-analysis/page.tsx`
   - Static tool: `public/tools/margin-analysis/index.html`
-  - Assets: `public/tools/margin-analysis/app.js`, `public/tools/margin-analysis/styles.css`
+  - Assets: `public/tools/margin-analysis/engine.js` (calculation), `public/tools/margin-analysis/app.js` (interface), `public/tools/margin-analysis/styles.css`
   - Tests: `tests/margin-analysis-attribution.test.mjs`
   - Purpose: compare two periods of unit margin data and decompose changes into structure/mix effect and rate effect.
 
@@ -82,7 +82,7 @@ Current models:
 - Use upload, template download, demo data, filters, KPI cards, tables, and charts as real controls, not decorative controls.
 - Use a left control console plus a scrollable analysis workspace for full-screen tools.
 - Use restrained light styling: `#faf9f5` background, white panels, orange/blue/green accents, 8px panel radius.
-- Avoid external CDNs for tool runtime dependencies. Use `public/vendor/plotly/plotly.min.js` and `public/vendor/xlsx/xlsx.full.min.js`.
+- Avoid external CDNs for tool runtime dependencies. Use `public/vendor/xlsx/xlsx.full.min.js`.
 - If importing old dashboard HTML, remove third-party branding, watermarks, dark neon themes, and purely cosmetic theme controls unless the user explicitly wants them.
 
 ## Behavior Rules To Preserve

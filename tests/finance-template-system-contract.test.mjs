@@ -138,7 +138,7 @@ test("scenario comparison templates use sheets instead of visible actual budget 
     OPERATING_DETAIL_INTERNAL_HEADERS,
     OPERATING_DETAIL_SCENARIO_SHEET_HEADERS,
   } = templates.default;
-  const marginApp = await readProjectFile("../public/tools/margin-analysis/app.js");
+  const marginApp = await readProjectFile("../public/tools/margin-analysis/engine.js");
 
   assert.deepEqual(
     OPERATING_DETAIL_SCENARIO_SHEET_HEADERS,
@@ -150,7 +150,7 @@ test("scenario comparison templates use sheets instead of visible actual budget 
 });
 
 test("static margin attribution tool mirrors the shared operating detail template", async () => {
-  const marginApp = await readProjectFile("../public/tools/margin-analysis/app.js");
+  const marginApp = await readProjectFile("../public/tools/margin-analysis/engine.js");
   const marginHtml = await readProjectFile("../public/tools/margin-analysis/index.html");
 
   assert.match(marginHtml, /operating-detail-templates\.js/);

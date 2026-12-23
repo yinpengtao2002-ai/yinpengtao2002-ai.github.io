@@ -1,343 +1,70 @@
 <!DOCTYPE html>
 <html lang="zh-CN">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>单车指标变动归因模型</title>
-    <link rel="icon" href="data:,">
-
-    <!-- Plotly.js -->
-    <script src="../../vendor/plotly/plotly.min.js"></script>
-
-    <!-- SheetJS (xlsx) for Excel parsing -->
-    <script src="../../vendor/xlsx/xlsx.full.min.js"></script>
-
-    <!-- Shared finance parsing and aggregation rules -->
-    <script src="../shared/finance-core.js?v=20261223-reconcile"></script>
-    <script src="../shared/operating-detail-templates.js?v=20261223-reconcile"></script>
-
-    <link rel="stylesheet" href="styles.css?v=20261223-reconcile">
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>单车指标变动归因模型</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="styles.css?v=20261223-redesign">
+<script src="../shared/finance-core.js?v=20261223-redesign" defer></script>
+<script src="../shared/operating-detail-templates.js?v=20261223-redesign" defer></script>
+<script src="engine.js?v=20261223-redesign" defer></script>
+<script src="app.js?v=20261223-redesign" defer></script>
 </head>
 <body>
-
-<!-- ==================== 侧边栏 ==================== -->
-<aside id="sidebar" class="sidebar">
-    <button id="sidebar-toggle" class="sidebar-toggle" title="收起控制台" aria-label="收起控制台">&laquo;</button>
-
-    <!-- 数据中心 - 初始态（未加载数据时展开） -->
-    <section id="data-center-init" class="sidebar-section">
-        <h2 class="sidebar-title">📁 数据中心</h2>
-        <div class="file-upload-area" id="file-upload-area">
-            <input type="file" id="file-input" accept=".csv,.xlsx,.xls" hidden>
-            <label for="file-input" class="file-upload-label">
-                <span class="upload-icon">📂</span>
-                <span>上传 CSV 或 Excel 文件</span>
-                <span class="upload-hint">点击选择或拖拽文件到此处</span>
-            </label>
-        </div>
-        <div class="template-downloads">
-            <span class="template-download-title">下载示例格式</span>
-            <div class="template-download-actions">
-                <button type="button" class="btn-template" data-template-format="csv">CSV 模板</button>
-                <button type="button" class="btn-template" data-template-format="xlsx">Excel 模板</button>
-            </div>
-        </div>
-        <div class="divider"></div>
-        <p class="caption">或者体验示例数据</p>
-        <button id="btn-load-demo" class="btn-primary full-width">📊 加载示例数据</button>
-        <div class="divider"></div>
-    </section>
-
-    <!-- 数据中心 - 已加载态 -->
-    <section id="data-center-loaded" class="sidebar-section" style="display:none;">
-        <details class="sidebar-details" open>
-            <summary class="sidebar-summary">📁 数据中心</summary>
-            <div class="details-content">
-                <div class="file-upload-area small" id="file-upload-area-loaded">
-                    <input type="file" id="file-input-loaded" accept=".csv,.xlsx,.xls" hidden>
-                    <label for="file-input-loaded" class="file-upload-label small">
-                        <span>重新上传文件</span>
-                    </label>
-                </div>
-                <div class="template-downloads compact">
-                    <span class="template-download-title">下载示例格式</span>
-                    <div class="template-download-actions">
-                        <button type="button" class="btn-template" data-template-format="csv">CSV</button>
-                        <button type="button" class="btn-template" data-template-format="xlsx">Excel</button>
-                    </div>
-                </div>
-                <button type="button" id="btn-field-roles" class="btn-template field-roles-button">调整字段用途</button>
-                <div class="data-center-setting">
-                    <div class="data-center-setting-grid">
-                        <div class="form-group compact">
-                            <label class="form-label" for="input-unit-name">单位名称</label>
-                            <input id="input-unit-name" class="form-input" type="text" value="车" placeholder="车、台、个、只">
-                        </div>
-                        <div class="form-group compact">
-                            <label class="form-label" for="input-metric-type">当前分析对象</label>
-                            <select id="input-metric-type" class="form-select">
-                                <option value="Metric_1">单车边际</option>
-                            </select>
-                        </div>
-                        <div class="form-group compact metric-format-field">
-                            <label class="form-label" for="input-metric-format">指标口径</label>
-                            <select id="input-metric-format" class="form-select">
-                                <option value="number" selected>单车/单位指标</option>
-                                <option value="percent">比率指标</option>
-                            </select>
-                        </div>
-                        <div class="form-group compact attribution-method-field">
-                            <label class="form-label" for="input-attribution-method">归因口径</label>
-                            <select id="input-attribution-method" class="form-select">
-                                <option value="layered" selected>模式一：逐层独立归因</option>
-                                <option value="bottom-up">模式二：最细粒度向上归因</option>
-                            </select>
-                        </div>
-                    </div>
-                    <p id="attribution-method-note" class="caption attribution-method-note">当前使用模式一：逐层独立归因；每一层按该层维度重新计算。</p>
-                    <p class="caption">名称来自底表表头，系统只识别分母和分子；这里由用户选择可视化口径。单车/单位指标会按单位名称展示，比率指标会按“分子/分母”展示并使用百分比。</p>
-                </div>
-            </div>
-        </details>
-    </section>
-
-    <section id="margin-field-governance" class="margin-field-governance" data-margin-field-governance hidden></section>
-
-    <!-- 分析期间 -->
-    <section id="period-section" class="sidebar-section" style="display:none;">
-        <div class="divider"></div>
-        <h2 class="sidebar-title">📅 分析期间</h2>
-        <div class="form-group">
-            <label class="form-label">基期</label>
-            <select id="select-base-month" class="form-select"></select>
-        </div>
-        <div class="form-group">
-            <label class="form-label">当期</label>
-            <select id="select-curr-month" class="form-select"></select>
-        </div>
-    </section>
-
-    <!-- 下钻顺序 -->
-    <section id="drill-order-section" class="sidebar-section" style="display:none;">
-        <div class="divider"></div>
-        <h2 class="sidebar-title">🔀 下钻顺序</h2>
-        <p class="caption">默认启用全部上传维度，可拖动排序或移除不需要的维度</p>
-        <div id="drill-order-selects"></div>
-        <p id="margin-dimension-order-status" class="visually-hidden" aria-live="polite"></p>
-    </section>
-
-    <!-- 维度钻取 -->
-    <section id="drill-filter-section" class="sidebar-section" style="display:none;">
-        <div class="divider"></div>
-        <h2 class="sidebar-title">🔍 维度钻取</h2>
-        <p class="caption">点击下拉勾选维度项，可全选或反选</p>
-        <div id="drill-filter-inputs"></div>
-        <button id="btn-reset-filter" class="btn-secondary full-width">🔄 重置筛选</button>
-    </section>
-</aside>
-
-<div id="sidebar-backdrop" class="sidebar-backdrop" aria-hidden="true"></div>
-
-<!-- 侧边栏折叠后的展开按钮 -->
-<button id="sidebar-expand" class="sidebar-expand" style="display:none;" title="展开控制台" aria-label="展开控制台">控制台</button>
-
-<!-- ==================== 主内容区 ==================== -->
-<main id="main-content" class="main-content">
-
-    <!-- 标题区域 -->
-    <div class="title-container">
-        <div class="title-glow"></div>
-        <div class="title-decoration">
-            <span class="deco-line left"></span>
-            <span class="deco-icon">◈</span>
-            <span class="deco-line right"></span>
-        </div>
-        <h1 class="main-header">单车指标变动归因模型</h1>
-        <p class="sub-header">Unit Metric Attribution Model</p>
-    </div>
-
-    <!-- 未加载数据时的提示 -->
-    <div id="empty-state" class="empty-state">
-        <div class="info-box">
-            👈 请在左侧边栏上传数据文件
-        </div>
-
-        <details class="usage-details" open>
-            <summary class="usage-summary">📖 使用说明</summary>
-            <div class="usage-content">
-                <h3>数据格式要求</h3>
-                <div class="table-wrapper">
-                    <table class="format-table">
-                        <thead>
-                            <tr>
-                                <th>列名</th><th>月份</th><th>大区</th><th>国家</th><th>车型</th><th>燃油品类</th><th>品牌</th><th>销量</th><th>净收入</th><th>成本</th><th>边际</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            <tr>
-                                <td>字段类型</td><td>期间</td><td>维度</td><td>维度</td><td>维度</td><td>维度</td><td>维度</td><td>指标</td><td>指标</td><td>指标</td><td>指标</td>
-                            </tr>
-                            <tr>
-                                <td>聚合方式</td><td>不可汇总</td><td>分组</td><td>分组</td><td>分组</td><td>分组</td><td>分组</td><td>求和</td><td>求和</td><td>求和</td><td>求和</td>
-                            </tr>
-                            <tr>
-                                <td>指标角色</td><td>期间</td><td>维度</td><td>维度</td><td>维度</td><td>维度</td><td>维度</td><td>分母</td><td>分子</td><td>分子</td><td>分子</td>
-                            </tr>
-                        </tbody>
-                    </table>
-                </div>
-                <div class="tip-box">
-                    💡 <strong>提示</strong>：Excel 模板在“字段字典”中标记分母和分子，经营明细第 1 行直接填写字段名。默认把销量作为分母，净收入、成本、边际作为分子；如果要看比率指标，可以在字段字典中把净收入等列标为分母、毛利等列标为分子，并在数据中心选择“比率指标”。分母列之前的业务字段可新增或删除维度列；销量列之后的数值列会识别为可分析指标。每个维度字段都需要填写完整，销量、净收入、成本、边际等数值可以填写 0。上传时也兼容包含“指标角色”行或“指标总额”列的文件。
-                </div>
-                <h3>计算逻辑</h3>
-                <ol>
-                    <li><strong>按当前维度分析</strong>：每张图按正在查看的维度汇总<span data-denominator-label>销量</span>和<span data-total-metric-label>边际总额</span>，例如大区、国家或车型。</li>
-                    <li><strong>结构效应 (Mix)</strong>：该维度<span data-denominator-label>销量</span>占比变化带来的<span data-unit-metric-label>单车边际</span>影响。</li>
-                    <li><strong>费率效应 (Rate)</strong>：该维度自身<span data-unit-metric-label>单车边际</span>变化带来的影响。</li>
-                    <li><strong>下钻阅读</strong>：当某个维度贡献异常时，可以继续下钻到下一层维度查看原因。</li>
-                </ol>
-                <div class="tip-box">
-                    💡 只在其中一期出现的国家、车型或版型，其贡献计入<span data-denominator-label>销量</span>结构变化；没有<span data-denominator-label>销量</span>、只有金额的项目（如返利）计入费率效应。所有项目汇总后，会与当前图表的<span data-unit-metric-label>单车边际</span>变动一致。
-                </div>
-            </div>
-        </details>
-    </div>
-
-    <!-- 已加载数据后的分析区域 -->
-    <div id="analysis-area" style="display:none;">
-        <!-- 动态图表区域 - 由 JS 动态生成 -->
-        <div id="charts-container"></div>
-    </div>
-
-    <!-- 页脚 -->
-    <hr class="section-divider">
-
-    <!-- PVM 假设说明 -->
-    <details id="pvm-assumptions" class="usage-details" style="display:none;">
-        <summary class="usage-summary">📐 归因口径说明</summary>
-        <div class="usage-content">
-            <p class="assumption-note">
-                本工具按当前展示维度计算<span data-unit-metric-label>单车边际</span>变动贡献。默认使用销量作为分母，也可以通过 Excel 模板“字段字典”中的指标角色改成净收入等其他分母。可以先从大区、国家、车型等汇总视角定位主要变化，再通过下钻查看更细层级的驱动因素。
-            </p>
-            <div class="table-wrapper">
-                <table class="assumption-table">
-                    <thead>
-                        <tr>
-                            <th style="width:15%;">维度项类型</th>
-                            <th style="width:50%;">结构效应 (Mix Effect)</th>
-                            <th style="width:35%;">费率效应 (Rate Effect)</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        <tr>
-                            <td class="product-type">可比维度项</td>
-                            <td class="formula">(当期<span data-denominator-label>销量</span>权重 - 基期<span data-denominator-label>销量</span>权重) × (基期<span data-unit-metric-label>单车边际</span> - 基期平均<span data-unit-metric-label>单车边际</span>)</td>
-                            <td class="formula">当期权重 × (当期<span data-unit-metric-label>单车边际</span> - 基期<span data-unit-metric-label>单车边际</span>)</td>
-                        </tr>
-                        <tr>
-                            <td class="product-type">只在当期出现的项目</td>
-                            <td class="formula">当期权重 × (当期<span data-unit-metric-label>单车边际</span> - 基期平均<span data-unit-metric-label>单车边际</span>)</td>
-                            <td style="text-align:center; color:var(--text-secondary);">0</td>
-                        </tr>
-                        <tr>
-                            <td class="product-type">只在基期出现的项目</td>
-                            <td class="formula">- 基期权重 × (基期<span data-unit-metric-label>单车边际</span> - 基期平均<span data-unit-metric-label>单车边际</span>)</td>
-                            <td style="text-align:center; color:var(--text-secondary);">0</td>
-                        </tr>
-                        <tr>
-                            <td class="product-type">某期没有<span data-denominator-label>销量</span>、只有金额（如返利）</td>
-                            <td style="text-align:center; color:var(--text-secondary);">0</td>
-                            <td class="formula">当期该金额 ÷ 当期总<span data-denominator-label>销量</span> - 基期该金额 ÷ 基期总<span data-denominator-label>销量</span></td>
-                        </tr>
-                    </tbody>
-                </table>
-            </div>
-            <p class="assumption-note">
-                💡 <strong>阅读提示：</strong>大区、国家、车型等不同维度回答的是不同业务问题，因此结构效应和费率效应的拆分可能不同。判断一个异常时，先看当前维度是否能回答问题，再决定是否继续下钻。
-            </p>
-        </div>
-    </details>
-
-    <details id="attribution-mode-guide" class="usage-details" style="display:none;">
-        <summary class="usage-summary">🧭 模式一与模式二区别</summary>
-        <div class="usage-content">
-            <p class="assumption-note">
-                两种模式不是谁对谁错，而是回答的问题不同。模式一站在当前展示层级重新归因；模式二固定在最细颗粒归因后再向上汇总。瀑布图柱子展示的是总贡献，因此切换模式后，柱子总贡献通常保持一致；真正变化的是悬停卡片和明细表里的结构效应、费率效应拆分。
-            </p>
-            <div class="table-wrapper">
-                <table class="assumption-table">
-                    <thead>
-                        <tr>
-                            <th style="width:18%;">对比项</th>
-                            <th style="width:41%;">模式一：逐层独立归因</th>
-                            <th style="width:41%;">模式二：最细粒度向上归因</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        <tr>
-                            <td class="product-type">核心视角</td>
-                            <td><strong>当前层视角。</strong>它回答“这个大区、国家、车型自己为什么变了”。</td>
-                            <td><strong>底层 SKU 视角。</strong>它回答“最细颗粒的结构和费率变化，汇总后怎样影响上层”。</td>
-                        </tr>
-                        <tr>
-                            <td class="product-type">归类逻辑</td>
-                            <td>当前维度看得见的<span data-denominator-label>销量</span>占比变化，才会作为当前层的结构效应；当前维度看不见的底层结构变化，会被压进该层的<span data-unit-metric-label>单车边际</span>变化里，多数情况下会表现为费率效应。</td>
-                            <td>先在最细 SKU 组合上定义结构和费率，再向上汇总。底层新增、退出、组合迁移会直接进入底层拆分，再传导到上层。</td>
-                        </tr>
-                        <tr>
-                            <td class="product-type">适合场景</td>
-                            <td>底层颗粒不稳定、SKU 口径变化较多，或只想先用经营汇总口径定位问题时，可以优先看模式一。</td>
-                            <td>底层 SKU 足够细、两期颗粒稳定、维度映射一致时，可以优先看模式二作为主要判断依据。</td>
-                        </tr>
-                    </tbody>
-                </table>
-            </div>
-            <p class="assumption-note">
-                💡 <strong>简单记：</strong>模式一是每到一层，就在这一层重新做一次归因；模式二是固定在最细颗粒做一次归因，再把答案往上卷。最细颗粒越稳定，模式二越适合作为主要判断依据。
-            </p>
-        </div>
-    </details>
-
-    <details id="chart-interaction-guide" class="usage-details" style="display:none;">
-        <summary class="usage-summary">🖱️ 图表交互</summary>
-        <div class="usage-content">
-            <ol>
-                <li><strong>电脑端：悬停查看拆解卡片，点击柱子下钻。</strong></li>
-                <li><strong>手机端：点击柱子看明细卡片，在卡片里进入下一层。</strong></li>
-                <li><strong>下钻后：在图表标题右侧切换</strong>“自身<span data-unit-metric-label>单车边际</span>变动 / 对影响基准影响”。</li>
-            </ol>
-            <p class="assumption-note">
-                点击图表空白处或其他无效区域时，悬停卡片和触控明细卡会自动收起，方便继续查看下一张图或明细表。
-            </p>
-        </div>
-    </details>
-
-    <div class="footer">
-        <span class="footer-brand">Unit Metric Attribution Lab</span>
-        <br>
-        <span class="footer-sub">STRUCTURE, RATE AND MIX DECOMPOSITION</span>
-    </div>
+<header class="bar">
+ <b>单车归因</b>
+ <label class="pick metric"><select id="metric" aria-label="指标"></select></label>
+ <span class="pick"><select id="base" aria-label="基期"></select><i>到</i><select id="curr" aria-label="当期"></select></span>
+ <button class="tool push" id="filterBtn" popovertarget="filter">筛选</button>
+ <button class="tool" id="setBtn">数据与设置</button>
+</header>
+<main>
+ <nav class="path" id="path" aria-label="当前范围"></nav>
+ <h1 id="title" aria-live="polite"></h1>
+ <p class="lead" id="lead"></p>
+ <div class="row"><div class="tabs" id="tabs" role="tablist" aria-label="按哪个维度看"></div><div class="view" id="view" role="group" aria-label="看什么"></div></div>
+ <p class="note" id="note" hidden></p>
+ <p class="note" id="notice" role="status" hidden></p>
+ <div id="chart"></div>
+ <div class="key"><span style="--c:var(--up)">拉高</span><span style="--c:var(--down)">拉低</span><i id="cutNote" style="font-style:normal"></i>
+  <div class="push"><button id="allBtn" aria-expanded="false">全部明细</button><button id="copyBtn">复制表格</button><button id="csvBtn">下载表格</button></div></div>
+ <div class="full" id="full" hidden></div>
 </main>
-
-<div id="margin-validation-dialog" class="margin-validation-dialog" aria-hidden="true" hidden>
-    <div class="margin-validation-dialog-backdrop" data-margin-validation-close></div>
-    <section class="margin-validation-dialog-panel" role="dialog" aria-modal="true" aria-labelledby="margin-validation-title" aria-describedby="margin-validation-message">
-        <button type="button" class="margin-validation-dialog-close" data-margin-validation-close aria-label="关闭校验提示">&times;</button>
-        <div class="margin-validation-dialog-status" aria-hidden="true">!</div>
-        <div class="margin-validation-dialog-content">
-            <span class="margin-validation-dialog-kicker">上传校验</span>
-            <h2 id="margin-validation-title">数据未通过校验</h2>
-            <p class="margin-validation-dialog-intro">抱歉，这份数据暂时无法用于分析。请修改后重新上传。</p>
-            <p id="margin-validation-message" class="margin-validation-dialog-message"></p>
-        </div>
-        <div class="margin-validation-dialog-actions">
-            <button type="button" class="btn-primary margin-validation-dialog-confirm" data-margin-validation-close>我知道了</button>
-        </div>
-    </section>
-</div>
-
-<!-- JS 模块 (后续任务中逐步实现) -->
-<script src="app.js?v=20261223-reconcile"></script>
-
+<div class="tip" id="tip" hidden></div>
+<div class="pop" id="filter" popover></div>
+<dialog class="drawer" id="drawer" aria-labelledby="dt">
+ <header><h2 id="dt">数据与设置</h2><button class="tool" id="closeBtn">关闭</button></header>
+ <h3>数据</h3>
+ <p id="source"></p>
+ <label class="drop" id="drop"><input type="file" id="file" accept=".csv,.xlsx,.xls">上传 Excel 或 CSV，也可以直接拖进页面</label>
+ <p class="err" id="err" role="alert"></p>
+ <div class="links"><button data-template="xlsx">下载 Excel 模板</button><button data-template="csv">下载 CSV 模板</button><button id="sample">换回示例数据</button></div>
+ <details><summary>文件要有哪些列</summary>
+  <p>月份、至少一个维度（如国家、车型）、销量，以及要分析的总额（如净收入、成本、边际）。每行一条明细，维度要填完整，数值可以是 0。维度列可以自己增减。</p>
+  <p>要看比率，就在 Excel 模板的“字段字典”里改分母和分子。例如净收入作分母、毛利作分子，结果就是毛利/净收入。</p>
+  <p>文件只在你的浏览器里读取，不会上传到服务器。</p></details>
+ <h3>归因方式</h3>
+ <label class="opt"><input type="radio" name="mode" value="layered" checked>按当前维度算<small>看哪个维度，就在哪个维度上拆结构和费率。</small></label>
+ <label class="opt"><input type="radio" name="mode" value="bottom-up">按最细组合算，再汇总<small>先在所有维度的最细组合上拆，再加总到当前维度。</small></label>
+ <details><summary>两种方式怎么选</summary>
+  <p>每一项的总贡献不变，变的是其中结构和费率各占多少。</p>
+  <p>按当前维度算，下层的结构变化会算进这一层的费率。明细口径常变，或者只想先定位问题时用它。</p>
+  <p>按最细组合算，下层的结构变化仍算结构。明细足够细、两期口径一致时用它更准。</p></details>
+ <h3>显示</h3>
+ <label class="field">单位名称<input id="unit" value="车" maxlength="4" size="6"></label>
+ <label class="field">数值格式<select id="format"><option value="number">单位值</option><option value="percent">百分比</option></select></label>
+ <h3>字段用途</h3>
+ <div id="fields"></div>
+ <h3>计算口径</h3>
+ <dl>
+  <dt>结构</dt><dd>（当期占比 − 基期占比）×（该项基期值 − 整体基期值）</dd>
+  <dt>费率</dt><dd>当期占比 ×（该项当期值 − 该项基期值）</dd>
+  <dt>只在当期出现</dt><dd>全部算结构：当期占比 ×（该项当期值 − 整体基期值）</dd>
+  <dt>只在基期出现</dt><dd>全部算结构：− 基期占比 ×（该项基期值 − 整体基期值）</dd>
+  <dt>没有销量、只有金额，如返利</dt><dd>全部算费率：该金额摊到每单位销量后的两期差额</dd>
+ </dl>
+ <p>各项相加，等于两期之间的总变动。看对整体的影响时，占比和整体值都用整体的；换了基准，就用基准的。</p>
+</dialog>
 </body>
 </html>

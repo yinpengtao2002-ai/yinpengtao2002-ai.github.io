@@ -44,13 +44,13 @@ for (const { href, heading } of [
   });
 }
 
-test("unit attribution renders its sample charts from the model library", async ({ page }) => {
+test("unit attribution renders its sample chart from the model library", async ({ page }) => {
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
   await page.goto("/finance/");
   await page.locator('a[href="/finance/margin-analysis/"]').click();
   await page.waitForURL("**/finance/margin-analysis/");
-  await expect(page.frameLocator("iframe").locator(".js-plotly-plot").first()).toBeVisible({ timeout: 30_000 });
+  await expect(page.frameLocator("iframe").locator("#chart .total").first()).toBeVisible({ timeout: 30_000 });
   expect(errors).toEqual([]);
 });
 
