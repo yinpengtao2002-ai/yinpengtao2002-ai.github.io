@@ -116,7 +116,7 @@
       tab: br || context?.mode === 'life' ? 'brs' : 'actuals', screen: contract ? 'contract' : br ? 'br' : 'item',
       entryMonth: Number.isInteger(month) && month >= 1 && month <= 12 ? month : null, entryYear: Number(year),
       brId: br?.id, contractId: contract?.id, receiptId: acceptanceId,
-      itemScroll: 0, brScroll: 0
+      fromItem: Boolean(context?.fromItem), itemScroll: 0, brScroll: 0
     };
     window.BudgetOverlay.open(dialog);
     render(0, null, view.screen === 'item' && context?.mode === 'life');
@@ -136,6 +136,7 @@
       return;
     }
     const d = button.dataset;
+    if (d.go === 'item' && view.fromItem) { close(); return; }
     const scroll = dialog.querySelector('.bd-scroll');
     if (d.go) {
       const childId = d.go === 'item' ? view.brId : view.contractId;
@@ -184,7 +185,7 @@
     const crumb = (label, target, current) => current
       ? `<span aria-current="page">${label}</span>`
       : `<button type="button" data-go="${target}">${label}</button>`;
-    const crumbs = [crumb('看板', 'board'), crumb('预算条目', 'item', screen === 'item')];
+    const crumbs = [...(view.fromItem ? [] : [crumb('看板', 'board')]), crumb('预算条目', 'item', screen === 'item')];
     if (screen !== 'item') crumbs.push(crumb('BR', 'br', screen === 'br'));
     if (screen === 'contract') crumbs.push(crumb('合同', 'contract', true));
     dialog.querySelector('.bd-crumb').innerHTML = crumbs.join('<span aria-hidden="true">/</span>') +

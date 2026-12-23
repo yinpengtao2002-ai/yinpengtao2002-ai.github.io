@@ -47,6 +47,11 @@ a:not([aria-current]):hover { background: #f3ecdc; }
   nav.open { display: block; }
   a { display: flex; align-items: center; gap: 12px; min-height: 46px; padding: 0 12px; border-radius: 9px; font-size: 15px; }
 }
+@media not all and ${WIDE} {
+  :host([inline]) { display: block; position: relative; }
+  :host([inline]) .toggle { position: static; height: 36px; padding: 0 10px 0 8px; border-radius: 8px; box-shadow: none; }
+  :host([inline]) nav { position: absolute; top: 42px; bottom: auto; left: 0; }
+}
 @media print { nav, .toggle { display: none !important; } }`;
 
   class ModelNav extends HTMLElement {
@@ -108,7 +113,12 @@ a:not([aria-current]):hover { background: #f3ecdc; }
 
   // 独立页面没有自己放 <model-nav>，由这里补上
   if (document.currentScript?.hasAttribute("data-auto")) {
-    const add = () => document.body.append(document.createElement("model-nav"));
+    // 页面留了 data-switch-slot 的，按钮放进页头，不浮在内容上
+    const add = () => {
+      const nav = document.createElement("model-nav"), slot = document.querySelector("[data-switch-slot]");
+      if (slot) nav.setAttribute("inline", "");
+      (slot ?? document.body).append(nav);
+    };
     if (document.body) add();
     else document.addEventListener("DOMContentLoaded", add);
   }

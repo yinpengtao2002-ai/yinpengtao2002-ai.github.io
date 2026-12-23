@@ -6,10 +6,10 @@ button.bc-copy {
   min-height: 30px;
   min-width: 94px;
   padding: 4px 9px;
-  border: 1px solid #d9dacf;
-  border-radius: 5px;
-  background: #fcfbf6;
-  color: #4b574e;
+  border: 1px solid var(--line);
+  border-radius:var(--r-control);
+  background: var(--surface);
+  color: var(--sub);
   font: 550 12px/1.35 -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
   white-space: nowrap;
   cursor: pointer;
@@ -31,7 +31,7 @@ button.bc-copy {
 }
 .bc-copy-icon::before { top: 1px; left: 1px; border-right: 0; border-bottom: 0; }
 .bc-copy-icon::after { right: 1px; bottom: 1px; }
-button.bc-copy[data-copied="true"] { background: #edf2e9; color: #374f3a; border-color: #c6d2c0; }
+button.bc-copy[data-copied="true"] { background: var(--wash); color: var(--brand); border-color: var(--line); }
 button.bc-copy[data-copied="true"] .bc-copy-icon::before { display: none; }
 button.bc-copy[data-copied="true"] .bc-copy-icon::after {
   width: 9px;
@@ -43,10 +43,10 @@ button.bc-copy[data-copied="true"] .bc-copy-icon::after {
   transform: rotate(-45deg);
 }
 @media (hover: hover) {
-  button.bc-copy:hover, .bc-copy-actions button:hover { border-color: #acac9b; background: #f1f0e8; }
+  button.bc-copy:hover, .bc-copy-actions button:hover { border-color: var(--line); background: var(--wash); }
 }
 .bc-copy:focus-visible, .bc-copy-dialog :focus-visible {
-  outline: 2px solid #a95037;
+  outline: 2px solid var(--brand);
   outline-offset: 2px;
 }
 .bc-copy-status, .bc-copy-probe {
@@ -72,10 +72,10 @@ button.bc-copy[data-copied="true"] .bc-copy-icon::after {
   overflow: auto;
   margin: auto;
   padding: 20px;
-  border: 1px solid #d4d8cb;
-  border-radius: 10px;
-  background: #fffdf7;
-  color: #283c32;
+  border: 1px solid var(--line);
+  border-radius:var(--r-panel);
+  background: var(--surface);
+  color: var(--ink);
 }
 .bc-copy-dialog::backdrop { background: rgb(36 42 34 / .32); }
 .bc-copy-dialog h2 { margin: 0; font: 650 19px/1.4 var(--serif, serif); }
@@ -87,11 +87,11 @@ button.bc-copy[data-copied="true"] .bc-copy-icon::after {
   height: min(25vh, 160px);
   min-height: 54px;
   padding: 8px;
-  border: 1px solid #cad1c5;
+  border: 1px solid var(--line);
   border-radius: 4px;
   resize: vertical;
-  background: #fafaf5;
-  color: #293e32;
+  background: var(--paper);
+  color: var(--ink);
   font: 14px/1.5 ui-monospace, monospace;
 }
 .bc-copy-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
@@ -99,10 +99,10 @@ button.bc-copy[data-copied="true"] .bc-copy-icon::after {
   min-width: 54px;
   min-height: 32px;
   padding: 5px 10px;
-  border: 1px solid #d4d8cb;
-  border-radius: 5px;
-  background: #f7f6ef;
-  color: #344539;
+  border: 1px solid var(--line);
+  border-radius:var(--r-control);
+  background: var(--paper);
+  color: var(--ink);
   font-size: 13px;
   cursor: pointer;
 }

@@ -120,7 +120,7 @@
             })).join('')}</tr>`;
         }).join('')}</tbody></table>` : '<p class="pc-empty">当前范围暂无项目</p>';
     container.innerHTML = `<section class="pc-compare pc-${mode==='life'?'life':historical?'historical':'annual'} pc-${layout}" aria-label="项目对比">
-      <div class="pc-toolbar"><div class="pc-switch" role="group" aria-label="对比口径">
+      <div class="pc-toolbar"><div class="switch pc-switch" role="group" aria-label="对比口径">
         ${option('mode','annual',annualLabel,mode)}${option('mode','life','生命周期 BR',mode)}</div>
         <div class="pc-table-tools"><span class="pc-period">${esc(period)}</span></div></div>${table}</section>`;
     if (sorted.length) {

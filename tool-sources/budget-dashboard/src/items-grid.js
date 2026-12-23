@@ -89,11 +89,6 @@
     body.addEventListener('click', event => {
       const row = event.target.closest('tr[data-item-id]');
       if (!row || !body.contains(row)) return;
-      if (event.target.closest('.ig-detail-link')) {
-        event.stopPropagation();
-        view.onDetail?.(row.dataset.itemId);
-        return;
-      }
       if (!view.onItem) return;
       if (!event.target.closest('button')) {
         if (window.getSelection()?.type === 'Range') return;
@@ -202,12 +197,6 @@
       text.append(line);
     }
     nameWrap.append(text);
-    if (view.onDetail) {
-      const label = '查看' + item.name + '的明细';
-      const detail = makeButton('ig-detail-link', '明细', label);
-      detail.title = label;
-      nameWrap.append(detail);
-    }
     name.append(nameWrap);
     row.append(name);
     if (!view.singleProject) row.append(projectLabel(element('td', 'ig-project'), item));
@@ -307,14 +296,14 @@
   }
 
   function render(container, options) {
-    const { reader, year, itemIds, onItem, onDetail, selectedId, reset, singleProject, asOf, month, outlook, onSearch, categoryOf, showCategory } = options;
+    const { reader, year, itemIds, onItem, selectedId, reset, singleProject, asOf, month, outlook, onSearch, categoryOf, showCategory } = options;
     const mode = options.mode || 'annual';
     const scopeKey = JSON.stringify([year, itemIds ?? null, Boolean(singleProject), Boolean(showCategory)]);
-    const measureKey = JSON.stringify([mode, mode === 'month' ? month : null, asOf ?? null, Boolean(onItem), Boolean(onDetail), Boolean(outlook)]);
+    const measureKey = JSON.stringify([mode, mode === 'month' ? month : null, asOf ?? null, Boolean(onItem), Boolean(outlook)]);
     const previous = states.get(container);
     if (!reset && previous?.reader === reader && previous.scopeKey === scopeKey && container.contains(previous.root)) {
       const reload = previous.measureKey !== measureKey;
-      Object.assign(previous, { mode, month, asOf, onItem, onDetail, selectedId, measureKey, outlook, onSearch });
+      Object.assign(previous, { mode, month, asOf, onItem, selectedId, measureKey, outlook, onSearch });
       if (reload) {
         previous.columnKey = null;
         loadPage(previous);
@@ -323,7 +312,7 @@
       }
       return;
     }
-    const view = { reader, year, itemIds, singleProject, onItem, onDetail, selectedId, asOf,
+    const view = { reader, year, itemIds, singleProject, onItem, selectedId, asOf,
       month, mode, outlook, onSearch, categoryOf, showCategory, scopeKey, measureKey, page: 0, searchText: '', sort: null };
     states.set(container, view);
     mount(container, view);

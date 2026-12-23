@@ -23,9 +23,9 @@
   grid-template-columns: repeat(12, minmax(0, 1fr));
   gap: 2px;
   padding: 3px;
-  background: #f6f3ed;
-  border: 1px solid #e0dacf;
-  border-radius: 9px;
+  background: var(--wash);
+  border: 1px solid var(--line);
+  border-radius:var(--r-panel);
 }
 .mp-picker .mp-cell {
   position: relative;
@@ -39,7 +39,7 @@
   position: absolute;
   inset-inline-start: -1.5px;
   inset-block: 27%;
-  border-inline-start: 1px solid #d8d2c7;
+  border-inline-start: 1px solid var(--line);
 }
 .mp-picker .mp-cell input {
   position: absolute;
@@ -61,26 +61,26 @@
   padding-block: 8px;
   border: 1px solid transparent;
   border-radius: 6px;
-  color: #524e46;
+  color: var(--sub);
   font: 500 14px/20px var(--numbers, "Helvetica Neue", Arial, sans-serif);
   font-variant-numeric: tabular-nums lining-nums;
 }
 .mp-picker .mp-value b { font-weight: 550; }
 .mp-picker .mp-value small { font: 500 10px/1 system-ui, sans-serif; }
 .mp-picker input:checked + .mp-value {
-  background: #a95037;
-  color: #fffdf8;
-  border-color: #98462f;
+  background: var(--brand);
+  color: var(--surface);
+  border-color: var(--brand);
 }
 .mp-picker input:checked + .mp-value b { font-weight: 750; }
 .mp-picker input:focus-visible + .mp-value {
-  outline: 2px solid #233d35;
+  outline: 2px solid var(--ink);
   outline-offset: 1px;
 }
 @media (hover: hover) {
   .mp-picker .mp-cell:hover input:not(:checked) + .mp-value {
-    background: #e9e3d8;
-    color: #302e28;
+    background: var(--line);
+    color: var(--ink);
   }
 }
 @container (max-width: 629px) {

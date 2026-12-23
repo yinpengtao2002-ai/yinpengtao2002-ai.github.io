@@ -1,0 +1,23 @@
+.fm { position:relative; min-width:0; }
+.fm-toggle { display:flex; align-items:center; gap:8px; width:100%; min-height:36px; padding:5px 12px; border:1px solid var(--line); border-radius:var(--r-control); background:var(--surface); font-size:13px; white-space:nowrap; }
+.fm-toggle span { color:var(--mut); }
+.fm-toggle b { overflow:hidden; max-width:13em; font-weight:600; text-overflow:ellipsis; }
+.fm-toggle::after { content:""; flex:none; width:6px; height:6px; margin:-3px 0 0 auto; border:solid var(--mut); border-width:0 1.5px 1.5px 0; transform:rotate(45deg); }
+.fm-toggle:hover,.fm-open .fm-toggle { border-color:var(--pending); }
+.fm-active .fm-toggle { border-color:var(--brand); background:var(--brand-soft); }
+.fm-list { display:none; position:absolute; z-index:30; top:calc(100% + 5px); left:0; width:max-content; min-width:100%; max-width:min(320px,calc(100vw - 28px)); max-height:min(420px,60vh); overflow:auto; padding:5px; border:1px solid var(--line); border-radius:8px; background:var(--surface); box-shadow:0 10px 28px #24212024; }
+.fm-open .fm-list { display:grid; }
+.fm-list button { display:flex; align-items:center; justify-content:space-between; gap:20px; min-height:36px; padding:5px 10px 5px calc(10px + var(--depth) * 16px); border:0; border-radius:4px; background:none; font-size:13px; text-align:left; }
+.fm-list button:hover { background:var(--wash); }
+.fm-list button[aria-pressed=true] { background:var(--brand-soft); color:var(--brand); font-weight:600; }
+.fm-list small { flex:none; color:var(--mut); font-size:12px; font-weight:400; }
+@media (max-width:680px) {
+  .fm-toggle { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:0 4px; min-height:48px; padding:5px 9px; text-align:left; }
+  .fm-toggle span { grid-column:1; font-size:12px; line-height:1.3; }
+  .fm-toggle b { grid-column:1; line-height:1.4; }
+  .fm-toggle::after { grid-column:2; grid-row:1 / 3; }
+  .fm-list { min-width:200px; }
+  .fm-list button { min-height:42px; }
+  .fm:last-child:not(:first-child) .fm-list { left:auto; right:0; }
+  .fm:nth-child(2):not(:last-child) .fm-list { left:50%; transform:translateX(-50%); }
+}

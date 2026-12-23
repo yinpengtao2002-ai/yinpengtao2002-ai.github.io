@@ -45,12 +45,16 @@ async function run(b,w){
   assert.deepEqual(years[0],['年度','实际验收金额（万元）','验收笔数']);
   assert.equal(years.length,7);assert.deepEqual(years.find(x=>x[0]==='2026'),['2026','903',String(reference.length)]);
   await r.locator('#closeReference').click();
-  await p.locator('#itemGrid tr[data-item-id="I-01"] .ig-detail-link').click();
-  const d=p.locator('#budget-history-drawer');
-  assert.equal((await copy('条目月度验收')).length,13);
-  await d.getByRole('button',{name:'BR 明细',exact:true}).click();assert.equal((await copy('BR 明细')).length,35);
-  assert.equal(await d.locator('.bd-br-table tbody tr').count(),14);
-  await d.locator('.bd-br-table').scrollIntoViewIfNeeded();
+  // An item page lists its own records; the drawer is only for one BR or contract.
+  await p.locator('#itemGrid tr[data-item-id="I-01"] .ig-item-link').click();
+  await p.locator('#refNav').getByRole('button',{name:'BR 明细',exact:true}).click();
+  assert.equal((await copy('BR 履约明细')).length,35);
+  assert.equal(await p.locator('#records tbody tr').count(),20);
+  await p.locator('#records button.bd-br-code').first().click();
+  const d=p.locator('#budget-history-drawer');await d.waitFor();
+  assert.ok((await copy('BR 合同明细')).length>1);
+  await d.locator('.bd-crumb button').first().click();await d.waitFor({state:'hidden'});
+  assert.ok(await p.locator('#records').isVisible());
   assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true);
   assert.deepEqual(errors,[]);console.log('PASS offline',w,'px copied filtered, ordered, numeric tables');
  }finally{await p.close();}

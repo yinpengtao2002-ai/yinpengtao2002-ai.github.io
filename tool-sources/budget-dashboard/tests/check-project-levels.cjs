@@ -55,7 +55,11 @@ function fixture() {
   return snapshot;
 }
 
-const scopeButton = (page, name) => page.locator('#filters').getByRole('button', { name, exact: true });
+const projectOption = (page, name) => page.locator('#filters [aria-label="项目"] .fm-list button[aria-label="' + name + '"]');
+async function pickProject(page, name) {
+  await page.locator('#filters [aria-label="项目"] .fm-toggle').click();
+  await projectOption(page, name).click();
+}
 const yearButton = (page, year) => page.locator('#yearChoices').getByRole('button', { name: String(year), exact: true });
 const gridIds = page => page.locator('#itemGrid tbody tr[data-item-id]:visible')
   .evaluateAll(nodes => nodes.map(n => n.dataset.itemId).sort());
@@ -174,7 +178,7 @@ async function run(browser, url, width) {
 
     await projectRow('平台验证').getByRole('button',{name:'查看项目 平台验证',exact:true}).click();
     await scope(page,middle,'intermediate project');
-    await scopeButton(page,'道路验证').click();
+    await pickProject(page,'道路验证');
     await scope(page,leaf,'third-level project'); await drillActions(page,leaf); await reference(page,leaf,2026);
     const entry = page.locator('#itemGrid').getByRole('button',{name:'查看预算条目 道路数据采集',exact:true});
     await entry.click();
@@ -188,10 +192,10 @@ async function run(browser, url, width) {
     await visit('group=A','items');
     await scope(page,['R1','M1','F1'],'professional group'); await drillActions(page,['R1','M1','F1']);
     await reference(page,['R1','M1','F1'],2026);
-    await scopeButton(page,'平台总项目').click(); await scope(page,['R1','M1'],'group-filtered root');
-    await scopeButton(page,'平台验证').click(); await scope(page,['M1'],'parent with all descendant projects in another group');
+    await pickProject(page,'平台总项目'); await scope(page,['R1','M1'],'group-filtered root');
+    await pickProject(page,'平台验证'); await scope(page,['M1'],'parent with all descendant projects in another group');
     await reference(page,['M1'],2026);
-    assert.equal(await scopeButton(page,'道路验证').count(),0,'group filter still bounds the navigation');
+    assert.equal(await projectOption(page,'道路验证').count(),0,'group filter still bounds the navigation');
     await visit('group=B&project=R','items'); await scope(page,['L1','L2','S1'],'group-filtered descendants');
     await visit('project=F&year=2025','items'); await scope(page,['F1'],'independent project in a historical year',2025);
     assert.doesNotMatch(await page.locator('#itemGrid thead').innerText(),/余额|执行率/);
@@ -200,7 +204,7 @@ async function run(browser, url, width) {
     await visit('project=missing','items'); await scope(page,everyone,'unknown project resolves to department');
     await visit('flatFixture=1'); await scope(page,everyone,'department without groups or nesting');
     assert.equal(await page.locator('#filters').getByRole('group',{name:'专业组'}).count(),0);
-    await scopeButton(page,'平台总项目').click(); await scope(page,['R1'],'standalone project in flat source');
+    await pickProject(page,'平台总项目'); await scope(page,['R1'],'standalone project in flat source');
     await viewport(page,'ungrouped project');
     assert.deepEqual(errors, []);
     console.log('PASS', width + 'px', 'uniform department/group/project views, direct entries, cards, month, reference tabs, years and history');

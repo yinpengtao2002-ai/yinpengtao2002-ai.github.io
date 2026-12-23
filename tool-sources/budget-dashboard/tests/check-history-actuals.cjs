@@ -57,7 +57,7 @@ async function run(browser,width,legacyBudget){
     },raw);
     await p.goto(url+'?year=2025');await p.locator('#board').waitFor();
     await checkOverview(p);
-    const sections=['#metrics .annual','#rolling','#comparison .pc-table','#itemGrid .ig-table','#itemRollup'];
+    const sections=['#statement','#metrics .annual','#rolling','#comparison .pc-table','#itemGrid .ig-table','#itemRollup'];
     for(const selector of sections)assert.doesNotMatch(await p.locator(selector).innerText(),forbidden,selector);
     const byYear=y=>p.locator('#yearChoices').getByRole('button',{name:String(y),exact:true});
     const first=p.locator('#metrics .annual dd').first();
@@ -78,7 +78,8 @@ async function run(browser,width,legacyBudget){
     assert.deepEqual(departmentMonthItems.slice(1).map(row=>[row[0],Number(row.at(-1))]),[['i',5.678913],['j',1.00001]]);
     await p.locator('#itemMode').getByRole('button',{name:'年度验收',exact:true}).click();
     const projects=p.locator('#filters').getByRole('group',{name:'项目',exact:true});
-    await projects.getByRole('button',{name:'山原26B',exact:true}).click();
+    const pick=async name=>{await projects.locator('.fm-toggle').click();await projects.locator('.fm-list').getByRole('button',{name,exact:true}).click();};
+    await pick('山原26B');
     await p.locator('#itemGrid .ig-table').waitFor();
     assert.equal(amount(await first.getAttribute('title')),256789.38);
     for(const selector of ['#itemGrid .ig-table','#itemRollup'])assert.doesNotMatch(await p.locator(selector).innerText(),forbidden);
@@ -100,17 +101,16 @@ async function run(browser,width,legacyBudget){
     assert.deepEqual(s,{annual:Array(8).fill(null),actual:[266789.48,266789.48,3],plans:[true,true]});
     await p.locator('#rolling button.roll-month[data-item-month="12"]').click();
     assert.doesNotMatch(await p.locator('#itemRollup').innerText(),forbidden);
-    await p.locator('#items tr[data-item-id="i"] .ig-detail-link').click();
-    const drawer=p.locator('#budget-history-drawer');
-    assert.doesNotMatch(await drawer.locator('.bd-annual').innerText(),forbidden);
-    assert.match(await drawer.locator('.bd-annual').innerText(),/256,789.38/);
-    assert.doesNotMatch((await copy(drawer.locator('.bd-item-body')))[0].join(' '),forbidden);
-    await drawer.locator('[data-actual-year="2026"]').click();
-    assert.match(await drawer.locator('.bd-annual').innerText(),/验收预算/);
-    await drawer.locator('[data-actual-year="2025"]').click();
-    assert.doesNotMatch(await drawer.locator('.bd-annual').innerText(),forbidden);
-    await drawer.locator('.bd-close').click();
-    await projects.getByRole('button',{name:'全部',exact:true}).click();
+    // The item page carries the figures and the records of that item, opened on the month in view.
+    await p.locator('#items tr[data-item-id="i"] .ig-item-link').click();
+    const records=p.locator('#records');
+    assert.match(await records.locator('.note-strong').innerText(),/1 笔实际验收 · 合计 56,789.13 元/);
+    assert.doesNotMatch(await p.locator('#dashboardSurface').innerText(),forbidden);
+    assert.equal(amount(await first.getAttribute('title')),256789.38);
+    await byYear(2026).click();assert.match(await p.locator('#metrics .annual').innerText(),/验收预算/);
+    await byYear(2025).click();assert.doesNotMatch(await p.locator('#dashboardSurface').innerText(),forbidden);
+    await p.locator('#returnItems').click();
+    await pick('全部');
     await checkOverview(p);
     await p.locator('#itemMode').getByRole('button',{name:'年度验收',exact:true}).click();
     assert.deepEqual(await copy(p.locator('#itemGrid')),departmentItems,'Department item scope restored');

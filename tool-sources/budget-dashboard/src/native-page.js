@@ -14,12 +14,10 @@
   let compareAllLeaves = false, refTab = 'br', refMonth = null, refPage = 0;
   const referenceLedgers = {br: document.createElement('div'), contracts: document.createElement('div')};
   const params = new URLSearchParams(location.search);
-  const embed = params.get('embed') === 'dashboard';
-  if(embed)document.body.dataset.embed='dashboard';
   let sqlReader, yearOptions, model, receipts = [], reportIds = [], outlook = new Map(), outlookYear, idleBalances = new Map();
   const projectIndex = new Map(), itemIndex = new Map();
   let focusedItem = null, itemMode = 'annual', itemMonth = 1, directOnly = false;
-  let section = 'dashboard', itemOrigin = null;
+  let section = 'dashboard', itemOrigin = null, trendView = 'month';
 
   function button(label, selected, action) {
     const b = document.createElement('button');
@@ -87,39 +85,34 @@
     const ownerGroup=item?hierarchy.groupIdOf(owner):groupId;
     const ungrouped=item?ownerGroup==null:onlyUngrouped;
     const navigation=item?scopeModel(owner,ownerGroup,ungrouped):model;
-    const groups = [];
+    const keepItemScope=()=>{
+      if(item){projectId=owner;groupId=ownerGroup;onlyUngrouped=ungrouped && snapshot.groups.length>0;}
+    };
+    const menus = [];
     if (snapshot.groups.length) {
       const noGroup = Symbol('ungrouped');
-      const options = [[null,'全部'],...snapshot.groups.map(g=>[g.id,g.name])];
-      if(snapshot.projects.some(p=>hierarchy.groupIdOf(p.id)==null))options.push([noGroup,'未分组']);
-      groups.push(choices('专业组',options,ungrouped?noGroup:ownerGroup,g=>{
+      const options = [{value:null,label:'全部'},...snapshot.groups.map(g=>({value:g.id,label:g.name}))];
+      if(snapshot.projects.some(p=>hierarchy.groupIdOf(p.id)==null))options.push({value:noGroup,label:'未分组'});
+      menus.push({label:'专业组',options,selected:ungrouped?noGroup:ownerGroup,onChange:g=>{
         onlyUngrouped=g===noGroup;groupId=onlyUngrouped?null:g;selectProject(null);
-      }));
+      }});
     }
-    const path = owner==null ? [] : hierarchy.pathOf(owner);
-    const hasTree = snapshot.projects.some(p=>p.parentId!=null);
-    let parent = null, depth = 0;
-    while(true) {
-      const family=navigation.children(parent);
-      if(!family.length)break;
-      const label = depth===0 ? (hasTree?'一级项目':'项目') : (depth===1?'子项目':(depth+1)+'级项目');
-      const fallback = parent;
-      groups.push(choices(label,[[null,'全部'],...family.map(p=>[p.id,p.name,navigation.itemCount(p.id)])],path[depth]?.id??null,id=>{
-        if(item){groupId=ownerGroup;onlyUngrouped=ungrouped && snapshot.groups.length>0;}
-        selectProject(id??fallback);
-      }));
-      if(!path[depth])break;
-      parent=path[depth++].id;
-    }
+    const tree=[{value:null,label:'全部'}];
+    const walk=(parent,depth)=>{
+      for(const p of navigation.children(parent)){
+        tree.push({value:p.id,label:p.name,count:navigation.itemCount(p.id),depth});
+        walk(p.id,depth+1);
+      }
+    };
+    walk(null,0);
+    menus.push({label:'项目',options:tree,selected:owner??null,onChange:id=>{keepItemScope();selectProject(id);}});
     if(categories.length) {
       const counts=new Map();
       for(const id of scopeModel(owner,ownerGroup,ungrouped,null).itemIds)counts.set(categoryOf(id),(counts.get(categoryOf(id))||0)+1);
-      groups.push(choices('业务分类',[[null,'全部'],...categories.filter(tag=>counts.has(tag)||tag===category).map(tag=>[tag,categoryName(tag),counts.get(tag)||0])],category,tag=>{
-        if(item){projectId=owner;groupId=ownerGroup;onlyUngrouped=ungrouped && snapshot.groups.length>0;}
-        selectCategory(tag);
-      }));
+      menus.push({label:'业务分类',selected:category,onChange:tag=>{keepItemScope();selectCategory(tag);},
+        options:[{value:null,label:'全部'},...categories.filter(tag=>counts.has(tag)||tag===category).map(tag=>({value:tag,label:categoryName(tag),count:counts.get(tag)||0}))]});
     }
-    $('filters').replaceChildren(...groups);
+    BudgetFilterMenu.render($('filters'),menus);
   }
   function selectCategory(tag) {
     category=tag; selectProject(projectId);
@@ -130,7 +123,7 @@
     refMonth=null; refPage=0; render(); saveView('replaceState');
   }
   function viewState() {
-    return {section,projectId,groupId,onlyUngrouped,year,focusedItem,itemMode,itemMonth,directOnly,compareAllLeaves,category};
+    return {section,projectId,groupId,onlyUngrouped,year,focusedItem,itemMode,itemMonth,directOnly,compareAllLeaves,category,trendView};
   }
   function restoreView(state) {
     section=state.section || 'dashboard';
@@ -142,6 +135,7 @@
     if(Number.isInteger(state.itemMonth)&&state.itemMonth>=1&&state.itemMonth<=12)itemMonth=state.itemMonth;
     directOnly=Boolean(state.directOnly && projectId!=null); compareAllLeaves=Boolean(state.compareAllLeaves);
     category=categories.includes(state.category)?state.category:null;
+    trendView=state.trendView==='category'?'category':'month';
     itemOrigin=state.itemOrigin || null; refMonth=null; refPage=0;
   }
   function saveView(method) {
@@ -167,7 +161,7 @@
   }
   function jump(target,focus) {
     section=target;
-    const headings={dashboard:'dashboardTitle',items:'gridTitle',rolling:'rollingTitle',categories:'categoryTitle',comparison:'comparisonTitle'};
+    const headings={dashboard:'dashboardTitle',records:'recordsTitle',items:'gridTitle',rolling:'rollingTitle',categories:'categoryTitle',comparison:'comparisonTitle'};
     const block=target==='dashboard'?$('dashboardSurface'):$(target);
     const control=focus || $(headings[target]);
     if(control) {
@@ -191,7 +185,9 @@
   }
   function openItem(id) {
     if(!model.itemIds.includes(id))return;
-    saveView('replaceState'); focusedItem=id; refMonth=null; refPage=0;
+    saveView('replaceState'); focusedItem=id; refPage=0;
+    // The records below the figures open on what the register was showing.
+    refTab=itemMode==='month'?'records':'br'; refMonth=itemMode==='month'?itemMonth:null;
     render(); jump('dashboard'); saveView('pushState');
   }
   function returnToItems() {
@@ -200,8 +196,9 @@
     const name=[...$('itemGrid').querySelectorAll('tr[data-item-id]')].find(tr=>tr.dataset.itemId===id)?.querySelector('.ig-item-link');
     jump('items',name); saveView('pushState');
   }
-  function showItemDetail(id,mode=itemMode,month=itemMonth) {
-    BudgetDetail.open(id,year,undefined,undefined,undefined,{mode,month});
+  function showRecords(tab,month=null) {
+    refTab=tab; refMonth=month; refPage=0; renderReference();
+    jump('records');
   }
   function scopeName(id=projectId) {
     return id == null ? (snapshot.groups.find(g=>g.id===groupId)?.name || (onlyUngrouped?'未分组':snapshot.department.name))
@@ -215,12 +212,23 @@
   function planProgress(t) {
     const month=Number(snapshot.asOf.slice(5,7));
     const planned=sqlReader.rollingYear({year,itemIds:reportIds}).slice(0,month).map(row=>row.budget);
-    if(year!==Number(snapshot.asOf.slice(0,4)) || planned.some(value=>value==null))return {};
-    const plan=BudgetData.sumMoney(planned), gap=BudgetData.sumMoney([t.annualAccepted,-plan]);
-    if(!plan)return {};
-    const difference=gap===0?'<span>已验收与计划持平</span>':'<span>已验收'+(gap<0?'低于':'高于')+'计划 <b>'+amountCell(Math.abs(gap))+'</b></span>';
-    return {mark:t.annualBudget>0?plan/t.annualBudget:null,
-      note:'<p class="metric-note"><span>'+(month>1?'1–'+month+' 月累计计划':'1 月计划')+' <b>'+amountCell(plan)+'</b></span>'+difference+'</p>'};
+    if(year!==Number(snapshot.asOf.slice(0,4)) || planned.some(value=>value==null))return null;
+    const plan=BudgetData.sumMoney(planned);
+    return plan?{plan,gap:BudgetData.sumMoney([t.annualAccepted,-plan]),label:month>1?'1–'+month+' 月累计计划':'1 月计划'}:null;
+  }
+  // The two answers people open the board for: pace against plan, and where the year ends.
+  function renderStatement(t,progress) {
+    const amount=value=>value<100?'<b>'+exact(value)+'</b>':'<b>'+amountCell(value)+'</b> 万元';
+    const parts=[];
+    if(year<Number(snapshot.asOf.slice(0,4)))parts.push(year+' 年实际验收 '+amount(t.annualAccepted));
+    else {
+      if(progress)parts.push(progress.gap===0?'已验收与计划持平':
+        '<span'+(progress.gap<0?' class="alert"':'')+'>已验收比计划'+(progress.gap<0?'少 ':'多 ')+amount(Math.abs(progress.gap))+'</span>');
+      const left=t.yearSurplus;
+      parts.push(left==null?'全年预计待补全':left===0?'全年预计与预算持平':
+        '<span'+(left<0?' class="alert"':'')+'>'+(left<0?'全年预计超出预算 ':'年末预计剩余 ')+amount(Math.abs(left))+'</span>');
+    }
+    $('statement').innerHTML=parts.join('，');
   }
   function idleNote() {
     const ids=new Set(reportIds);
@@ -240,57 +248,47 @@
     $('returnItems').hidden=!item;
     $('items').hidden=Boolean(item);
     $('comparison').hidden=Boolean(item);
+    $('records').hidden=!item;
+    $('openReference').hidden=Boolean(item);
+    // An item shows its records on the page; a wider scope keeps them in the dialog.
+    const home=item?$('recordsMount'):$('referenceShell');
+    if($('refNav').parentNode!==home)home.append($('refNav'),$('refContent'));
     const itemGroup=item?snapshot.groups.find(g=>g.id===hierarchy.groupIdOf(item.projectId))?.name:'';
     const path=item?[itemGroup,scopeName(item.projectId)].filter(Boolean).join(' / ')+(categoryOf(item.id)?' · '+categoryOf(item.id):''):scopeTitle();
     $('dashboardScope').innerHTML='<span>'+esc(path)+'</span><span>'+year+' 年度</span>'+
-      (item?'<span>预算条目'+(itemMode==='month'?' · '+itemMonth+' 月':itemMode==='life'?' · 生命周期 BR':'')+'</span>':'<span><button type="button" class="scope-directory">'+model.itemIds.length+' 个预算条目 <i aria-hidden="true">↓</i></button></span>');
-    $('referenceLabel').textContent=item?'条目明细':'备查明细';
-    $('openReference').setAttribute('aria-controls',item?'budget-history-drawer':'reference');
-    const icons={
-      annual:'<rect x="3" y="5" width="14" height="12" rx="2"/><path d="M6 3v4m8-4v4M3 9h14m-10 4h3"/>',
-      lifetime:'<path d="M3 6.5h5l1.6 2h7.4v7a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 3 15.5zM5 6V4h9l2 2"/>'
-    };
-    function card(type,title,date,values,rateLabel,rate,foot,{note='',mark=null}={}) {
-      const figures=values.map(([label,value],index)=>{
-        if(index>0)return '<div class="metric-detail"><dt>'+label+'</dt><dd>'+amountCell(value)+'</dd></div>';
-        const [whole,fraction]=money(value).split('.');
-        return '<div class="metric-balance"><dt>'+label+'</dt><dd title="'+exact(value)+'">'+whole+(fraction?'<small>.'+fraction+'</small>':'')+'</dd></div>';
-      }).join('');
-      const width=rate==null?0:Math.max(0,Math.min(100,rate*100));
-      const rateLine=rateLabel?'<div class="metric-rate"><span>'+rateLabel+'</span><span class="track" aria-hidden="true"><i style="width:'+width+'%"></i>'+(mark==null?'':'<b style="left:'+Math.max(0,Math.min(100,mark*100))+'%"></b>')+'</span><strong>'+percent(rate)+'</strong></div>':'';
-      return '<section class="scope-card '+type+(rateLabel?'':' historical-year')+'"><header class="scope-header"><h2><svg viewBox="0 0 20 20" aria-hidden="true" focusable="false">'+icons[type]+'</svg>'+title+'</h2><small>'+date+' · 万元</small></header>'+
-        '<dl class="metric-values">'+figures+'</dl>'+rateLine+note+'<p class="scope-foot"><span>'+foot+'</span><button type="button" data-card-items="'+(type==='annual'?'annual':'life')+'">'+(item?'查看明细':'查看条目')+' <span aria-hidden="true">↘</span></button></p></section>';
-    }
+      (item?'':'<span><button type="button" class="scope-directory">'+model.itemIds.length+' 个预算条目 <i aria-hidden="true">↓</i></button></span>');
     const historical=year<Number(snapshot.asOf.slice(0,4));
-    const annualCard=historical
-      ? card('annual','年度实际验收',year+' 年',[['累计验收金额',t.annualAccepted]],null,null,t.acceptedCount+' 笔实际验收')
-      : card('annual','年度预算执行',year+' 年',[['可验收余额',t.annualRemaining],['年度验收预算',t.annualBudget],['本年已验收',t.annualAccepted]],'预算执行率',t.annualRate,t.acceptedCount+' 笔实际验收',planProgress(t));
+    const progress=historical?null:planProgress(t);
+    renderStatement(t,progress);
+    const width=value=>Math.max(0,Math.min(100,value*100))+'%';
+    const rateLine=(label,rate,track)=>'<div class="metric-rate"><span>'+label+'</span><span class="track" aria-hidden="true">'+track+'</span><strong>'+percent(rate)+'</strong></div>';
+    function card(type,title,date,values,rate,foot,note='') {
+      const figures=values.map(([label,value,key],index)=>{
+        const name=(key?'<i class="'+key+'"></i>':'')+label;
+        if(index>0)return '<div class="metric-detail"><dt>'+name+'</dt><dd>'+amountCell(value)+'</dd></div>';
+        const [whole,fraction]=money(value).split('.');
+        return '<div class="metric-balance"><dt>'+name+'</dt><dd title="'+exact(value)+'">'+whole+(fraction?'<small>.'+fraction+'</small>':'')+'</dd></div>';
+      }).join('');
+      return '<section class="scope-card '+type+'"><header class="scope-header"><h2>'+title+'</h2><small>'+date+' · 万元</small></header>'+
+        '<dl class="metric-values">'+figures+'</dl>'+rate+note+'<p class="scope-foot"><span>'+foot+'</span><button type="button" data-card-items="'+(type==='annual'?'annual':'life')+'">'+(item?'查看明细':'查看条目')+' <span aria-hidden="true">↓</span></button></p></section>';
+    }
+    let annualCard;
+    if(historical)annualCard=card('annual','年度实际验收',year+' 年',[['累计验收金额',t.annualAccepted]],'',t.acceptedCount+' 笔实际验收');
+    else {
+      // One bar for the year: accepted, still expected, and the plan to date as a mark.
+      const span=Math.max(t.annualBudget||0,t.yearForecast??0,t.annualAccepted);
+      const pending=t.yearForecast==null?0:Math.max(0,BudgetData.sumMoney([t.yearForecast,-t.annualAccepted]));
+      const track=span?'<i style="width:'+width(t.annualAccepted/span)+'"></i>'+(pending?'<em style="width:'+width(pending/span)+'"></em>':'')+
+        (progress?'<b style="left:'+width(progress.plan/span)+'"></b>':'')+(span>t.annualBudget?'<u style="left:'+width(t.annualBudget/span)+'"></u>':''):'';
+      annualCard=card('annual','年度预算执行',year+' 年',[['可验收余额',t.annualRemaining],['年度验收预算',t.annualBudget],['本年已验收',t.annualAccepted,'key-actual'],['全年预计',t.yearForecast,'key-forecast']],
+        rateLine('预算执行率',t.annualRate,track),t.acceptedCount+' 笔实际验收',progress?'<p class="metric-note"><span class="key-plan">'+progress.label+' <b>'+amountCell(progress.plan)+'</b></span></p>':'');
+    }
     $('metrics').innerHTML=annualCard+
-      card('lifetime',item?'条目生命周期 BR':'项目生命周期 BR','截至 '+snapshot.asOf.replaceAll('-','.'),[['可打 BR 余额',t.lifeAvailable],['生命周期额度',t.lifeBrLimit],['累计净占用',t.lifeCommitted]],'BR 占用率',t.lifeBrRate,'累计 '+t.lifeBrCount+' 笔 BR · 登记 '+money(t.lifeBrAmount)+' 万元'+(t.lifeReleased?' · 已释放 '+money(t.lifeReleased)+' 万元':'')+(item && t.lifeBrLimit==null?' · 条目额度未单列':''),{note:idleNote()});
+      card('lifetime',item?'条目生命周期 BR':'项目生命周期 BR','截至 '+snapshot.asOf.replaceAll('-','.'),[['可打 BR 余额',t.lifeAvailable],['生命周期额度',t.lifeBrLimit],['累计净占用',t.lifeCommitted]],
+        rateLine('BR 占用率',t.lifeBrRate,t.lifeBrRate==null?'':'<i style="width:'+width(t.lifeBrRate)+'"></i>'),
+        '累计 '+t.lifeBrCount+' 笔 BR · 登记 '+money(t.lifeBrAmount)+(t.lifeReleased?' · 已释放 '+money(t.lifeReleased):'')+(item && t.lifeBrLimit==null?' · 条目额度未单列':''),idleNote());
   }
-  function annualForecastSummary(total, budget) {
-    const difference = total == null ? null : BudgetData.sumMoney([total, -budget]);
-    let position = 'unknown', gap = '全年预计待补全';
-    if (difference != null) {
-      position = difference > 0 ? 'over' : difference < 0 ? 'under' : 'equal';
-      const label = {over:'预计超出年度预算',under:'预计年末预算余量',equal:'预计与年度预算持平'}[position];
-      const value = Math.abs(difference);
-      const amount = value < 100 ? '<strong>'+exact(value)+'</strong>' : '<strong>'+amountCell(value)+'</strong> 万元';
-      gap = position === 'equal' ? label : label+' '+amount;
-    }
-    const scale = Math.max(budget,total ?? 0);
-    let track = '';
-    if (scale > 0 && total != null) {
-      const width = value => 100 * value / scale + '%';
-      track = '<div class="roll-year-track" aria-hidden="true"><i style="width:'+width(total)+
-        '"></i><span style="width:'+width(budget)+'"></span>'+
-        (difference > 0 ? '<b style="left:'+width(budget)+';width:'+width(difference)+'"></b>' : '')+'</div>';
-    }
-    return '<div class="roll-year-summary" data-position="'+position+'"><div class="roll-year-facts">'+
-      '<span class="roll-year-limit">年度验收预算 <strong>'+amountCell(budget)+'</strong> 万元</span>'+
-      '<span class="roll-year-gap">'+gap+'</span></div>'+track+'</div>';
-  }
-  function monthlyBoard(annualBudget) {
+  function monthlyBoard() {
     const raw = sqlReader.rollingYear({year,itemIds:reportIds});
     const {months:rows,total,historical} = BudgetData.monthlyReport(raw,year,snapshot.asOf);
     const fields = [];
@@ -300,8 +298,7 @@
     const current = rows.find(row=>row.period==='current');
     const title=historical?'月度实际验收':'月度滚动预算';
     $('rollingTitle').textContent=title;
-    $('rollingCaption').textContent = (focusedItem?itemIndex.get(focusedItem).name:scopeTitle())+' · '+year+' 年 1–12 月';
-    $('rollingTotal').innerHTML = '<span>'+(historical?'全年已验收':'全年预计验收')+'</span><div><b>'+money(total)+'</b><small>万元</small></div>';
+    $('rollingCaption').textContent = (focusedItem?itemIndex.get(focusedItem).name:scopeTitle())+' · '+year+' 年 1–12 月 · '+(historical?'全年已验收 ':'全年预计验收 ')+(total==null?'待补全':money(total)+' 万元');
 
     const scale = BudgetCups.scale(rows);
     const bars = BudgetCups.render(rows,scale);
@@ -314,11 +311,9 @@
     }).join('');
     const legend = '<div class="legend cup-legend">'+
       (fields.some(([key])=>key==='actual')?'<span><i class="actual-key"></i>已验收</span>':'')+
-      (!historical?'<span><i class="forecast-key"></i>'+(current?'预计待验收':'预计验收')+'</span>':'')+'</div>';
-    const currentNote = current ? '<div class="roll-current-gap"><span>'+current.month+' 月预计待验收</span> '+
-      (current.forecast==null?'待补全':'<strong>'+amountCell(current.forecast)+'</strong> 万元')+'</div>' : '';
+      (!historical?'<span><i class="forecast-key"></i>'+(current?'预计待验收（'+current.month+' 月 '+money(current.forecast)+'）':'预计验收')+'</span>':'')+'</div>';
     const chart = '<div class="roll-plot"><div class="roll-keyline">'+legend+'<div class="roll-tools"><span class="roll-axis-unit">万元</span></div></div>'+
-      '<div class="roll-bars"><div class="roll-axis-column">'+BudgetCups.axis(scale)+'<span class="cup-month-label">月</span></div>'+monthColumns+'</div>'+currentNote+'</div>';
+      '<div class="roll-bars"><div class="roll-axis-column">'+BudgetCups.axis(scale)+'<span class="cup-month-label">月</span></div>'+monthColumns+'</div></div>';
 
     const cell = (row,field) => {
       if (!applicable(row,field)) return '';
@@ -330,7 +325,7 @@
     const body = fields.map(([key,label])=>'<tr class="cup-row-'+key+'"><th scope="row">'+label+'</th>'+rows.map(row=>'<td'+(row===current?' class="now"':'')+'>'+cell(row,key)+'</td>').join('')+'</tr>').join('');
     const mobileBody = rows.map(row=>'<tr'+(row===current?' class="current"':'')+'><th scope="row">'+row.month+' 月</th>'+fields.map(([key])=>'<td>'+cell(row,key)+'</td>').join('')+'</tr>').join('');
     const tableLabel = esc(year+' 年逐月'+fields.map(([,label])=>label).join('与')+'，万元');
-    $('monthlyView').innerHTML = (historical?'':annualForecastSummary(total,annualBudget))+chart+
+    $('monthlyView').innerHTML = chart+
       '<table class="month-grid" aria-label="'+tableLabel+'"><colgroup><col class="roll-label-column"><col span="12"></colgroup><thead><tr><th scope="col"><span class="roll-sr">月份</span></th>'+header+'</tr></thead><tbody>'+body+'</tbody></table>'+
       '<table class="simple-table month-mobile" aria-label="'+tableLabel+'"><thead><tr><th scope="col">月份</th>'+fields.map(([,label])=>'<th scope="col">'+label+'</th>').join('')+'</tr></thead><tbody>'+mobileBody+'</tbody></table>'+
       (rows.some(row=>fields.some(([key])=>applicable(row,key)&&row[key]==null))?'<p class="unknown-note">— 表示该月金额待补全。</p>':'');
@@ -357,8 +352,14 @@
       const t=withOutlook(sqlReader.annualTotals({year,itemIds}),itemIds);
       return {tag,name:categoryName(tag),count:itemIds.length,actual:t.annualAccepted,forecast:t.yearForecast,budget:t.annualBudget};
     }).filter(Boolean);
-    $('categories').hidden=rows.length<2;
-    if(rows.length<2)return;
+    const available=rows.length>1, shown=available&&trendView==='category';
+    $('categories').hidden=!shown; $('rolling').hidden=shown;
+    $('trendTabs').hidden=!available;
+    $('trendTabs').replaceChildren(...(available?[choices('图表口径',[['month','按月'],['category','按分类']],trendView,next=>{
+      trendView=next; renderCategories(); saveView('replaceState');
+      $('trendTabs').querySelector('[aria-pressed=true]').focus({preventScroll:true});
+    },true)]:[]));
+    if(!available)return;
     const title=historical?'业务分类实际验收':'业务分类预算执行';
     $('categoryTitle').textContent=title;
     $('categoryCaption').textContent=scopeName()+' · '+year+' 年 · '+rows.length+' 个分类';
@@ -429,7 +430,7 @@
     }});
   }
   function commonLedger(kind,status) {
-    return {kind,status,snapshot,year,embedded:true,itemIds:reportIds,projectIds:model.projectIds,onItem:(id,br,receipt,contract)=>BudgetDetail.open(id,year,br,receipt,contract)};
+    return {kind,status,snapshot,year,embedded:true,itemIds:reportIds,projectIds:model.projectIds,onItem:(id,br,receipt,contract)=>BudgetDetail.open(id,year,br,receipt,contract,{fromItem:id===focusedItem})};
   }
   function renderItems(reset=false) {
     for(const bar of $('monthlyView').querySelectorAll('.roll-month')) {
@@ -458,7 +459,7 @@
     BudgetItemGrid.render($('itemGrid'),{reader:sqlReader,year,itemIds:ids,scopeLabel:scopeTitle(),categoryOf:categories.length?id=>categoryName(categoryOf(id)):null,showCategory:categories.length>0&&category==null,
       singleProject:owners.size===1&&owners.has(projectId),
       mode:itemMode,month:itemMonth,asOf:snapshot.asOf,selectedId:focusedItem,reset,outlook:annualOutlook,
-      onSearch:()=>renderRollup(ids),onItem:openItem,onDetail:id=>showItemDetail(id)});
+      onSearch:()=>renderRollup(ids),onItem:openItem});
     renderRollup(ids);
   }
   function renderRollup(scopeIds) {
@@ -478,6 +479,7 @@
         ? [['全年已验收',t.annualAccepted]]
         : [['年度验收预算',t.annualBudget],['本年已验收',t.annualAccepted],...(t.yearForecast==null?[]:[['全年预计',t.yearForecast],['年末余量',t.yearSurplus]])];
     }
+    $('itemRollup').hidden=itemMode==='annual'&&!searched&&!directOnly;
     $('itemRollup').innerHTML='<span class="rollup-label">'+(searched?'搜索结果合计（'+ids.length+' 条）':'范围合计')+'</span>'+metrics.map(([name,val])=>'<span>'+name+' <b>'+amountCell(val)+'</b></span>').join('');
   }
   function render(resetItems=false) {
@@ -489,11 +491,11 @@
     renderFilters();
     const totals=BudgetData.summarize(snapshot,focusedItem?{year,itemIds:reportIds,scope:'items'}:model.options);
     const annual=sqlReader.annualTotals({year,itemIds:reportIds});
-    renderSummary({...totals,...annual}); monthlyBoard(annual.annualBudget);
+    renderSummary(withOutlook({...totals,...annual},reportIds)); monthlyBoard();
     renderCategories();
     if(!focusedItem)renderComparison();
     renderItems(resetItems);
-    if($('reference').open)renderReference();
+    if($('reference').open||focusedItem)renderReference();
     if(groupName && !focused.isConnected) {
       const next=[...$('dashboardSurface').querySelectorAll('[role=group]')].find(node=>node.getAttribute('aria-label')===groupName);
       [...next?.querySelectorAll('button')||[]].find(b=>b.textContent===label)?.focus({preventScroll:true});
@@ -519,7 +521,7 @@
     const result=document.createElement('div');
     result.innerHTML='<p class="note-strong">'+matches.length+' 笔实际验收 · 合计 '+fullYuan.format(BudgetData.sumMoney(matches.map(r=>r.amount)))+' 元</p>'+(part.length?
       '<table class="simple-table ref-receipts"><thead><tr><th>验收记录 / 条目</th><th class="extra-col">BR 编号</th><th>验收日期</th><th>金额（元）</th></tr></thead><tbody>'+part.map((r,i)=>'<tr><td><button class="text-link" type="button" data-receipt-index="'+i+'">'+esc(r.id)+'</button><small class="subline">'+esc(r.project.name)+' / '+esc(r.item.name)+'</small></td><td class="extra-col">'+esc(r.br.id)+'</td><td class="date-cell">'+esc(r.date)+'</td><td class="numeric">'+fullYuan.format(r.amount)+'</td></tr>').join('')+'</tbody></table>':'<p class="empty">该期间暂无验收记录</p>');
-    for(const b of result.querySelectorAll('[data-receipt-index]'))b.onclick=()=>{const r=part[Number(b.dataset.receiptIndex)];BudgetDetail.open(r.item.id,year,r.br.id,r.id,r.contract.id)};
+    for(const b of result.querySelectorAll('[data-receipt-index]'))b.onclick=()=>{const r=part[Number(b.dataset.receiptIndex)];BudgetDetail.open(r.item.id,year,r.br.id,r.id,r.contract.id,{fromItem:r.item.id===focusedItem})};
     if(matches.length){
       const summary=result.querySelector('.note-strong');
       summary.classList.add('table-actions');
@@ -581,22 +583,25 @@
     const mark=event.target.closest('button[data-item-month]');
     if(mark) {
       const month=Number(mark.dataset.itemMonth);
-      if(focusedItem)showItemDetail(focusedItem,'month',month);
+      if(focusedItem){itemMode='month';itemMonth=month;renderItems();showRecords('records',month);}
       else openItems('month',{month,from:'rolling',label:'返回 '+month+' 月图表',selector:{month}});
       return;
     }
     const b=event.target.closest('button[data-month]');
     if(!b)return;
+    if(focusedItem){showRecords('records',Number(b.dataset.month));return;}
     refTab='records';refMonth=Number(b.dataset.month);refPage=0;
     renderReference();BudgetOverlay.open($('reference'));
   });
   $('metrics').onclick=event=>{
     if(event.target.closest('[data-idle-br]')){
-      refTab='br';renderReference('有结余');BudgetOverlay.open($('reference'));return;
+      refTab='br';renderReference('有结余');
+      if(focusedItem)jump('records');else BudgetOverlay.open($('reference'));
+      return;
     }
     const mode=event.target.closest('[data-card-items]')?.dataset.cardItems;
     if(!mode)return;
-    if(focusedItem)showItemDetail(focusedItem,mode);
+    if(focusedItem)showRecords(mode==='life'?'br':'records');
     else openItems(mode,{label:mode==='life'?'返回生命周期 BR':'返回年度验收',selector:{card:mode}});
   };
   $('dashboardScope').onclick=event=>{if(event.target.closest('button'))openItems('annual');};
@@ -615,7 +620,6 @@
     jump(from,target); saveView('pushState');
   };
   $('openReference').onclick=()=>{
-    if(focusedItem){showItemDetail(focusedItem);return;}
     renderReference();BudgetOverlay.open($('reference'));
   };
   $('closeReference').onclick=()=>$('reference').close();
@@ -641,16 +645,17 @@
       category=categories.includes(params.get('category'))?params.get('category'):null;
       const requestedYear=Number(params.get('year'));
       if(yearOptions.years.includes(requestedYear))year=requestedYear;
-      $('baseTitle').textContent=snapshot.department.name+' · 预算管理';$('source').textContent=window.CircleBudgetReader?reader.source?.name||'Circle':'模拟数据';
+      $('source').textContent=window.CircleBudgetReader?reader.source?.name||'Circle':'模拟数据';
       $('asOf').textContent='截至 '+snapshot.asOf.replaceAll('-','.');
-      $('embedStamp').textContent=$('source').textContent+' · '+$('asOf').textContent;
       const anchor=location.hash.slice(1);
       section=['rolling','categories','comparison','items'].includes(anchor)?anchor:params.get('view')==='items'?'items':'dashboard';
+      if(section==='categories')trendView='category';
       if(['life','month'].includes(params.get('mode')))itemMode=params.get('mode');
       const requestedMonth=Number(params.get('month'));
       if(Number.isInteger(requestedMonth)&&requestedMonth>=1&&requestedMonth<=12)itemMonth=requestedMonth;
       directOnly=projectId!=null&&params.get('direct')==='1';
       focusedItem=itemIndex.has(params.get('item'))?params.get('item'):null;
+      if(focusedItem&&itemMode==='month'){refTab='records';refMonth=itemMonth;}
       if(history.state?.budgetBoard)restoreView(history.state);
       $('board').hidden=false;render();$('loadStatus').hidden=true;
       if(section!=='dashboard')jump(section);

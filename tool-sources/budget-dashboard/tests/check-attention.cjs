@@ -47,10 +47,13 @@ async function run(b, base, width) {
   assert.equal(cents(f.idle), cents(f.rest), 'idle balances close the lifetime commitment');
 
   // Cards state the plan and the idle balance.
-  const annual = p.locator('#metrics .annual .metric-note b'), life = p.locator('#metrics .lifetime .metric-note');
+  const annual = p.locator('#metrics .annual .metric-note b'), lead = p.locator('#statement'), life = p.locator('#metrics .lifetime .metric-note');
   assert.equal(number(await annual.nth(0).innerText()), Math.round(f.plan / 100) / 100);
-  assert.equal(number(await annual.nth(1).innerText()), Math.round((f.plan - f.t.annualAccepted) / 100) / 100);
-  assert.match(await p.locator('#metrics .annual .metric-note').innerText(), /低于计划/);
+  // The headline answers pace and year-end; only the shortfall is marked as a warning.
+  const answers = (await lead.locator('b').allInnerTexts()).map(number);
+  assert.deepEqual(answers, [Math.round((f.plan - f.t.annualAccepted) / 100) / 100, Math.round((f.t.annualBudget - f.all) / 100) / 100]);
+  assert.match(await lead.innerText(), /^已验收比计划少 .*，年末预计剩余 /);
+  assert.equal(await lead.locator('.alert').count(), 1);
   assert.equal(number(await life.locator('b').innerText()), Math.round(f.idle / 100) / 100);
   await life.locator('[data-idle-br]').click();
   const ref = p.locator('#reference');
@@ -72,7 +75,7 @@ async function run(b, base, width) {
   await p.locator('#openReference').click();
   await p.evaluate(() => {
     document.getElementById('closeReference').click();
-    setTimeout(() => document.querySelector('#filters [aria-label="一级项目"] button:nth-child(2)').click());
+    setTimeout(() => document.querySelector('#filters [aria-label="项目"] .fm-list button:nth-child(2)').click());
   });
   await p.waitForURL(/project=/);
   await p.locator('#metrics [data-card-items=life]').click();
@@ -131,10 +134,10 @@ async function run(b, base, width) {
   await p.locator('#returnItems').click();
   assert.match(await rollup.innerText(), /搜索结果合计（2 条）/);
   await grid.locator('.ig-search').fill('');
-  assert.match(await rollup.innerText(), /范围合计/);
+  assert.equal(await rollup.isVisible(), false, 'the full-scope total stays on the cards');
 
   // Panels keep their order whichever way the items are opened.
-  const order = () => p.locator('.report-column > *').evaluateAll(nodes => nodes.map(n => n.id));
+  const order = () => p.locator('#dashboardSurface > *').evaluateAll(nodes => nodes.map(n => n.id));
   const before = await order();
   await p.locator('.roll-month[data-item-month="3"]').click();
   assert.deepEqual(await order(), before);
