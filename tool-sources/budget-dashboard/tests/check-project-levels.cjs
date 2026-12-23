@@ -123,6 +123,8 @@ async function reference(page, ids, year) {
   assert.deepEqual(years, [[2026,2*sumWeights(ids),ids.length],[2025,1.5*sumWeights(ids),ids.length]],'annual history uses scoped receipts');
   await page.keyboard.press('Escape');
   await dialog.waitFor({state:'hidden'});
+  // Closing also steps back over the dialog's history entry; let that finish before navigating.
+  await page.waitForFunction(() => !history.state?.overlay);
 }
 
 async function viewport(page, stage) {
