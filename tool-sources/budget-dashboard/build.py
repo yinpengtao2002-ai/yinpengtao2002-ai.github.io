@@ -12,7 +12,7 @@ STYLES = (
     "month-picker.css", "year-picker.css", "budget-copy.css",
 )
 SCRIPTS = (
-    "vendor/sql-asm.js", "data.js", "sql-reader.js", "budget-copy.js",
+    "vendor/sql-asm.js", "data.js", "sql-reader.js", "overlay.js", "budget-copy.js",
     "br-directory.js", "detail.js", "ledger-native.js", "comparison-native.js",
     "items-grid.js", "monthly-cups.js", "month-picker.js", "year-picker.js",
     "native-page.js",

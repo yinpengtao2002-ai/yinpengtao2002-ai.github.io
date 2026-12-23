@@ -92,7 +92,7 @@
 .bd-row-value { display: grid; align-content: center; justify-items: end; gap: 3px; min-width: 0; text-align: right; }
 .bd-row-value > small { font-size: 11px; }
 .bd-row-value b { font-weight: 600; font-size: 14px; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
-.bd-row-value b small, .bd-event b small { font-size: 10px; color: var(--bd-muted); font-weight: 400; }
+.bd-row-value b small, .bd-event b small { font-size: 11px; color: var(--bd-muted); font-weight: 400; }
 .bd-arrow { display: inline-flex; color: #7b8074; flex-shrink: 0; }
 #budget-history-drawer .bd-arrow svg { width: 13px; height: 13px; }
 .bd-pager { display: flex; align-items: center; gap: 7px; margin-top: 12px; }
@@ -141,7 +141,7 @@
   .bd-intro { padding: 21px 18px 19px; }
   .bd-section { padding: 16px 18px max(28px,env(safe-area-inset-bottom)); }
   .bd-keyfigures > div { padding: 0 4px 0 8px; }
-  .bd-row-main small { font-size: 10px; }
+  .bd-row-main small { font-size: 11px; }
   #budget-history-drawer .bd-row { display: grid; grid-template-columns: minmax(0,1fr) 14px; gap: 8px 6px; }
   .bd-row-main { grid-column: 1; grid-row: 1; }
   .bd-row > .bd-arrow { grid-column: 2; grid-row: 1; align-self: center; }
@@ -181,15 +181,16 @@
   font:550 12px/1.4 ui-monospace,'SFMono-Regular',Consolas,monospace; text-decoration:underline;
   text-decoration-color:#c1ccc0; text-underline-offset:3px; text-align:left; overflow-wrap:anywhere; max-width:100%;
 }
-.bd-br-table .bd-br-secondary { display:block; margin-top:2px; color:var(--bd-muted); font-size:10.5px; font-weight:400; line-height:1.45; }
+.bd-br-table .bd-br-secondary { display:block; margin-top:2px; color:var(--bd-muted); font-size:11px; font-weight:400; line-height:1.45; }
 .bd-br-table tfoot :is(th,td) { background:#f0f2e9; color:var(--bd-ink); font-size:12px; font-weight:600; }
 .bd-count-mobile { display:none; }
 @media(max-width:560px){
   .bd-br-table colgroup, .bd-br-table .bd-count-col { display:none; }
   .bd-br-table tr>th:first-child { width:31%; }
   .bd-br-table :is(th,td) { padding:6px 3px; }
-  .bd-br-table thead th { font-size:10px; }
+  .bd-br-table thead th { font-size:11px; }
+  .bd-br-idle [data-amount="signed"] { display:none; }
   .bd-br-table tbody td { font-size:12px; }
   .bd-br-table button.bd-br-code, #budget-history-drawer .bd-br-table .bd-br-code { font-size:11px; }
-  .bd-count-mobile { display:block; color:var(--bd-muted); font-size:10px; font-weight:400; }
+  .bd-count-mobile { display:block; color:var(--bd-muted); font-size:11px; font-weight:400; }
 }

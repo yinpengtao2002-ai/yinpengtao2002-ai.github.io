@@ -51,6 +51,13 @@
   border-block-color:var(--ig-line); background:#f3f4ee; color:#5e6960; font-size:12px; font-weight:550;
   white-space:nowrap;
 }
+.ig-sort { display:inline-flex; align-items:baseline; gap:3px; padding:2px 0; border:0; border-radius:2px; background:transparent; color:inherit; font:inherit; text-align:inherit; cursor:pointer; }
+.ig-sort i { flex:none; font-size:11px; font-style:normal; color:#6f786f; }
+.ig-sort:hover, th[aria-sort] .ig-sort { color:var(--ig-ink); }
+th[aria-sort] .ig-sort { font-weight:650; }
+th[aria-sort] .ig-sort i { color:#a95037; }
+.ig-table[data-measure-count="5"] .ig-name-col { width:27%; }
+.ig-table[data-measure-count="5"] .ig-project-col { width:14%; }
 .ig-table .ig-number-head, .ig-table td.ig-money { text-align:right; }
 .ig-table tbody tr.ig-clickable { cursor:pointer; }
 .ig-table tbody tr.ig-clickable:hover, .ig-table tbody tr[data-item-id]:focus-within { background:#f5f7f1; }
@@ -74,10 +81,14 @@
 .ig-project { overflow:hidden; white-space:nowrap; text-overflow:ellipsis; color:var(--ig-muted); }
 .ig-sop { display:inline-block; padding-left:.24em; font-size:.92em; letter-spacing:.025em; }
 .ig-table td.ig-money { color:#303d35; overflow-wrap:anywhere; }
-.ig-table td:is([data-field="annualRemaining"],[data-field="lifeAvailable"],[data-field="expected"]) { color:#233d35; font-weight:550; }
+.ig-table td:is([data-field="annualRemaining"],[data-field="lifeAvailable"],[data-field="expected"],[data-field="yearSurplus"]) { color:#233d35; font-weight:550; }
 .ig-table td.ig-money.ig-negative { color:#a95037; }
 .ig-table td.ig-empty { text-align:center; color:var(--ig-muted); padding:20px 10px; }
 
+@container (max-width:800px) {
+  .ig-table[data-measure-count="5"] thead th { white-space:normal; padding-inline:8px; }
+  .ig-table[data-measure-count="5"] td.ig-money { padding-inline:8px; }
+}
 @container (max-width:620px) {
   .ig-toolbar { padding:7px 9px; }
   .ig-tools { gap:6px; }
@@ -86,10 +97,13 @@
   .ig-page-btn { width:29px; min-height:31px; }
   .ig-name-col { width:38%; }
   .ig-table[data-measure-count="1"] .ig-name-col { width:65%; }
+  .ig-table[data-measure-count="5"] .ig-name-col { width:38%; }
+  .ig-table[data-measure-count="5"] :is(col,th,td):is([data-field="annualRemaining"],[data-field="yearForecast"]) { display:none; }
+  .ig-sort { gap:1px; }
   .ig-project-col, .ig-project-head, .ig-project { display:none; }
-  .ig-mobile-project { display:block; font-weight:400; font-size:10px; color:var(--ig-muted); line-height:1.35; margin-top:1px; overflow-wrap:anywhere; }
+  .ig-mobile-project { display:block; font-weight:400; font-size:11px; color:var(--ig-muted); line-height:1.35; margin-top:1px; overflow-wrap:anywhere; }
   .ig-name-wrap { gap:3px; }
-  .ig-detail-link { padding:6px 1px; font-size:10px; }
+  .ig-detail-link { padding:6px 1px; font-size:11px; }
   .ig-table { font-size:12px; }
   .ig-table th, .ig-table td { padding:6px 4px; }
   .ig-table thead th { font-size:11px; line-height:1.35; white-space:normal; }
@@ -100,7 +114,7 @@
     display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2;
     white-space:normal; line-break:auto; overflow-wrap:anywhere;
   }
-  .ig-sop { padding-left:.2em; font-size:10px; color:#67746b; }
+  .ig-sop { padding-left:.2em; font-size:11px; color:#67746b; }
 }
 
 @container (max-width:440px) {

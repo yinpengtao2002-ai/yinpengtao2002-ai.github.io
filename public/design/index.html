@@ -6,7 +6,7 @@
 <meta name="color-scheme" content="light">
 <title>部门预算看板</title>
 <meta name="description" content="按年度、专业组和项目查看部门验收预算与实绩，并沿预算条目追到 BR、合同和验收流水。">
-<meta name="dateUpdate" content="2026-12-01">
+<meta name="dateUpdate" content="2026-12-23">
 <link rel="canonical" href="https://yinpengtao.cn/design/">
 <script type="application/ld+json">{"@context": "https://schema.org", "@type": "WebApplication", "name": "部门预算看板", "description": "按年度、专业组和项目查看部门验收预算与实绩，并沿预算条目追到 BR、合同和验收流水。", "url": "https://yinpengtao.cn/design/", "applicationCategory": "BusinessApplication", "operatingSystem": "Web", "datePublished": "2026-12-01", "inLanguage": "zh-CN", "author": {"@type": "Person", "name": "Lucas Yin", "url": "https://yinpengtao.cn/"}}</script>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect width='40' height='40' rx='9' fill='%23965339'/%3E%3Cpath d='M10 10h8l2 2 2-2h8v21h-8l-2 2-2-2h-8zm10 2v21' fill='none' stroke='%23fff9ee' stroke-width='2'/%3E%3C/svg%3E">
@@ -76,7 +76,7 @@ h2 { font-size:21px; font-weight:650; line-height:1.35; letter-spacing:-.025em; 
 }
 .choices button[aria-pressed=true],.ref-months button[aria-pressed=true] { color:#81422c; border-color:#d5b4a3; background:#f1e5db; font-weight:600; }
 .choices button:hover,.plain-button:hover,.ref-months button:hover { border-color:#b49682; }
-.choices .scope-count { display:inline-block; margin-left:.55em; font-size:10px; font-weight:500; white-space:nowrap; color:var(--mut); }
+.choices .scope-count { display:inline-block; margin-left:.55em; font-size:11px; font-weight:500; white-space:nowrap; color:var(--mut); }
 .choices [aria-pressed=true] .scope-count { color:inherit; }
 .scope-rail .choice { display:grid; gap:7px; }
 .scope-rail .choice-label { padding:0; font-size:11px; color:var(--mut); letter-spacing:.04em; }
@@ -85,7 +85,7 @@ h2 { font-size:21px; font-weight:650; line-height:1.35; letter-spacing:-.025em; 
 .scope-rail #filters .choices button { display:flex; align-items:center; justify-content:space-between; gap:5px; width:100%; padding:7px 10px; text-align:left; font-size:13px; border:1px solid transparent; background:transparent; border-radius:5px; color:#47534c; }
 .scope-rail #filters .choices button:not([aria-pressed=true]):hover { background:#ebece5; color:var(--ink); }
 .scope-rail #filters .choices button[aria-pressed=true] { background:#eee1d5; color:#864129; font-weight:650; }
-.scope-rail #filters .scope-count { margin-left:auto; flex:none; color:#71796f; font-variant-numeric:tabular-nums; }
+.scope-rail #filters .scope-count { margin-left:auto; flex:none; color:#5f675e; font-variant-numeric:tabular-nums; }
 .scope-rail #filters .choices button[aria-pressed=true] .scope-count { color:#864129; }
 .switch { width:fit-content; gap:2px; padding:3px; border:1px solid var(--rule); border-radius:7px; background:#f1f2ec; }
 .switch button { padding:4px 10px; color:#58645a; background:transparent; border:1px solid transparent; border-radius:4px; font-size:12px; }
@@ -121,9 +121,14 @@ h2 { font-size:21px; font-weight:650; line-height:1.35; letter-spacing:-.025em; 
 .metric-detail dd { margin-top:1px; font-size:clamp(17px,1.4vw,21px); font-weight:540; letter-spacing:-.035em; }
 .metric-rate { display:flex; align-items:center; gap:10px; color:var(--card-muted); font-size:11px; }
 .metric-rate strong { min-width:3.35em; text-align:right; color:var(--card-ink); font-family:var(--numbers); font-size:13px; font-weight:650; }
-.track { flex:1; height:3px; overflow:hidden; background:var(--card-track); border-radius:3px; }
-.track i { display:block; height:100%; background:var(--card-progress); }
-.scope-foot { margin-top:5px; color:var(--card-muted); font-size:10.5px; line-height:1.45; }
+.track { position:relative; flex:1; height:3px; background:var(--card-track); border-radius:3px; }
+.track i { display:block; height:100%; background:var(--card-progress); border-radius:inherit; }
+.track b { position:absolute; top:-4px; bottom:-4px; width:2px; margin-left:-1px; border-radius:1px; background:var(--card-ink); }
+.metric-note { display:flex; align-items:baseline; justify-content:space-between; flex-wrap:wrap; gap:2px 12px; margin-top:9px; padding-top:8px; border-top:1px solid var(--card-rule); color:var(--card-muted); font-size:12px; line-height:1.5; }
+.metric-note b { margin-left:2px; color:var(--card-ink); font:600 13px/1.4 var(--numbers); font-variant-numeric:lining-nums tabular-nums; }
+.metric-note button { border:0; padding:0; background:none; color:inherit; font-size:11px; }
+.metric-note button:hover { text-decoration:underline; text-underline-offset:3px; }
+.scope-foot { margin-top:5px; color:var(--card-muted); font-size:11px; line-height:1.45; }
 
 .panel,#items { margin:0 0 18px; scroll-margin-top:16px; }
 .panel { min-width:0; padding:clamp(17px,1.65vw,26px); border:1px solid var(--rule); border-radius:12px; background:var(--white); }
@@ -175,7 +180,7 @@ h2 { font-size:21px; font-weight:650; line-height:1.35; letter-spacing:-.025em; 
   .scope-rail #filters .scope-count { margin-left:2px; }
 }
 @media(max-width:800px) {
-  .month-grid th,.month-grid td { font-size:10px; padding:4px 2px; }
+  .month-grid th,.month-grid td { font-size:11px; padding:4px 2px; }
   .month-grid tbody th,.month-grid thead th:first-child { width:68px; }
 }
 @media(max-width:680px) {
@@ -193,17 +198,17 @@ h2 { font-size:21px; font-weight:650; line-height:1.35; letter-spacing:-.025em; 
   .metrics { grid-template-columns:minmax(0,1fr); gap:8px; margin-bottom:12px; }
   .scope-card { padding:13px 15px 11px; border-radius:9px; }
   .scope-header h2 { font-size:14px; gap:6px; }
-  .scope-header small,.metric-values dt,.metric-rate { font-size:10.5px; }
+  .scope-header small,.metric-values dt,.metric-rate { font-size:11px; }
   .scope-header svg { width:15px; height:15px; }
   .metric-values { margin:11px 0 8px; column-gap:8px; }
   .metric-balance dd { font-size:39px; }
   .metric-detail { padding-left:12px; }
   .metric-detail dd { font-size:16px; }
-  .scope-foot { font-size:10px; margin-top:3px; }
+  .scope-foot { font-size:11px; margin-top:3px; }
   .panel { margin-bottom:12px; padding:15px 12px; border-radius:9px; }
   .panel-head h2 { font-size:21px; }
   .caption { font-size:11px; }
-  .roll-total { font-size:10.5px; }
+  .roll-total { font-size:11px; }
   .roll-total b { font-size:22px; }
   .choice { gap:5px; }
   .choice-label { font-size:11px; }
@@ -219,7 +224,7 @@ h2 { font-size:21px; font-weight:650; line-height:1.35; letter-spacing:-.025em; 
   .ref-head { padding-top:13px; }
   #refNav { justify-content:space-between; gap:4px; }
   #refNav button { font-size:12px; }
-  .ref-receipts .date-cell small { font-size:10px; }
+  .ref-receipts .date-cell small { font-size:11px; }
   .ref-receipts .extra-col { display:none; }
   .ref-pager { flex-wrap:wrap; }
 }
@@ -261,10 +266,6 @@ h2 { font-size:21px; font-weight:650; line-height:1.35; letter-spacing:-.025em; 
   .scope-rail { position:sticky; top:16px; max-height:calc(100dvh - 32px); overflow-y:auto; }
 }
 #itemRollup .rollup-label { font-weight:600; color:var(--sub); }
-@media(min-width:800px) {
-  #items[data-origin="rolling"] { scroll-margin-top:clamp(120px,22vh,208px); }
-  #items[data-origin="metrics"] { scroll-margin-top:clamp(80px,13vh,120px); }
-}
 .table-actions { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:6px 12px; }
 
 #reference {
@@ -318,6 +319,7 @@ h2 { font-size:21px; font-weight:650; line-height:1.35; letter-spacing:-.025em; 
 .bt-state.s-clay { background:#f8ebe4; color:var(--base-clay, #a95037); }
 .bt-table tfoot td, .bt-table tfoot th { background:#f1f2e9; border:0; font-weight:610; }
 .bt-table tfoot small { font-size:11px; color:var(--base-muted, #656c63); font-weight:400; padding-left:5px; }
+.bt-note { margin:0 0 9px; color:var(--base-muted, #656c63); font-size:12px; line-height:1.5; }
 .bt-empty { padding:35px 14px; text-align:center; color:var(--base-muted, #656c63); font-size:13px; }
 .bt-pager { padding:12px 20px; display:flex; justify-content:flex-end; align-items:center; gap:6px; font-size:12px; color:var(--base-muted, #656c63); }
 .bt-pager[hidden] { display:none; }
@@ -339,7 +341,7 @@ h2 { font-size:21px; font-weight:650; line-height:1.35; letter-spacing:-.025em; 
   .bt-table tbody th { grid-column:1 / -1; }
   .bt-table .bt-state-cell { display:flex; flex-wrap:wrap; align-items:center; gap:7px; grid-column:1 / -1; }
   .bt-state-cell small { margin:0; }
-  .bt-table .bt-mobile-label { display:block; font-size:10px; color:var(--base-muted, #656c63); font-weight:400; }
+  .bt-table .bt-mobile-label { display:block; font-size:11px; color:var(--base-muted, #656c63); font-weight:400; }
   .bt-table .bt-number { font-size:clamp(11px,3.3vw,14px); line-height:1.5; }
   .bt-table tfoot th { grid-column:1 / -1; }
   .bt-table tfoot { background:#f1f2e9; }
@@ -404,7 +406,7 @@ h2 { font-size:21px; font-weight:650; line-height:1.35; letter-spacing:-.025em; 
   color:inherit; padding:3px 0; font-size:inherit; line-height:inherit;
 }
 .pc-table thead button[aria-pressed=true] { color:var(--pc-ink); font-weight:650; }
-.pc-table thead button i { font-size:11px; font-style:normal; color:#8b938b; }
+.pc-table thead button i { font-size:11px; font-style:normal; color:#6f786f; }
 .pc-table thead button[aria-pressed=true] i { color:#a95037; }
 .pc-row-title { font-weight:600; overflow-wrap:anywhere; }
 .pc-project-link { border:0; background:transparent; text-align:left; padding:3px 0; font-weight:620; overflow-wrap:anywhere; }
@@ -413,7 +415,7 @@ h2 { font-size:21px; font-weight:650; line-height:1.35; letter-spacing:-.025em; 
 .pc-context { display:block; font-size:11px; line-height:1.5; font-weight:400; color:var(--pc-muted); }
 .pc-count-cell { color:var(--pc-muted); font-size:12px; }
 .pc-count-link { border:0; background:transparent; border-radius:2px; padding:4px 0; color:#486457; white-space:nowrap; }
-.pc-count-link span { padding-left:2px; font-size:11px; color:#8d9e94; }
+.pc-count-link span { padding-left:2px; font-size:11px; color:#62756a; }
 .pc-count-link:hover, .pc-count-link:focus-visible { text-decoration:underline; text-underline-offset:3px; }
 .pc-linked { cursor:pointer; }
 .pc-linked:hover, .pc-linked:focus-within { background:#f6f7f1; }
@@ -436,7 +438,7 @@ h2 { font-size:21px; font-weight:650; line-height:1.35; letter-spacing:-.025em; 
 @container (max-width:570px) {
   .pc-toolbar { padding-bottom:7px; }
   .pc-switch button { min-height:31px; padding-inline:9px; }
-  .pc-period { font-size:10px; }
+  .pc-period { font-size:11px; }
   .pc-table { display:block; }
   .pc-table colgroup { display:none; }
   .pc-table thead, .pc-table tbody { display:block; width:100%; }
@@ -447,17 +449,31 @@ h2 { font-size:21px; font-weight:650; line-height:1.35; letter-spacing:-.025em; 
   }
   .pc-table thead tr { padding-block:4px; gap:1px 5px; border:0; }
   .pc-table th, .pc-table td, .pc-table th:first-child { padding:0; border:0; }
-  .pc-table thead th { min-height:0; height:auto; font-size:10px; line-height:1.4; }
+  .pc-table thead th { min-height:0; height:auto; font-size:11px; line-height:1.4; }
   .pc-table th:first-child { grid-column:1 / 4; grid-row:1; }
   .pc-table tr > :nth-child(2) { grid-column:4; grid-row:1; justify-self:end; text-align:right; }
   .pc-table tr > :nth-child(n+3) { grid-row:2; }
   .pc-table thead button { min-height:25px; gap:2px; }
-  .pc-table thead button i { font-size:10px; }
+  .pc-table thead button i { font-size:11px; }
   .pc-row-title { display:flex; align-items:baseline; gap:4px 7px; flex-wrap:wrap; }
-  .pc-context { font-size:10px; }
+  .pc-context { font-size:11px; }
   .pc-count-link { font-size:11px; min-height:27px; }
   .pc-track { margin-top:3px; height:2px; }
   .pc-amount { font-size:12px; line-height:1.35; }
+}
+.pc-outlook .pc-table col.pc-name-col { width:17%; }
+.pc-outlook .pc-table col.pc-count-col { width:10%; }
+.pc-outlook .pc-table th, .pc-outlook .pc-table td { padding-inline:8px; }
+@container (max-width:740px) {
+  .pc-outlook .pc-table th, .pc-outlook .pc-table td { padding-inline:4px; }
+}
+@container (max-width:570px) {
+  .pc-outlook .pc-table th, .pc-outlook .pc-table td { padding:0; }
+  .pc-outlook .pc-table tr { grid-template-columns:repeat(3,minmax(0,1fr)); }
+  .pc-outlook .pc-table th:first-child { grid-column:1 / 3; }
+  .pc-outlook .pc-table tr > :nth-child(2) { grid-column:3; }
+  .pc-outlook .pc-table tr > :nth-child(n+6) { grid-row:3; }
+  .pc-outlook .pc-number { align-self:start; }
 }
 .pc-table-tools { display:flex; align-items:center; flex-wrap:wrap; gap:6px 10px; margin-inline-start:auto; }
 
@@ -563,7 +579,7 @@ h2 { font-size:21px; font-weight:650; line-height:1.35; letter-spacing:-.025em; 
 .bd-row-value { display: grid; align-content: center; justify-items: end; gap: 3px; min-width: 0; text-align: right; }
 .bd-row-value > small { font-size: 11px; }
 .bd-row-value b { font-weight: 600; font-size: 14px; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
-.bd-row-value b small, .bd-event b small { font-size: 10px; color: var(--bd-muted); font-weight: 400; }
+.bd-row-value b small, .bd-event b small { font-size: 11px; color: var(--bd-muted); font-weight: 400; }
 .bd-arrow { display: inline-flex; color: #7b8074; flex-shrink: 0; }
 #budget-history-drawer .bd-arrow svg { width: 13px; height: 13px; }
 .bd-pager { display: flex; align-items: center; gap: 7px; margin-top: 12px; }
@@ -612,7 +628,7 @@ h2 { font-size:21px; font-weight:650; line-height:1.35; letter-spacing:-.025em; 
   .bd-intro { padding: 21px 18px 19px; }
   .bd-section { padding: 16px 18px max(28px,env(safe-area-inset-bottom)); }
   .bd-keyfigures > div { padding: 0 4px 0 8px; }
-  .bd-row-main small { font-size: 10px; }
+  .bd-row-main small { font-size: 11px; }
   #budget-history-drawer .bd-row { display: grid; grid-template-columns: minmax(0,1fr) 14px; gap: 8px 6px; }
   .bd-row-main { grid-column: 1; grid-row: 1; }
   .bd-row > .bd-arrow { grid-column: 2; grid-row: 1; align-self: center; }
@@ -652,17 +668,18 @@ h2 { font-size:21px; font-weight:650; line-height:1.35; letter-spacing:-.025em; 
   font:550 12px/1.4 ui-monospace,'SFMono-Regular',Consolas,monospace; text-decoration:underline;
   text-decoration-color:#c1ccc0; text-underline-offset:3px; text-align:left; overflow-wrap:anywhere; max-width:100%;
 }
-.bd-br-table .bd-br-secondary { display:block; margin-top:2px; color:var(--bd-muted); font-size:10.5px; font-weight:400; line-height:1.45; }
+.bd-br-table .bd-br-secondary { display:block; margin-top:2px; color:var(--bd-muted); font-size:11px; font-weight:400; line-height:1.45; }
 .bd-br-table tfoot :is(th,td) { background:#f0f2e9; color:var(--bd-ink); font-size:12px; font-weight:600; }
 .bd-count-mobile { display:none; }
 @media(max-width:560px){
   .bd-br-table colgroup, .bd-br-table .bd-count-col { display:none; }
   .bd-br-table tr>th:first-child { width:31%; }
   .bd-br-table :is(th,td) { padding:6px 3px; }
-  .bd-br-table thead th { font-size:10px; }
+  .bd-br-table thead th { font-size:11px; }
+  .bd-br-idle [data-amount="signed"] { display:none; }
   .bd-br-table tbody td { font-size:12px; }
   .bd-br-table button.bd-br-code, #budget-history-drawer .bd-br-table .bd-br-code { font-size:11px; }
-  .bd-count-mobile { display:block; color:var(--bd-muted); font-size:10px; font-weight:400; }
+  .bd-count-mobile { display:block; color:var(--bd-muted); font-size:11px; font-weight:400; }
 }
 
 .ig-grid {
@@ -718,6 +735,13 @@ h2 { font-size:21px; font-weight:650; line-height:1.35; letter-spacing:-.025em; 
   border-block-color:var(--ig-line); background:#f3f4ee; color:#5e6960; font-size:12px; font-weight:550;
   white-space:nowrap;
 }
+.ig-sort { display:inline-flex; align-items:baseline; gap:3px; padding:2px 0; border:0; border-radius:2px; background:transparent; color:inherit; font:inherit; text-align:inherit; cursor:pointer; }
+.ig-sort i { flex:none; font-size:11px; font-style:normal; color:#6f786f; }
+.ig-sort:hover, th[aria-sort] .ig-sort { color:var(--ig-ink); }
+th[aria-sort] .ig-sort { font-weight:650; }
+th[aria-sort] .ig-sort i { color:#a95037; }
+.ig-table[data-measure-count="5"] .ig-name-col { width:27%; }
+.ig-table[data-measure-count="5"] .ig-project-col { width:14%; }
 .ig-table .ig-number-head, .ig-table td.ig-money { text-align:right; }
 .ig-table tbody tr.ig-clickable { cursor:pointer; }
 .ig-table tbody tr.ig-clickable:hover, .ig-table tbody tr[data-item-id]:focus-within { background:#f5f7f1; }
@@ -741,10 +765,14 @@ h2 { font-size:21px; font-weight:650; line-height:1.35; letter-spacing:-.025em; 
 .ig-project { overflow:hidden; white-space:nowrap; text-overflow:ellipsis; color:var(--ig-muted); }
 .ig-sop { display:inline-block; padding-left:.24em; font-size:.92em; letter-spacing:.025em; }
 .ig-table td.ig-money { color:#303d35; overflow-wrap:anywhere; }
-.ig-table td:is([data-field="annualRemaining"],[data-field="lifeAvailable"],[data-field="expected"]) { color:#233d35; font-weight:550; }
+.ig-table td:is([data-field="annualRemaining"],[data-field="lifeAvailable"],[data-field="expected"],[data-field="yearSurplus"]) { color:#233d35; font-weight:550; }
 .ig-table td.ig-money.ig-negative { color:#a95037; }
 .ig-table td.ig-empty { text-align:center; color:var(--ig-muted); padding:20px 10px; }
 
+@container (max-width:800px) {
+  .ig-table[data-measure-count="5"] thead th { white-space:normal; padding-inline:8px; }
+  .ig-table[data-measure-count="5"] td.ig-money { padding-inline:8px; }
+}
 @container (max-width:620px) {
   .ig-toolbar { padding:7px 9px; }
   .ig-tools { gap:6px; }
@@ -753,10 +781,13 @@ h2 { font-size:21px; font-weight:650; line-height:1.35; letter-spacing:-.025em; 
   .ig-page-btn { width:29px; min-height:31px; }
   .ig-name-col { width:38%; }
   .ig-table[data-measure-count="1"] .ig-name-col { width:65%; }
+  .ig-table[data-measure-count="5"] .ig-name-col { width:38%; }
+  .ig-table[data-measure-count="5"] :is(col,th,td):is([data-field="annualRemaining"],[data-field="yearForecast"]) { display:none; }
+  .ig-sort { gap:1px; }
   .ig-project-col, .ig-project-head, .ig-project { display:none; }
-  .ig-mobile-project { display:block; font-weight:400; font-size:10px; color:var(--ig-muted); line-height:1.35; margin-top:1px; overflow-wrap:anywhere; }
+  .ig-mobile-project { display:block; font-weight:400; font-size:11px; color:var(--ig-muted); line-height:1.35; margin-top:1px; overflow-wrap:anywhere; }
   .ig-name-wrap { gap:3px; }
-  .ig-detail-link { padding:6px 1px; font-size:10px; }
+  .ig-detail-link { padding:6px 1px; font-size:11px; }
   .ig-table { font-size:12px; }
   .ig-table th, .ig-table td { padding:6px 4px; }
   .ig-table thead th { font-size:11px; line-height:1.35; white-space:normal; }
@@ -767,7 +798,7 @@ h2 { font-size:21px; font-weight:650; line-height:1.35; letter-spacing:-.025em; 
     display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2;
     white-space:normal; line-break:auto; overflow-wrap:anywhere;
   }
-  .ig-sop { padding-left:.2em; font-size:10px; color:#67746b; }
+  .ig-sop { padding-left:.2em; font-size:11px; color:#67746b; }
 }
 
 @container (max-width:440px) {
@@ -841,7 +872,7 @@ body[data-embed="dashboard"] .workspace-bar { display: none; }
   .base-brand { gap: 8px; }
   .base-mark { width: 28px; height: 28px; padding: 6px; border-radius: 5px; }
   .base-brand strong { font-size: 14px; }
-  .base-brand small, .workspace-bar .stamp { font-size: 10px; }
+  .base-brand small, .workspace-bar .stamp { font-size: 11px; }
   .workspace-bar .stamp { border: 0; padding: 0; max-width: 16em; }
 
 }
@@ -960,7 +991,7 @@ body[data-embed="dashboard"] .workspace-bar { display: none; }
 #rolling .cup-month-label { height:34px; display:flex; align-items:center; justify-content:center; gap:2px; color:#625e55; font-size:11px; font-weight:500; white-space:nowrap; }
 #rolling .cup-month-label[aria-current="date"] { color:#874a36; font-weight:700; }
 #rolling .cup-month-label[aria-current="date"]::after { content:""; width:4px; height:4px; background:#b76d52; border-radius:50%; }
-#rolling .roll-axis-column .cup-month-label { justify-content:flex-end; padding-right:12px; color:#827d71; }
+#rolling .roll-axis-column .cup-month-label { justify-content:flex-end; padding-right:12px; color:#6b675d; }
 
 #rolling .month-grid {
   width:calc(100% - var(--roll-inset) * 2); margin:9px var(--roll-inset) 0;
@@ -980,36 +1011,36 @@ body[data-embed="dashboard"] .workspace-bar { display: none; }
 #rolling .month-mobile { display:none; }
 @container rolling (min-width:641px) and (max-width:840px) {
   #rolling .roll-plot, #rolling .month-grid { --roll-label:65px; --roll-inset:10px; }
-  #rolling .month-grid tbody td { font-size:10.5px; }
+  #rolling .month-grid tbody td { font-size:11px; }
 }
 @container rolling (max-width:640px) {
   #rolling .roll-year-summary { margin-bottom:10px; padding:8px 9px; }
-  #rolling .roll-year-facts { gap:3px 9px; font-size:10.5px; }
+  #rolling .roll-year-facts { gap:3px 9px; font-size:11px; }
   #rolling .roll-year-facts strong { font-size:12px; }
   #rolling .roll-current-gap { font-size:11px; padding:6px 0 8px; }
   #rolling .panel-head { padding-bottom:12px; column-gap:8px; }
   #rolling .panel-head h2 { font-size:22px; }
-  #rolling .caption { margin-top:4px; font-size:10.5px; }
-  #rolling .roll-total { font-size:10px; }
+  #rolling .caption { margin-top:4px; font-size:11px; }
+  #rolling .roll-total { font-size:11px; }
   #rolling .roll-total b { font-size:clamp(26px,7.5cqi,34px); }
-  #rolling .roll-total small { font-size:10px; }
+  #rolling .roll-total small { font-size:11px; }
   #rolling .roll-plot {
     --roll-label:26px; --cup-height:clamp(117px,26cqi,145px); --cup-headroom:16px;
     --cup-width:clamp(8px,57%,23px); padding:11px 8px 0;
   }
-  #rolling .cup-legend { gap:4px 10px; font-size:10px; }
+  #rolling .cup-legend { gap:4px 10px; font-size:11px; }
   #rolling .cup-legend span { gap:3px; }
   #rolling .cup-legend i { width:10px; height:8px; }
-  #rolling .roll-axis-unit, #rolling .cup-axis > span { font-size:9.5px; }
+  #rolling .roll-axis-unit, #rolling .cup-axis > span { font-size:11px; }
   #rolling .cup-axis > span { right:5px; }
   #rolling .roll-axis-column .cup-month-label { padding-right:5px; }
-  #rolling .cup-month-label { height:28px; gap:1px; font-size:10px; }
+  #rolling .cup-month-label { height:28px; gap:1px; font-size:11px; }
   #rolling .cup-month-label[aria-current="date"] { position:relative; }
   #rolling .cup-month-label[aria-current="date"]::after { position:absolute; bottom:4px; width:8px; height:1.5px; border-radius:0; }
   #rolling .roll-month-unit { display:none; }
   #rolling .month-grid { display:none; }
   #rolling .month-mobile { display:table; margin:12px 0 0; }
-  #rolling .month-mobile thead th { color:#6c685e; background:#f4f2eb; font-size:10.5px; font-weight:580; white-space:nowrap; }
+  #rolling .month-mobile thead th { color:#6c685e; background:#f4f2eb; font-size:11px; font-weight:580; white-space:nowrap; }
   #rolling .month-mobile :is(td,th) { border-bottom:1px solid #e9e6df; padding:5px 3px; font-size:12px; }
   #rolling .month-mobile tbody th { font-weight:500; }
   #rolling .month-mobile .current { background:#faf3eb; }
@@ -1145,7 +1176,7 @@ body[data-embed=dashboard] .embed-stamp{display:block;font-size:11px;color:var(-
 .yp-picker .yp-current {
   margin-inline-start: 5px;
   color: #754a37;
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 500;
   letter-spacing: 0;
 }
@@ -2611,6 +2642,60 @@ else if (typeof exports === 'object'){
     });
   }
 
+  // Full-year outlook per item for the snapshot's own year: recorded acceptances
+  // plus the source forecast for the open and later months. An item with any of
+  // those months missing is null, so a scope containing it stays unknown too.
+  // Amounts are cents. Other years have no outlook.
+  function yearOutlook(snapshot, year) {
+    const asOfYear = Number(snapshot.asOf.slice(0, 4)), openMonth = Number(snapshot.asOf.slice(5, 7));
+    const outlook = new Map();
+    if (Number(year) !== asOfYear) return outlook;
+    const plans = new Map();
+    for (const row of snapshot.rollingMonths ?? []) {
+      if (row.year !== asOfYear || row.month < openMonth || row.forecastRemaining == null) continue;
+      const plan = plans.get(row.itemId) || { count: 0, cents: 0 };
+      plan.count++;
+      plan.cents = addCents(plan.cents, toCents(row.forecastRemaining));
+      plans.set(row.itemId, plan);
+    }
+    for (const item of snapshot.items) {
+      const plan = plans.get(item.id);
+      outlook.set(item.id, plan?.count === 13 - openMonth ? plan.cents : null);
+    }
+    const brItems = new Map(snapshot.brs.map(br => [br.id, br.itemId]));
+    const contractItems = new Map(snapshot.contracts.map(contract => [contract.id, brItems.get(contract.brId)]));
+    for (const event of snapshot.acceptances) {
+      if (event.date > snapshot.asOf || Number(event.date.slice(0, 4)) !== asOfYear) continue;
+      const itemId = contractItems.get(event.contractId);
+      if (outlook.get(itemId) != null) outlook.set(itemId, addCents(outlook.get(itemId), toCents(event.amount)));
+    }
+    return outlook;
+  }
+
+  // What a signed BR still holds after everything its contracts have used or can
+  // still use: net commitment - accepted - outstanding on open contracts. This is
+  // a statement of fact, not a release. BRs without a contract are not included.
+  function brIdleBalances(snapshot) {
+    const accepted = new Map(), contracts = new Map(), balances = new Map();
+    for (const event of snapshot.acceptances) {
+      if (event.date <= snapshot.asOf) accepted.set(event.contractId, addCents(accepted.get(event.contractId) || 0, toCents(event.amount)));
+    }
+    for (const contract of snapshot.contracts) {
+      if (contract.signedAt > snapshot.asOf) continue;
+      const received = accepted.get(contract.id) || 0;
+      const closed = contract.closedAt && contract.closedAt <= snapshot.asOf;
+      const used = closed ? received : Math.max(received, toCents(contract.amount));
+      contracts.set(contract.brId, addCents(contracts.get(contract.brId) || 0, used));
+    }
+    for (const br of snapshot.brs) {
+      if (!contracts.has(br.id)) continue;
+      let balance = addCents(toCents(br.amount), -contracts.get(br.id));
+      for (const release of br.releases || []) if (release.date <= snapshot.asOf) balance = addCents(balance, -toCents(release.amount));
+      balances.set(br.id, fromCents(Math.max(0, balance)));
+    }
+    return balances;
+  }
+
   // Presentation of the annual forecast as of a business month. Closed months
   // contribute actual acceptances, the open month contributes actual + remaining
   // forecast, and later months contribute only their source forecast.
@@ -2644,7 +2729,7 @@ else if (typeof exports === 'object'){
   const sampleSource = Object.freeze({ kind: 'mock', name: 'Circle 模拟接口', readOnly: true });
   const sample = createCircleAdapter(buildSample, sampleSource.name);
   window.BudgetData = Object.freeze({
-    source: sampleSource, fetchSnapshot: sample.fetchSnapshot, createCircleAdapter, brSubmittedOn, brHistoryDates, summarize, sumMoney, projectHierarchy, rollingYear, monthlyReport
+    source: sampleSource, fetchSnapshot: sample.fetchSnapshot, createCircleAdapter, brSubmittedOn, brHistoryDates, summarize, sumMoney, projectHierarchy, rollingYear, monthlyReport, yearOutlook, brIdleBalances
   });
   if (typeof document !== 'undefined') document.dispatchEvent(new Event('budget-reader-ready'));
 })();
@@ -3038,6 +3123,76 @@ else if (typeof exports === 'object'){
 
 </script>
 <script>
+// Dialogs take part in browser history: the Back key closes the top dialog and
+// leaves the board where it was. Closing by button or Escape removes that entry.
+(function () {
+  'use strict';
+
+  const stack = [];
+  const waiting = [];
+  let returning = false;
+
+  const depthOf = state => Number(state?.overlay) || 0;
+
+  function open(dialog) {
+    if (dialog.open) return;
+    dialog.showModal();
+    if (!dialog.dataset.overlay) {
+      dialog.dataset.overlay = 'true';
+      dialog.addEventListener('close', () => closed(dialog));
+    }
+    const entry = { dialog, recorded: false };
+    stack.push(entry);
+    write(() => {
+      if (!stack.includes(entry)) return;
+      try {
+        history.pushState({ ...history.state, overlay: depthOf(history.state) + 1 }, '');
+        entry.recorded = true;
+      } catch (error) {
+        if (error.name !== 'SecurityError') throw error;
+      }
+    });
+  }
+
+  function closed(dialog) {
+    if (dialog.open) return;
+    const at = stack.findIndex(entry => entry.dialog === dialog);
+    if (at < 0) return;
+    const [entry] = stack.splice(at, 1);
+    if (!entry.recorded) return;
+    returning = true;
+    history.back();
+  }
+
+  // History moves finish later. Hold other history writes until they do, so a
+  // quick click after closing a dialog cannot land on the entry being removed.
+  function write(change) {
+    if (returning) waiting.push(change);
+    else change();
+  }
+
+  // Returns true when the history step only concerned a dialog.
+  function handlePop(state) {
+    if (returning) {
+      returning = false;
+      while (waiting.length && !returning) waiting.shift()();
+      return true;
+    }
+    if (!stack.length) return false;
+    const depth = depthOf(state);
+    let handled = false;
+    while (stack.length && stack.filter(entry => entry.recorded).length > depth) {
+      stack.pop().dialog.close();
+      handled = true;
+    }
+    return handled;
+  }
+
+  window.BudgetOverlay = Object.freeze({ open, write, handlePop });
+})();
+
+</script>
+<script>
 (function () {
   'use strict';
 
@@ -3250,22 +3405,24 @@ else if (typeof exports === 'object'){
 
   const amount = new Intl.NumberFormat('zh-CN', { maximumFractionDigits: 2 });
   const measures = [['amount', 'BR 金额'], ['signed', '合同签约总额'], ['accepted', '累计已验收']];
-  const headers = Object.freeze(['BR 编号', '合同数', ...measures.map(([, label]) => label + '（元）')]);
+  const idleMeasure = ['idle', '签约后结余'];
+  const shown = idle => idle ? [...measures, idleMeasure] : measures;
+  const headers = idle => ['BR 编号', '合同数', ...shown(idle).map(([, label]) => label + '（元）')];
   const escape = value => String(value ?? '').replace(/[&<>"']/g, char =>
     ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
 
-  function values(row) {
-    return [row.id, row.contractCount, ...measures.map(([key]) => row[key])];
+  function values(row, idle) {
+    return [row.id, row.contractCount, ...shown(idle).map(([key]) => row[key])];
   }
 
-  function moneyCells(row) {
-    return measures.map(([key, label]) => {
+  function moneyCells(row, idle) {
+    return shown(idle).map(([key, label]) => {
       const value = row[key] == null ? '—' : amount.format(row[key]);
       return '<td data-amount="' + key + '" title="' + label + ' ' + value + ' 元">' + value + '</td>';
     }).join('');
   }
 
-  function table(rows, { label = 'BR 明细，金额单位元', projectContext = false, totals } = {}) {
+  function table(rows, { label = 'BR 明细，金额单位元', projectContext = false, totals, idle = false } = {}) {
     const body = rows.map(row => {
       const id = escape(row.id);
       const attributes = ' data-br="' + id + '" data-item="' + escape(row.itemId) + '"';
@@ -3279,14 +3436,14 @@ else if (typeof exports === 'object'){
         '<button type="button" class="bd-br-code" data-record-link' + attributes + hit +
         ' title="' + title + '" aria-label="查看 ' + id + '">' + id + '</button>' + context +
         '<small class="bd-count-mobile">' + count + ' 份合同</small></th><td class="bd-count-col">' + count + '</td>' +
-        moneyCells(row) + '</tr>';
+        moneyCells(row, idle) + '</tr>';
     }).join('');
     const footer = totals ? '<tfoot><tr><th scope="row">合计<small class="bd-count-mobile">' + escape(totals.contractCount) +
-      ' 份合同</small></th><td class="bd-count-col">' + escape(totals.contractCount) + '</td>' + moneyCells(totals) + '</tr></tfoot>' : '';
-    return '<table class="bd-br-table" aria-label="' + escape(label) + '"><colgroup>' +
-      '<col class="bd-code-col"><col class="bd-count-col"><col><col><col></colgroup><thead><tr>' +
+      ' 份合同</small></th><td class="bd-count-col">' + escape(totals.contractCount) + '</td>' + moneyCells(totals, idle) + '</tr></tfoot>' : '';
+    return '<table class="bd-br-table' + (idle ? ' bd-br-idle' : '') + '" aria-label="' + escape(label) + '"><colgroup>' +
+      '<col class="bd-code-col"><col class="bd-count-col">' + '<col>'.repeat(shown(idle).length) + '</colgroup><thead><tr>' +
       '<th scope="col">BR 编号</th><th scope="col" class="bd-count-col">合同数</th>' +
-      measures.map(([, name]) => '<th scope="col">' + name + '</th>').join('') +
+      shown(idle).map(([key, name]) => '<th scope="col" data-amount="' + key + '">' + name + '</th>').join('') +
       '</tr></thead><tbody>' + body + '</tbody>' + footer + '</table>';
   }
 
@@ -3415,7 +3572,7 @@ else if (typeof exports === 'object'){
       brId: br?.id, contractId: contract?.id, receiptId: acceptanceId,
       itemScroll: 0, brScroll: 0
     };
-    if (!dialog.open) dialog.showModal();
+    window.BudgetOverlay.open(dialog);
     render(0, null, view.screen === 'item' && context?.mode === 'life');
     return true;
   }
@@ -3639,7 +3796,7 @@ else if (typeof exports === 'object'){
   }
   function brRows(rows) {
     const directory = window.BudgetBrDirectory;
-    return [[...directory.headers,'BR 提报日期'], ...rows.map(br => [
+    return [[...directory.headers(),'BR 提报日期'], ...rows.map(br => [
       ...directory.values(directoryRow(br)), index.submitted.get(br.id)
     ])];
   }
@@ -3780,12 +3937,11 @@ else if (typeof exports === 'object'){
   const pageSize = 20;
   const instances = new WeakMap();
   const snapshotIndexes = new WeakMap();
-  const amount = new Intl.NumberFormat('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const exact = new Intl.NumberFormat('zh-CN', { maximumFractionDigits: 2 });
   const books = {
     br: {
       title: 'BR 履约明细', search: '搜索 BR、项目或条目', quantity: '笔 BR',
-      states: ['未签合同', '已签合同']
+      states: ['未签合同', '已签合同', '有结余']
     },
     contracts: {
       title: '合同履约明细', search: '搜索合同、BR 或条目', quantity: '份合同',
@@ -3823,6 +3979,7 @@ else if (typeof exports === 'object'){
       items: byId(snapshot.items),
       brHistoryDates: window.BudgetData.brHistoryDates(snapshot),
       brContracts: groupBy(signed, 'brId'), receipts: groupBy(snapshot.acceptances.filter(e => e.date <= snapshot.asOf), 'contractId'),
+      idle: window.BudgetData.brIdleBalances(snapshot),
       paths: new Map(snapshot.projects.map(p => [p.id, hierarchy.pathOf(p.id).map(node => node.name).join(' / ')]))
     };
     snapshotIndexes.set(snapshot, index);
@@ -3858,34 +4015,36 @@ else if (typeof exports === 'object'){
         rows.push({ ...common, id: br.id, date: submittedOn ?? '', submittedOn, amount: br.amount,
           context: [item.name, common.projectPath].filter(Boolean).join(' · '),
           signed: sum(linked.map(c => c.amount)), accepted: sum(linked.map(c => c.accepted)),
-          status: linked.length ? '已签合同' : '未签合同', contractCount: linked.length });
+          status: linked.length ? '已签合同' : '未签合同', contractCount: linked.length, idle: index.idle.get(br.id) ?? 0 });
       }
     }
     return rows.sort((a, b) => b.date.localeCompare(a.date) || a.id.localeCompare(b.id));
   }
   function moneyCells(row, metrics) {
     return metrics.map(([key, label]) => '<td class="bt-number" data-amount="' + key + '" title="' + label + ' ' + exact.format(row[key]) +
-      ' 元"><span class="bt-mobile-label">' + label + '</span>' + amount.format(row[key] / 10000) + '</td>').join('');
+      ' 元"><span class="bt-mobile-label">' + label + '</span>' + exact.format(row[key]) + '</td>').join('');
   }
   function copyRows(state) {
     if (state.kind === 'br') {
-      const directory = window.BudgetBrDirectory;
-      return [[...directory.headers,'所属项目','条目编号','条目名称','BR 提报日期','签约状态','数据截至日期'],
-        ...state.filtered.map(row=>[...directory.values(row),row.projectPath,row.itemId,row.itemName,
+      const directory = window.BudgetBrDirectory, idle = state.status === '有结余';
+      return [[...directory.headers(idle),'所属项目','条目编号','条目名称','BR 提报日期','签约状态','数据截至日期'],
+        ...state.filtered.map(row=>[...directory.values(row,idle),row.projectPath,row.itemId,row.itemName,
           row.submittedOn,row.status,state.snapshot.asOf])];
     }
     const metrics = books.contracts.metrics;
     const header = ['合同编号','合同名称','BR 编号','所属项目','条目编号','条目名称','合同签约日期','合同关闭日期','验收状态','数据截至日期',
-      ...metrics.map(([,label])=>label+'（万元）')];
+      ...metrics.map(([,label])=>label+'（元）')];
     return [header,...state.filtered.map(row=>[row.id,row.title,row.brId,row.projectPath,row.itemId,row.itemName,row.date,row.closedOn,row.status,
-      state.snapshot.asOf,...metrics.map(([key])=>Math.round(row[key]*100)/1000000)])];
+      state.snapshot.asOf,...metrics.map(([key])=>row[key])])];
   }
   function recordMarkup(state, rows, sums, start, end) {
     const book = books[state.kind];
     if (!rows.length) return '<p class="bt-empty">当前范围暂无' + (state.kind === 'br' ? ' BR ' : '合同') + '记录</p>';
     const page = rows.slice(start,end);
     if (state.kind === 'br') {
-      return window.BudgetBrDirectory.table(page,{label:book.title+'，金额单位元',projectContext:true,totals:sums});
+      const idle = state.status === '有结余';
+      return (idle ? '<p class="bt-note">签约后结余 = BR 净占用 − 累计已验收 − 未关闭合同的待验收额</p>' : '') +
+        window.BudgetBrDirectory.table(page,{label:book.title+'，金额单位元',projectContext:true,totals:sums,idle});
     }
     const body = page.map(row => {
       const attr = attributes(row.itemId, row.brId, row.id);
@@ -3898,7 +4057,7 @@ else if (typeof exports === 'object'){
         '<small class="bt-date">签约 <time datetime="'+escape(row.date)+'">'+escape(row.date)+'</time></small>' +
         '</td>' + moneyCells(row, book.metrics) + '</tr>';
     }).join('');
-    const tableName = book.title + (state.embedded ? '，金额单位万元' : '');
+    const tableName = book.title + (state.embedded ? '，金额单位元' : '');
     return '<table class="bt-table bt-contracts" aria-label="' + tableName + '"><thead><tr><th scope="col">合同 / 预算条目</th><th scope="col">签约日期 / 验收状态</th>' +
       book.metrics.map(([,label])=>'<th scope="col">'+label+'</th>').join('') + '</tr></thead><tbody>' + body +
       '</tbody><tfoot><tr><th scope="row" colspan="2">合计 <small>' + rows.length + ' ' + book.quantity + '</small></th>' +
@@ -3912,12 +4071,15 @@ else if (typeof exports === 'object'){
       const matches = state.records.filter(row => includesAny(query, row.id, row.brId, row.title, row.projectPath, row.itemId, row.itemName));
       const counts = new Map([['全部状态', matches.length]]);
       matches.forEach(row => counts.set(row.status, (counts.get(row.status) || 0) + 1));
+      counts.set('有结余', matches.filter(row => row.idle > 0).length);
       box.querySelectorAll('[data-status]').forEach(button => {
         button.setAttribute('aria-pressed', String(button.dataset.status === state.status));
         button.querySelector('span').textContent = counts.get(button.dataset.status) || 0;
       });
-      state.filtered = state.status === '全部状态' ? matches : matches.filter(row => row.status === state.status);
-      const fields = state.kind === 'br' ? ['amount','signed','accepted'] : books.contracts.metrics.map(([key])=>key);
+      state.filtered = state.status === '全部状态' ? matches
+        : state.status === '有结余' ? matches.filter(row => row.idle > 0).sort((a, b) => b.idle - a.idle)
+        : matches.filter(row => row.status === state.status);
+      const fields = state.kind === 'br' ? ['amount','signed','accepted','idle'] : books.contracts.metrics.map(([key])=>key);
       state.sums = Object.fromEntries(fields.map(key =>
         [key, window.BudgetData.sumMoney(state.filtered.map(row => row[key]))]));
       if (state.kind==='br') {
@@ -3940,8 +4102,7 @@ else if (typeof exports === 'object'){
     const title = book.title;
     const input = '<input type="search" data-ledger-search autocomplete="off" aria-label="搜索' +
       (state.kind === 'br' ? ' BR ' : '合同') + '明细" placeholder="' + book.search + '" value="' + escape(state.search) + '">';
-    const unit = state.kind === 'br' ? '元' : '万元';
-    const heading = state.embedded ? '' : '<div><h2 tabindex="-1">' + title + '</h2><p>项目全生命周期<span>·</span>截至 ' + escape(state.snapshot.asOf) + '<span>·</span>'+unit+'</p></div>';
+    const heading = state.embedded ? '' : '<div><h2 tabindex="-1">' + title + '</h2><p>项目全生命周期<span>·</span>截至 ' + escape(state.snapshot.asOf) + '<span>·</span>元</p></div>';
     const header = '<header class="bt-head">' + heading +
       '<div class="bt-tools">' + input + '</div><div class="bt-state-filter" role="group" aria-label="' + (state.kind === 'br' ? 'BR 签约状态' : '合同验收状态') + '">' +
       ['全部状态', ...book.states].map(label => '<button type="button" data-status="' + label + '">' + label + '<span aria-hidden="true"></span></button>').join('') + '</div></header>';
@@ -3982,11 +4143,16 @@ else if (typeof exports === 'object'){
     update(state, true);
   }
   function render(container, options) {
-    const { kind, snapshot, onItem, itemIds, projectIds, embedded = false } = options;
+    const { kind, snapshot, onItem, itemIds, projectIds, embedded = false, status } = options;
     const key = JSON.stringify([kind, itemIds ?? null, projectIds ?? null]);
     const previous = instances.get(container);
     if (!options.reset && previous?.snapshot === snapshot && previous.key === key && container.querySelector('.ledger-results')) {
       previous.onItem = onItem;
+      if (status) {
+        Object.assign(previous, { search: '', status, page: 0, embedded });
+        mount(previous);
+        return;
+      }
       if (previous.embedded !== embedded) {
         previous.embedded = embedded;
         mount(previous);
@@ -3995,7 +4161,7 @@ else if (typeof exports === 'object'){
     }
     const state = { container, kind, snapshot, onItem, embedded, key, index: getIndex(snapshot),
       allowedItems: itemIds == null ? null : new Set(itemIds), allowedProjects: projectIds == null ? null : new Set(projectIds),
-      search: '', status: '全部状态', page: 0 };
+      search: '', status: status || '全部状态', page: 0 };
     state.records = buildRecords(state);
     instances.set(container, state);
     mount(state);
@@ -4014,6 +4180,14 @@ else if (typeof exports === 'object'){
       {key:'used', field:'annualAccepted', label:'已验收'},
       {key:'balance', field:'annualRemaining', label:'可验收余额'},
       {key:'rate', field:'annualRate', label:'执行率'}
+    ],
+    outlook: [
+      {key:'limit', field:'annualBudget', label:'验收预算'},
+      {key:'used', field:'annualAccepted', label:'已验收'},
+      {key:'rate', field:'annualRate', label:'执行率'},
+      {key:'balance', field:'annualRemaining', label:'可验收余额'},
+      {key:'forecast', field:'yearForecast', label:'全年预计'},
+      {key:'surplus', field:'yearSurplus', label:'年末余量'}
     ],
     historical: [{key:'used', field:'annualAccepted', label:'实际验收'}],
     life: [
@@ -4050,10 +4224,11 @@ else if (typeof exports === 'object'){
     return `<td class="pc-number${options.alert && known ? ' pc-alert' : ''}" title="${esc(label + ' ' + title)}">
       <span class="pc-amount">${formatted}</span>${bar}</td>`;
   }
-  function headerSort(key, label, active, accessibleName) {
+  function headerSort(key, label, active, descending) {
     const selected = key === active;
-    const mark = key === 'source' ? '↕' : '↓';
-    return `<th scope="col"${selected && key !== 'source' ? ' aria-sort="descending"' : ''}>
+    const mark = !selected || key === 'source' ? '↕' : descending ? '↓' : '↑';
+    const accessibleName = key === 'source' ? '按项目顺序排列' : '按' + label + (selected && descending ? '从低到高' : '从高到低') + '排列';
+    return `<th scope="col"${selected && key !== 'source' ? ` aria-sort="${descending ? 'descending' : 'ascending'}"` : ''}>
       <button type="button" data-pc-order="${key}" aria-pressed="${selected}" aria-label="${esc(accessibleName)}" title="${esc(accessibleName)}">
       ${esc(label)}<i aria-hidden="true">${mark}</i></button></th>`;
   }
@@ -4064,13 +4239,13 @@ else if (typeof exports === 'object'){
     const parts = /^(.+?)(\d{2}[A-Z](?:-G\d+)?)$/.exec(name);
     return parts ? esc(parts[1]) + '<span class="pc-sop">' + esc(parts[2]) + '</span>' : esc(name);
   }
-  function sortedRows(rows, field) {
+  function sortedRows(rows, field, descending) {
     if (!field) return rows;
     return [...rows].sort((a,b) => {
       const left = a.totals[field], right = b.totals[field];
       if (left == null) return right == null ? 0 : 1;
       if (right == null) return -1;
-      return right - left;
+      return descending ? right - left : left - right;
     });
   }
 
@@ -4079,22 +4254,24 @@ else if (typeof exports === 'object'){
     const { snapshot, year, rows = [], onProject, onItems } = options;
     const asOf = snapshot?.asOf || '';
     const historical = mode === 'annual' && Number(year) < Number(asOf.slice(0,4));
-    const fields = metrics[historical ? 'historical' : mode];
+    const outlook = mode === 'annual' && !historical && rows.some(({totals})=>totals.yearForecast != null);
+    const layout = historical ? 'historical' : outlook ? 'outlook' : mode;
+    const fields = metrics[layout];
     const ceiling = ceilingFor(rows, fields);
     const orderMetric = fields.find(m=>m.key===state.order);
     const order = orderMetric?.key || 'source';
     const period = mode === 'annual' ? year + ' 年度' : '截至 ' + asOf.replaceAll('-', '.');
     const annualLabel = Number(asOf.slice(0,4)) === Number(year) ? '今年验收' : year + ' 年验收';
-    const sorted = sortedRows(rows, orderMetric?.field);
+    const sorted = sortedRows(rows, orderMetric?.field, state.descending);
     state.displayRows = sorted;
     const sortable = sorted.length > 1;
-    const th = (key, label, name) => sortable ? headerSort(key, label, order, name) : `<th scope="col">${esc(label)}</th>`;
+    const th = (key, label) => sortable ? headerSort(key, label, order, state.descending) : `<th scope="col">${esc(label)}</th>`;
     const scaleDescription = (historical ? '实际验收金额条的刻度' : '两列金额条的共同刻度') + '为 0 至 ' + exact.format(ceiling / 10000) + ' 万元';
     const table = rows.length ? `
       <table class="pc-table" aria-label="${esc(period)}项目对比，金额单位万元" aria-description="${esc(scaleDescription)}">
         <colgroup><col class="pc-name-col"><col class="pc-count-col">${fields.map(({key})=>key==='rate'?'<col class="pc-rate-col">':'<col>').join('')}</colgroup>
-        <thead><tr>${th('source','项目','项目顺序')}<th scope="col">预算条目</th>
-          ${fields.map(({key,label})=>key==='used'||key==='rate'?th(key,label,label+' ↓'):`<th scope="col">${label}</th>`).join('')}</tr></thead>
+        <thead><tr>${th('source','项目')}<th scope="col">预算条目</th>
+          ${fields.map(({key,label})=>th(key,label)).join('')}</tr></thead>
         <tbody>${sorted.map((row,i) => {
           const t = row.totals;
           const link = Boolean(row.project && typeof onProject === 'function');
@@ -4112,10 +4289,10 @@ else if (typeof exports === 'object'){
             <td class="pc-count-cell">${entry}</td>
             ${fields.map(({key,field,label})=>numberCell(label,t[field],{
               bar:key==='limit'||key==='used'?key:null, ceiling, rate:key==='rate',
-              alert:key==='balance'&&t[field]<0 || key==='rate'&&t[field]>1
+              alert:(key==='balance'||key==='surplus')&&t[field]<0 || key==='rate'&&t[field]>1
             })).join('')}</tr>`;
         }).join('')}</tbody></table>` : '<p class="pc-empty">当前范围暂无项目</p>';
-    container.innerHTML = `<section class="pc-compare pc-${historical?'historical':mode}" aria-label="项目对比">
+    container.innerHTML = `<section class="pc-compare pc-${mode==='life'?'life':historical?'historical':'annual'} pc-${layout}" aria-label="项目对比">
       <div class="pc-toolbar"><div class="pc-switch" role="group" aria-label="对比口径">
         ${option('mode','annual',annualLabel,mode)}${option('mode','life','生命周期 BR',mode)}</div>
         <div class="pc-table-tools"><span class="pc-period">${esc(period)}</span></div></div>${table}</section>`;
@@ -4143,7 +4320,10 @@ else if (typeof exports === 'object'){
     }
     if (pcMode || pcOrder) {
       if (pcMode) state.mode = lastMode = pcMode;
-      if (pcOrder) state.order = pcOrder;
+      if (pcOrder) {
+        state.descending = pcOrder !== state.order || !state.descending;
+        state.order = pcOrder;
+      }
       draw(container, state);
       const selector = pcMode ? '[data-pc-mode][aria-pressed=true]' : '[data-pc-order][aria-pressed=true]';
       container.querySelector(selector)?.focus({ preventScroll: true });
@@ -4157,7 +4337,7 @@ else if (typeof exports === 'object'){
   function render(container, options) {
     let state = mounted.get(container);
     if (!state) {
-      state = { mode: lastMode, order: 'source' };
+      state = { mode: lastMode, order: 'source', descending: true };
       mounted.set(container, state);
       container.addEventListener('click', handleClick);
     }
@@ -4179,6 +4359,8 @@ else if (typeof exports === 'object'){
   const yuan = new Intl.NumberFormat('zh-CN', { maximumFractionDigits: 2 });
   const columns = {
     annual: [['annualBudget', '年度验收预算'], ['annualAccepted', '本年已验收'], ['annualRemaining', '可验收余额']],
+    outlook: [['annualBudget', '年度验收预算'], ['annualAccepted', '本年已验收'], ['annualRemaining', '可验收余额'],
+      ['yearForecast', '全年预计'], ['yearSurplus', '年末余量']],
     historical: [['annualAccepted', '实际验收']],
     life: [['lifeBrLimit', '生命周期额度'], ['lifeCommitted', '累计净占用'], ['lifeAvailable', '可打 BR 余额']],
     past: [['actual', '已验收']],
@@ -4234,6 +4416,7 @@ else if (typeof exports === 'object'){
       view.searchText = search.value;
       view.page = 0;
       loadPage(view);
+      view.onSearch?.();
     }
     search.addEventListener('input', event => { if (!event.isComposing) updateSearch(); });
     search.addEventListener('compositionend', updateSearch);
@@ -4246,6 +4429,15 @@ else if (typeof exports === 'object'){
     prev.addEventListener('click', () => turnPage(-1, prev));
     next.addEventListener('click', () => turnPage(1, next));
 
+    head.addEventListener('click', event => {
+      const key = event.target.closest('button[data-sort]')?.dataset.sort;
+      if (key === undefined) return;
+      const shown = shownSort(view);
+      view.sort = key ? { key, descending: shown?.key !== key || !shown.descending } : null;
+      view.page = 0;
+      loadPage(view);
+      head.querySelector('button[data-sort="' + key + '"]').focus({ preventScroll: true });
+    });
     body.addEventListener('click', event => {
       const row = event.target.closest('tr[data-item-id]');
       if (!row || !body.contains(row)) return;
@@ -4263,8 +4455,15 @@ else if (typeof exports === 'object'){
     });
   }
 
+  // Monthly rows arrive from the reader by amount; everything else in source order.
+  function shownSort(view) {
+    if (view.sort) return view.sort;
+    return view.mode === 'month' ? { key: view.columnKey === 'past' ? 'actual' : 'expected', descending: true } : null;
+  }
+
   function columnKey(view, firstRow) {
     if (view.mode === 'annual' && view.year < Number(String(view.asOf || '').slice(0,4))) return 'historical';
+    if (view.mode === 'annual' && view.outlook) return 'outlook';
     if (view.mode !== 'month') return view.mode;
     if (firstRow?.period) return firstRow.period;
     if (view.columnKey) return view.columnKey;
@@ -4276,22 +4475,29 @@ else if (typeof exports === 'object'){
   }
 
   function updateColumns(view, key) {
-    if (view.columnKey === key) return;
+    if (view.columnKey === key) return drawSort(view);
     view.columnKey = key;
     view.fields = columns[key];
-    const names = [['ig-name-col', 'ig-name-head', '条目名称']];
+    if (view.sort && !view.fields.some(([field]) => field === view.sort.key)) view.sort = null;
+    const names = [['ig-name-col', 'ig-name-head', '条目名称', '']];
     if (!view.singleProject) names.push(['ig-project-col', 'ig-project-head', '所属项目']);
-    for (const [, label] of view.fields) names.push(['ig-money-col', 'ig-number-head', label]);
+    for (const [field, label] of view.fields) names.push(['ig-money-col', 'ig-number-head', label, field]);
     const headers = element('tr');
     const cols = document.createDocumentFragment();
-    for (const [colClass, headerClass, label] of names) {
-      cols.append(element('col', colClass));
-      const th = element('th', headerClass, label);
+    for (const [colClass, headerClass, label, field] of names) {
+      const col = element('col', colClass);
+      const th = element('th', headerClass, field === undefined ? label : null);
       th.scope = 'col';
-      if (view.mode === 'month' && label === (key === 'past' ? '已验收' : '预计验收')) {
-        th.setAttribute('aria-sort', 'descending');
-        th.title = key === 'current' ? '已验收与预计待验收之和，按金额降序' : '按金额降序';
+      if (field !== undefined) {
+        const sort = element('button', 'ig-sort', label);
+        sort.type = 'button';
+        sort.dataset.sort = field;
+        sort.append(element('i'));
+        sort.lastChild.setAttribute('aria-hidden', 'true');
+        th.append(sort);
+        if (field) col.dataset.field = th.dataset.field = field;
       }
+      cols.append(col);
       headers.append(th);
     }
     const label = view.mode === 'life' ? '生命周期 BR' :
@@ -4301,6 +4507,21 @@ else if (typeof exports === 'object'){
     view.colgroup.replaceChildren(cols);
     view.head.replaceChildren(headers);
     view.columnCount = names.length;
+    drawSort(view);
+  }
+
+  function drawSort(view) {
+    const shown = shownSort(view);
+    for (const button of view.head.querySelectorAll('button[data-sort]')) {
+      const { sort: key } = button.dataset;
+      const active = Boolean(key) && shown?.key === key;
+      const th = button.closest('th');
+      if (active) th.setAttribute('aria-sort', shown.descending ? 'descending' : 'ascending');
+      else th.removeAttribute('aria-sort');
+      button.lastChild.textContent = active ? (shown.descending ? '↓' : '↑') : '↕';
+      button.title = key ? '按' + button.firstChild.data + (active && shown.descending ? '从低到高' : '从高到低') + '排列'
+        : view.mode === 'month' ? '恢复按金额排列' : '恢复条目顺序';
+    }
   }
 
   function projectLabel(node, item) {
@@ -4339,7 +4560,7 @@ else if (typeof exports === 'object'){
       const value = item[key];
       const td = element('td', 'ig-money', value == null ? '—' : money.format(value / 10000));
       td.dataset.field = key;
-      if ((key === 'annualRemaining' || key === 'lifeAvailable') && value < 0) td.classList.add('ig-negative');
+      if (['annualRemaining', 'lifeAvailable', 'yearSurplus'].includes(key) && value < 0) td.classList.add('ig-negative');
       td.title = value == null ? label + '未提供' : label + ' ' + yuan.format(value) + ' 元';
       row.append(td);
     }
@@ -4363,8 +4584,32 @@ else if (typeof exports === 'object'){
     return query;
   }
 
+  function withOutlook(view, rows) {
+    if (view.outlook && view.mode === 'annual') for (const row of rows) Object.assign(row, view.outlook(row));
+    return rows;
+  }
+
+  function allRows(view) {
+    const { total } = view.reader.listItems({ ...itemQuery(view), offset: 0, limit: 0 });
+    const rows = withOutlook(view, view.reader.listItems({ ...itemQuery(view), offset: 0, limit: total }).rows);
+    if (!view.sort) return rows;
+    const { key, descending } = view.sort;
+    return rows.sort((a, b) => a[key] == null || b[key] == null ? (a[key] == null) - (b[key] == null)
+      : descending ? b[key] - a[key] : a[key] - b[key]);
+  }
+
+  function readPage(view, offset) {
+    if (view.sort) {
+      const rows = allRows(view);
+      return { total: rows.length, rows: rows.slice(offset, offset + pageSize) };
+    }
+    const data = view.reader.listItems({ ...itemQuery(view), limit: pageSize, offset });
+    withOutlook(view, data.rows);
+    return data;
+  }
+
   function copyRows(view) {
-    const { rows } = view.reader.listItems({ ...itemQuery(view), offset: 0, limit: view.total });
+    const rows = allRows(view);
     const period = [];
     if (view.mode !== 'life') period.push(['年度', view.year]);
     if (view.mode === 'month') period.push(['月份', view.month]);
@@ -4378,13 +4623,12 @@ else if (typeof exports === 'object'){
   }
 
   function loadPage(view) {
-    const query = { ...itemQuery(view), limit: pageSize };
     let offset = view.page * pageSize;
-    let data = view.reader.listItems({ ...query, offset });
+    let data = readPage(view, offset);
     if (offset && offset >= data.total) {
       view.page = Math.max(0, Math.ceil(data.total / pageSize) - 1);
       offset = view.page * pageSize;
-      data = view.reader.listItems({ ...query, offset });
+      data = readPage(view, offset);
     }
     updateColumns(view, columnKey(view, data.rows[0]));
     view.total = data.total;
@@ -4406,14 +4650,14 @@ else if (typeof exports === 'object'){
   }
 
   function render(container, options) {
-    const { reader, year, itemIds, onItem, onDetail, selectedId, reset, singleProject, asOf, month } = options;
+    const { reader, year, itemIds, onItem, onDetail, selectedId, reset, singleProject, asOf, month, outlook, onSearch } = options;
     const mode = options.mode || 'annual';
     const scopeKey = JSON.stringify([year, itemIds ?? null, Boolean(singleProject)]);
-    const measureKey = JSON.stringify([mode, mode === 'month' ? month : null, asOf ?? null, Boolean(onItem), Boolean(onDetail)]);
+    const measureKey = JSON.stringify([mode, mode === 'month' ? month : null, asOf ?? null, Boolean(onItem), Boolean(onDetail), Boolean(outlook)]);
     const previous = states.get(container);
     if (!reset && previous?.reader === reader && previous.scopeKey === scopeKey && container.contains(previous.root)) {
       const reload = previous.measureKey !== measureKey;
-      Object.assign(previous, { mode, month, asOf, onItem, onDetail, selectedId, measureKey });
+      Object.assign(previous, { mode, month, asOf, onItem, onDetail, selectedId, measureKey, outlook, onSearch });
       if (reload) {
         previous.columnKey = null;
         loadPage(previous);
@@ -4423,13 +4667,22 @@ else if (typeof exports === 'object'){
       return;
     }
     const view = { reader, year, itemIds, singleProject, onItem, onDetail, selectedId, asOf,
-      month, mode, scopeKey, measureKey, page: 0, searchText: '' };
+      month, mode, outlook, onSearch, scopeKey, measureKey, page: 0, searchText: '', sort: null };
     states.set(container, view);
     mount(container, view);
     loadPage(view);
   }
 
-  window.BudgetItemGrid = Object.freeze({ render });
+  // The ids matching the current search, or null when nothing is being searched.
+  function searchedIds(container) {
+    const view = states.get(container);
+    if (!view?.searchText.trim()) return null;
+    const query = { ...itemQuery(view), mode: 'annual', month: undefined };
+    const { total } = view.reader.listItems({ ...query, limit: 0 });
+    return view.reader.listItems({ ...query, limit: total }).rows.map(row => row.id);
+  }
+
+  window.BudgetItemGrid = Object.freeze({ render, searchedIds });
 })();
 
 </script>
@@ -4780,6 +5033,7 @@ else if (typeof exports === 'object'){
   const $ = id => document.getElementById(id);
   const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const format = new Intl.NumberFormat('zh-CN', {minimumFractionDigits:2, maximumFractionDigits:2});
+  const fullYuan = new Intl.NumberFormat('zh-CN', {maximumFractionDigits:2});
   const money = value => value == null ? '—' : format.format(value / 10000);
   const exact = value => value == null ? '源表未提供' : value.toLocaleString('zh-CN',{maximumFractionDigits:2}) + ' 元';
   const amountCell = value => '<span title="' + exact(value) + '">' + money(value) + '</span>';
@@ -4791,7 +5045,7 @@ else if (typeof exports === 'object'){
   const params = new URLSearchParams(location.search);
   const embed = params.get('embed') === 'dashboard';
   if(embed)document.body.dataset.embed='dashboard';
-  let sqlReader, yearOptions, model, receipts = [], reportIds = [];
+  let sqlReader, yearOptions, model, receipts = [], reportIds = [], outlook = new Map(), outlookYear, idleBalances = new Map();
   const projectIndex = new Map(), itemIndex = new Map();
   let focusedItem = null, itemMode = 'annual', itemMonth = 1, directOnly = false;
   let section = 'dashboard', itemOrigin = null;
@@ -4909,9 +5163,16 @@ else if (typeof exports === 'object'){
       if(onlyUngrouped)url.searchParams.set('ungrouped','1');else url.searchParams.delete('ungrouped');
       if(projectId!=null)url.searchParams.set('project',projectId);else url.searchParams.delete('project');
       if(year===yearOptions.defaultYear)url.searchParams.delete('year');else url.searchParams.set('year',String(year));
+      if(focusedItem!=null)url.searchParams.set('item',focusedItem);else url.searchParams.delete('item');
+      if(itemMode!=='annual')url.searchParams.set('mode',itemMode);else url.searchParams.delete('mode');
+      if(itemMode==='month')url.searchParams.set('month',String(itemMonth));else url.searchParams.delete('month');
+      if(directOnly)url.searchParams.set('direct','1');else url.searchParams.delete('direct');
     }
-    try { history[method]({budgetBoard:true,...viewState(),itemOrigin,y:window.scrollY},'',url.href); }
-    catch(error){if(error.name!=='SecurityError')throw error;}
+    const state={budgetBoard:true,...viewState(),itemOrigin,y:window.scrollY};
+    BudgetOverlay.write(()=>{
+      try { history[method](state,'',url.href); }
+      catch(error){if(error.name!=='SecurityError')throw error;}
+    });
   }
   function jump(target,focus) {
     section=target;
@@ -4954,6 +5215,30 @@ else if (typeof exports === 'object'){
     return id == null ? (snapshot.groups.find(g=>g.id===groupId)?.name || (onlyUngrouped?'未分组':snapshot.department.name))
       : hierarchy.pathOf(id).map(p=>p.name).join(' / ');
   }
+  // The source month plan, accumulated through the business month. Shown only when
+  // every month so far has a complete plan for the current scope.
+  function planProgress(t) {
+    const month=Number(snapshot.asOf.slice(5,7));
+    const planned=sqlReader.rollingYear({year,itemIds:reportIds}).slice(0,month).map(row=>row.budget);
+    if(year!==Number(snapshot.asOf.slice(0,4)) || planned.some(value=>value==null))return {};
+    const plan=BudgetData.sumMoney(planned), gap=BudgetData.sumMoney([t.annualAccepted,-plan]);
+    if(!plan)return {};
+    const difference=gap===0?'<span>已验收与计划持平</span>':'<span>已验收'+(gap<0?'低于':'高于')+'计划 <b>'+amountCell(Math.abs(gap))+'</b></span>';
+    return {mark:t.annualBudget>0?plan/t.annualBudget:null,
+      note:'<p class="metric-note"><span>'+(month>1?'1–'+month+' 月累计计划':'1 月计划')+' <b>'+amountCell(plan)+'</b></span>'+difference+'</p>'};
+  }
+  function idleNote() {
+    const ids=new Set(reportIds);
+    const amounts=snapshot.brs.filter(br=>ids.has(br.itemId)&&idleBalances.get(br.id)>0).map(br=>idleBalances.get(br.id));
+    return '<p class="metric-note"><span title="BR 净占用减去累计已验收，再减去未关闭合同的待验收额。仅含已签合同的 BR。">签约后结余 <b>'+amountCell(BudgetData.sumMoney(amounts))+'</b></span>'+
+      (amounts.length?'<button type="button" data-idle-br>'+amounts.length+' 笔 BR <span aria-hidden="true">↘</span></button>':'')+'</p>';
+  }
+  function withOutlook(totals,itemIds) {
+    const cents=itemIds.map(id=>outlook.get(id));
+    const forecast=!itemIds.length||cents.some(value=>value==null)?null:cents.reduce((sum,value)=>sum+value,0)/100;
+    return {...totals,yearForecast:forecast,
+      yearSurplus:forecast==null||totals.annualBudget==null?null:BudgetData.sumMoney([totals.annualBudget,-forecast])};
+  }
   function renderSummary(t) {
     const item=itemIndex.get(focusedItem);
     $('dashboardTitle').textContent=item?item.name:'部门预算看板';
@@ -4970,23 +5255,23 @@ else if (typeof exports === 'object'){
       annual:'<rect x="3" y="5" width="14" height="12" rx="2"/><path d="M6 3v4m8-4v4M3 9h14m-10 4h3"/>',
       lifetime:'<path d="M3 6.5h5l1.6 2h7.4v7a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 3 15.5zM5 6V4h9l2 2"/>'
     };
-    function card(type,title,date,values,rateLabel,rate,foot) {
+    function card(type,title,date,values,rateLabel,rate,foot,{note='',mark=null}={}) {
       const figures=values.map(([label,value],index)=>{
         if(index>0)return '<div class="metric-detail"><dt>'+label+'</dt><dd>'+amountCell(value)+'</dd></div>';
         const [whole,fraction]=money(value).split('.');
         return '<div class="metric-balance"><dt>'+label+'</dt><dd title="'+exact(value)+'">'+whole+(fraction?'<small>.'+fraction+'</small>':'')+'</dd></div>';
       }).join('');
       const width=rate==null?0:Math.max(0,Math.min(100,rate*100));
-      const rateLine=rateLabel?'<div class="metric-rate"><span>'+rateLabel+'</span><span class="track" aria-hidden="true"><i style="width:'+width+'%"></i></span><strong>'+percent(rate)+'</strong></div>':'';
+      const rateLine=rateLabel?'<div class="metric-rate"><span>'+rateLabel+'</span><span class="track" aria-hidden="true"><i style="width:'+width+'%"></i>'+(mark==null?'':'<b style="left:'+Math.max(0,Math.min(100,mark*100))+'%"></b>')+'</span><strong>'+percent(rate)+'</strong></div>':'';
       return '<section class="scope-card '+type+(rateLabel?'':' historical-year')+'"><header class="scope-header"><h2><svg viewBox="0 0 20 20" aria-hidden="true" focusable="false">'+icons[type]+'</svg>'+title+'</h2><small>'+date+' · 万元</small></header>'+
-        '<dl class="metric-values">'+figures+'</dl>'+rateLine+'<p class="scope-foot"><span>'+foot+'</span><button type="button" data-card-items="'+(type==='annual'?'annual':'life')+'">'+(item?'查看明细':'查看条目')+' <span aria-hidden="true">↘</span></button></p></section>';
+        '<dl class="metric-values">'+figures+'</dl>'+rateLine+note+'<p class="scope-foot"><span>'+foot+'</span><button type="button" data-card-items="'+(type==='annual'?'annual':'life')+'">'+(item?'查看明细':'查看条目')+' <span aria-hidden="true">↘</span></button></p></section>';
     }
     const historical=year<Number(snapshot.asOf.slice(0,4));
     const annualCard=historical
       ? card('annual','年度实际验收',year+' 年',[['累计验收金额',t.annualAccepted]],null,null,t.acceptedCount+' 笔实际验收')
-      : card('annual','年度预算执行',year+' 年',[['可验收余额',t.annualRemaining],['年度验收预算',t.annualBudget],['本年已验收',t.annualAccepted]],'预算执行率',t.annualRate,t.acceptedCount+' 笔实际验收');
+      : card('annual','年度预算执行',year+' 年',[['可验收余额',t.annualRemaining],['年度验收预算',t.annualBudget],['本年已验收',t.annualAccepted]],'预算执行率',t.annualRate,t.acceptedCount+' 笔实际验收',planProgress(t));
     $('metrics').innerHTML=annualCard+
-      card('lifetime',item?'条目生命周期 BR':'项目生命周期 BR','截至 '+snapshot.asOf.replaceAll('-','.'),[['可打 BR 余额',t.lifeAvailable],['生命周期额度',t.lifeBrLimit],['累计净占用',t.lifeCommitted]],'BR 占用率',t.lifeBrRate,'累计 '+t.lifeBrCount+' 笔 BR · 登记 '+money(t.lifeBrAmount)+' 万元'+(t.lifeReleased?' · 已释放 '+money(t.lifeReleased)+' 万元':'')+(item && t.lifeBrLimit==null?' · 条目额度未单列':''));
+      card('lifetime',item?'条目生命周期 BR':'项目生命周期 BR','截至 '+snapshot.asOf.replaceAll('-','.'),[['可打 BR 余额',t.lifeAvailable],['生命周期额度',t.lifeBrLimit],['累计净占用',t.lifeCommitted]],'BR 占用率',t.lifeBrRate,'累计 '+t.lifeBrCount+' 笔 BR · 登记 '+money(t.lifeBrAmount)+' 万元'+(t.lifeReleased?' · 已释放 '+money(t.lifeReleased)+' 万元':'')+(item && t.lifeBrLimit==null?' · 条目额度未单列':''),{note:idleNote()});
   }
   function annualForecastSummary(total, budget) {
     const difference = total == null ? null : BudgetData.sumMoney([total, -budget]);
@@ -5080,11 +5365,11 @@ else if (typeof exports === 'object'){
       const memberItems=snapshot.items.filter(item=>memberSet.has(item.projectId)).map(item=>item.id);
       return {key:p.id,label:p.name,project:p,projectPath:scopeName(p.id),selected:p.id===projectId,childCount:children(p.id).length,itemCount:model.itemCount(p.id),
         pathLabel:useLeaves?hierarchy.pathOf(p.id).slice(0,-1).map(p=>p.name).join(' / '):'',
-        totals:{...BudgetData.summarize(snapshot,opts),...sqlReader.annualTotals({year,itemIds:memberItems})}};
+        totals:withOutlook({...BudgetData.summarize(snapshot,opts),...sqlReader.annualTotals({year,itemIds:memberItems})},memberItems)};
     });
     if (!useLeaves && basis!=null && model.members.has(basis)) {
       const direct=snapshot.items.filter(i=>i.projectId===basis).map(i=>i.id);
-      if(direct.length)rows.push({key:Symbol('direct'),label:'本级直属条目',project:null,projectPath:scopeName(basis)+' / 本级直属条目',childCount:0,itemCount:direct.length,totals:BudgetData.summarize(snapshot,{year,itemIds:direct,projectIds:[basis],projectScope:'exact',scope:'items'})});
+      if(direct.length)rows.push({key:Symbol('direct'),label:'本级直属条目',project:null,projectPath:scopeName(basis)+' / 本级直属条目',childCount:0,itemCount:direct.length,totals:withOutlook(BudgetData.summarize(snapshot,{year,itemIds:direct,projectIds:[basis],projectScope:'exact',scope:'items'}),direct)});
     }
     const caption=useLeaves?'全部末级项目':(basis==null?'一级项目':scopeName(basis)+' · 直属子项目');
     $('compareCaption').textContent=caption+' · '+peers.length+' 个项目 · 万元';
@@ -5094,14 +5379,10 @@ else if (typeof exports === 'object'){
         selector:row.project?.id!=null?{project:row.project.id}:{direct:true}});
     }});
   }
-  function commonLedger(kind) {
-    return {kind,snapshot,year,embedded:true,itemIds:reportIds,projectIds:model.projectIds,onItem:(id,br,receipt,contract)=>BudgetDetail.open(id,year,br,receipt,contract)};
+  function commonLedger(kind,status) {
+    return {kind,status,snapshot,year,embedded:true,itemIds:reportIds,projectIds:model.projectIds,onItem:(id,br,receipt,contract)=>BudgetDetail.open(id,year,br,receipt,contract)};
   }
   function renderItems(reset=false) {
-    const source=itemOrigin?.from==='rolling'?$('rolling'):itemOrigin?.selector?.card?$('metrics'):$('comparison');
-    const panel=$('items');
-    panel.dataset.origin=itemOrigin?source.id:'';
-    if(panel.previousElementSibling!==source)source.after(panel);
     for(const bar of $('monthlyView').querySelectorAll('.roll-month')) {
       const selected=itemMode==='month' && (focusedItem || itemOrigin?.from==='rolling') && Number(bar.dataset.itemMonth)===itemMonth;
       if(selected)bar.dataset.selectedMonth='true';else delete bar.dataset.selectedMonth;
@@ -5119,31 +5400,42 @@ else if (typeof exports === 'object'){
         itemMonth=m; renderItems(); saveView('replaceState');
       }});
     }
+    $('backToSource').hidden=!itemOrigin; if(itemOrigin)$('backToSource').textContent='↑ '+itemOrigin.label;
+    const owners=new Set(ids.map(id=>itemIndex.get(id).projectId));
+    const annualOutlook=ids.some(id=>outlook.get(id)!=null)?row=>{
+      const {yearForecast,yearSurplus}=withOutlook(row,[row.id]);
+      return {yearForecast,yearSurplus};
+    }:null;
+    BudgetItemGrid.render($('itemGrid'),{reader:sqlReader,year,itemIds:ids,scopeLabel:scopeName(),singleProject:owners.size===1&&owners.has(projectId),
+      mode:itemMode,month:itemMonth,asOf:snapshot.asOf,selectedId:focusedItem,reset,outlook:annualOutlook,
+      onSearch:()=>renderRollup(ids),onItem:openItem,onDetail:id=>showItemDetail(id)});
+    renderRollup(ids);
+  }
+  function renderRollup(scopeIds) {
+    const searched=BudgetItemGrid.searchedIds($('itemGrid'));
+    const ids=searched ?? scopeIds;
     const scope={year,itemIds:ids};
     let metrics;
     if(itemMode==='month'){
       const r=BudgetData.monthlyReport(sqlReader.rollingYear(scope),year,snapshot.asOf).months[itemMonth-1];
       metrics=[...(r.period==='future'?[]:[['已验收',r.actual]]),...(r.period==='past'?[]:[['预计验收',r.expected]]),...(r.period==='current'?[['其中待验收',r.forecast]]:[])];
     }else if(itemMode==='life'){
-      const t=BudgetData.summarize(snapshot,directOnly?{...scope,scope:'items'}:model.options);
+      const t=BudgetData.summarize(snapshot,directOnly||searched?{...scope,scope:'items'}:model.options);
       metrics=[['累计净占用',t.lifeCommitted]];
     }else{
-      const t=sqlReader.annualTotals(scope);
+      const t=withOutlook(sqlReader.annualTotals(scope),ids);
       metrics=year<Number(snapshot.asOf.slice(0,4))
         ? [['全年已验收',t.annualAccepted]]
-        : [['年度验收预算',t.annualBudget],['本年已验收',t.annualAccepted]];
+        : [['年度验收预算',t.annualBudget],['本年已验收',t.annualAccepted],...(t.yearForecast==null?[]:[['全年预计',t.yearForecast],['年末余量',t.yearSurplus]])];
     }
-    $('itemRollup').innerHTML='<span class="rollup-label">范围合计</span>'+metrics.map(([name,val])=>'<span>'+name+' <b>'+amountCell(val)+'</b></span>').join('');
-    $('backToSource').hidden=!itemOrigin; if(itemOrigin)$('backToSource').textContent='↑ '+itemOrigin.label;
-    const owners=new Set(ids.map(id=>itemIndex.get(id).projectId));
-    BudgetItemGrid.render($('itemGrid'),{reader:sqlReader,year,itemIds:ids,scopeLabel:scopeName(),singleProject:owners.size===1&&owners.has(projectId),
-      mode:itemMode,month:itemMonth,asOf:snapshot.asOf,selectedId:focusedItem,reset,onItem:openItem,onDetail:id=>showItemDetail(id)});
+    $('itemRollup').innerHTML='<span class="rollup-label">'+(searched?'搜索结果合计（'+ids.length+' 条）':'范围合计')+'</span>'+metrics.map(([name,val])=>'<span>'+name+' <b>'+amountCell(val)+'</b></span>').join('');
   }
   function render(resetItems=false) {
     const focused=document.activeElement, groupName=focused?.closest('[role=group]')?.getAttribute('aria-label'), label=focused?.textContent;
     model=scopeModel();
     if(focusedItem && !model.itemIds.includes(focusedItem))focusedItem=null;
     reportIds=focusedItem?[focusedItem]:model.itemIds;
+    if(outlookYear!==year){outlook=BudgetData.yearOutlook(snapshot,year);outlookYear=year;}
     renderFilters();
     const totals=BudgetData.summarize(snapshot,focusedItem?{year,itemIds:reportIds,scope:'items'}:model.options);
     const annual=sqlReader.annualTotals({year,itemIds:reportIds});
@@ -5174,15 +5466,15 @@ else if (typeof exports === 'object'){
       box.querySelector('[role="group"] [aria-pressed="true"]').focus({preventScroll:true});
     });
     const result=document.createElement('div');
-    result.innerHTML='<p class="note-strong">'+matches.length+' 笔实际验收 · 合计 '+money(BudgetData.sumMoney(matches.map(r=>r.amount)))+' 万元</p>'+(part.length?
-      '<table class="simple-table ref-receipts"><thead><tr><th>验收记录 / 条目</th><th class="extra-col">BR 编号</th><th>验收日期</th><th>金额（万元）</th></tr></thead><tbody>'+part.map((r,i)=>'<tr><td><button class="text-link" type="button" data-receipt-index="'+i+'">'+esc(r.id)+'</button><small class="subline">'+esc(r.project.name)+' / '+esc(r.item.name)+'</small></td><td class="extra-col">'+esc(r.br.id)+'</td><td class="date-cell">'+esc(r.date)+'</td><td class="numeric">'+amountCell(r.amount)+'</td></tr>').join('')+'</tbody></table>':'<p class="empty">该期间暂无验收记录</p>');
+    result.innerHTML='<p class="note-strong">'+matches.length+' 笔实际验收 · 合计 '+fullYuan.format(BudgetData.sumMoney(matches.map(r=>r.amount)))+' 元</p>'+(part.length?
+      '<table class="simple-table ref-receipts"><thead><tr><th>验收记录 / 条目</th><th class="extra-col">BR 编号</th><th>验收日期</th><th>金额（元）</th></tr></thead><tbody>'+part.map((r,i)=>'<tr><td><button class="text-link" type="button" data-receipt-index="'+i+'">'+esc(r.id)+'</button><small class="subline">'+esc(r.project.name)+' / '+esc(r.item.name)+'</small></td><td class="extra-col">'+esc(r.br.id)+'</td><td class="date-cell">'+esc(r.date)+'</td><td class="numeric">'+fullYuan.format(r.amount)+'</td></tr>').join('')+'</tbody></table>':'<p class="empty">该期间暂无验收记录</p>');
     for(const b of result.querySelectorAll('[data-receipt-index]'))b.onclick=()=>{const r=part[Number(b.dataset.receiptIndex)];BudgetDetail.open(r.item.id,year,r.br.id,r.id,r.contract.id)};
     if(matches.length){
       const summary=result.querySelector('.note-strong');
       summary.classList.add('table-actions');
       summary.append(BudgetCopy.button({label:'实际验收记录',getRows:()=>[
-        ['验收记录编号','所属项目','预算条目','BR 编号','合同编号','验收日期','验收金额（万元）'],
-        ...matches.map(r=>[r.id,scopeName(r.project.id),r.item.name,r.br.id,r.contract.id,r.date,wan(r.amount)])
+        ['验收记录编号','所属项目','预算条目','BR 编号','合同编号','验收日期','验收金额（元）'],
+        ...matches.map(r=>[r.id,scopeName(r.project.id),r.item.name,r.br.id,r.contract.id,r.date,r.amount])
       ]}));
     }
     if(pages>1){
@@ -5201,10 +5493,10 @@ else if (typeof exports === 'object'){
     }
     box.replaceChildren(selector,result);
   }
-  function renderReference() {
+  function renderReference(status) {
     const period=refTab==='records'?year+' 年':refTab==='history'?'历年':'全生命周期';
     const scope=focusedItem?itemIndex.get(focusedItem).name:scopeName();
-    const unit=refTab==='br'?'元':'万元';
+    const unit=refTab==='history'?'万元':'元';
     $('referencePath').innerHTML=esc(scope)+' · '+period+' <span>· 截至 '+esc(snapshot.asOf)+' · '+unit+'</span>';
     for(const tab of $('refNav').querySelectorAll('[data-ref-tab]')){
       tab.setAttribute('aria-pressed',String(tab.dataset.refTab===refTab));
@@ -5213,7 +5505,7 @@ else if (typeof exports === 'object'){
     if(refTab==='br'||refTab==='contracts'){
       const mount=referenceLedgers[refTab];
       box.replaceChildren(mount);
-      BudgetLedger.render(mount,commonLedger(refTab));
+      BudgetLedger.render(mount,commonLedger(refTab,status));
     } else if(refTab==='records')renderReceipts();
     else {
       const periods=[...yearOptions.years].sort((a,b)=>b-a).map(y=>[y,sqlReader.annualTotals({year:y,itemIds:reportIds})]);
@@ -5245,9 +5537,12 @@ else if (typeof exports === 'object'){
     const b=event.target.closest('button[data-month]');
     if(!b)return;
     refTab='records';refMonth=Number(b.dataset.month);refPage=0;
-    renderReference();$('reference').showModal();
+    renderReference();BudgetOverlay.open($('reference'));
   });
   $('metrics').onclick=event=>{
+    if(event.target.closest('[data-idle-br]')){
+      refTab='br';renderReference('有结余');BudgetOverlay.open($('reference'));return;
+    }
     const mode=event.target.closest('[data-card-items]')?.dataset.cardItems;
     if(!mode)return;
     if(focusedItem)showItemDetail(focusedItem,mode);
@@ -5269,7 +5564,7 @@ else if (typeof exports === 'object'){
   };
   $('openReference').onclick=()=>{
     if(focusedItem){showItemDetail(focusedItem);return;}
-    renderReference();$('reference').showModal();
+    renderReference();BudgetOverlay.open($('reference'));
   };
   $('closeReference').onclick=()=>$('reference').close();
   $('reference').addEventListener('click',e=>{if(e.target===$('reference'))$('reference').close()});
@@ -5279,11 +5574,11 @@ else if (typeof exports === 'object'){
       const reader=window.CircleBudgetReader||window.BudgetData;
       snapshot=await reader.fetchSnapshot();
       sqlReader?.close();
-      sqlReader=await BudgetSQL.open(snapshot);
+      sqlReader=await BudgetSQL.open(snapshot);outlookYear=undefined;
       yearOptions=sqlReader.yearOptions();
       hierarchy=BudgetData.projectHierarchy(snapshot);projectIndex.clear();for(const p of snapshot.projects)projectIndex.set(p.id,p);
       itemIndex.clear();for(const item of snapshot.items)itemIndex.set(item.id,item);
-      BudgetDetail.configure(snapshot);buildReceipts();
+      BudgetDetail.configure(snapshot);buildReceipts();idleBalances=BudgetData.brIdleBalances(snapshot);
       year=yearOptions.defaultYear;itemMonth=Number(snapshot.asOf.slice(5,7));
       const preset=params.get('project');
       const initialGroup=params.get('group');
@@ -5297,6 +5592,11 @@ else if (typeof exports === 'object'){
       $('embedStamp').textContent=$('source').textContent+' · '+$('asOf').textContent;
       const anchor=location.hash.slice(1);
       section=['rolling','comparison','items'].includes(anchor)?anchor:params.get('view')==='items'?'items':'dashboard';
+      if(['life','month'].includes(params.get('mode')))itemMode=params.get('mode');
+      const requestedMonth=Number(params.get('month'));
+      if(Number.isInteger(requestedMonth)&&requestedMonth>=1&&requestedMonth<=12)itemMonth=requestedMonth;
+      directOnly=projectId!=null&&params.get('direct')==='1';
+      focusedItem=itemIndex.has(params.get('item'))?params.get('item'):null;
       if(history.state?.budgetBoard)restoreView(history.state);
       $('board').hidden=false;render();$('loadStatus').hidden=true;
       if(section!=='dashboard')jump(section);
@@ -5307,7 +5607,7 @@ else if (typeof exports === 'object'){
     }
   }
   window.addEventListener('popstate',event=>{
-    if(!snapshot || !event.state?.budgetBoard)return;
+    if(BudgetOverlay.handlePop(event.state) || !snapshot || !event.state?.budgetBoard)return;
     restoreView(event.state); render(); jump(section);
     if(Number.isFinite(event.state.y))window.scrollTo(0,event.state.y);
   });

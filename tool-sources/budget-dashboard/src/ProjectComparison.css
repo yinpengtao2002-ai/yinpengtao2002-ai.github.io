@@ -36,7 +36,7 @@
   color:inherit; padding:3px 0; font-size:inherit; line-height:inherit;
 }
 .pc-table thead button[aria-pressed=true] { color:var(--pc-ink); font-weight:650; }
-.pc-table thead button i { font-size:11px; font-style:normal; color:#8b938b; }
+.pc-table thead button i { font-size:11px; font-style:normal; color:#6f786f; }
 .pc-table thead button[aria-pressed=true] i { color:#a95037; }
 .pc-row-title { font-weight:600; overflow-wrap:anywhere; }
 .pc-project-link { border:0; background:transparent; text-align:left; padding:3px 0; font-weight:620; overflow-wrap:anywhere; }
@@ -45,7 +45,7 @@
 .pc-context { display:block; font-size:11px; line-height:1.5; font-weight:400; color:var(--pc-muted); }
 .pc-count-cell { color:var(--pc-muted); font-size:12px; }
 .pc-count-link { border:0; background:transparent; border-radius:2px; padding:4px 0; color:#486457; white-space:nowrap; }
-.pc-count-link span { padding-left:2px; font-size:11px; color:#8d9e94; }
+.pc-count-link span { padding-left:2px; font-size:11px; color:#62756a; }
 .pc-count-link:hover, .pc-count-link:focus-visible { text-decoration:underline; text-underline-offset:3px; }
 .pc-linked { cursor:pointer; }
 .pc-linked:hover, .pc-linked:focus-within { background:#f6f7f1; }
@@ -68,7 +68,7 @@
 @container (max-width:570px) {
   .pc-toolbar { padding-bottom:7px; }
   .pc-switch button { min-height:31px; padding-inline:9px; }
-  .pc-period { font-size:10px; }
+  .pc-period { font-size:11px; }
   .pc-table { display:block; }
   .pc-table colgroup { display:none; }
   .pc-table thead, .pc-table tbody { display:block; width:100%; }
@@ -79,17 +79,31 @@
   }
   .pc-table thead tr { padding-block:4px; gap:1px 5px; border:0; }
   .pc-table th, .pc-table td, .pc-table th:first-child { padding:0; border:0; }
-  .pc-table thead th { min-height:0; height:auto; font-size:10px; line-height:1.4; }
+  .pc-table thead th { min-height:0; height:auto; font-size:11px; line-height:1.4; }
   .pc-table th:first-child { grid-column:1 / 4; grid-row:1; }
   .pc-table tr > :nth-child(2) { grid-column:4; grid-row:1; justify-self:end; text-align:right; }
   .pc-table tr > :nth-child(n+3) { grid-row:2; }
   .pc-table thead button { min-height:25px; gap:2px; }
-  .pc-table thead button i { font-size:10px; }
+  .pc-table thead button i { font-size:11px; }
   .pc-row-title { display:flex; align-items:baseline; gap:4px 7px; flex-wrap:wrap; }
-  .pc-context { font-size:10px; }
+  .pc-context { font-size:11px; }
   .pc-count-link { font-size:11px; min-height:27px; }
   .pc-track { margin-top:3px; height:2px; }
   .pc-amount { font-size:12px; line-height:1.35; }
+}
+.pc-outlook .pc-table col.pc-name-col { width:17%; }
+.pc-outlook .pc-table col.pc-count-col { width:10%; }
+.pc-outlook .pc-table th, .pc-outlook .pc-table td { padding-inline:8px; }
+@container (max-width:740px) {
+  .pc-outlook .pc-table th, .pc-outlook .pc-table td { padding-inline:4px; }
+}
+@container (max-width:570px) {
+  .pc-outlook .pc-table th, .pc-outlook .pc-table td { padding:0; }
+  .pc-outlook .pc-table tr { grid-template-columns:repeat(3,minmax(0,1fr)); }
+  .pc-outlook .pc-table th:first-child { grid-column:1 / 3; }
+  .pc-outlook .pc-table tr > :nth-child(2) { grid-column:3; }
+  .pc-outlook .pc-table tr > :nth-child(n+6) { grid-row:3; }
+  .pc-outlook .pc-number { align-self:start; }
 }
 .pc-table-tools { display:flex; align-items:center; flex-wrap:wrap; gap:6px 10px; margin-inline-start:auto; }
 

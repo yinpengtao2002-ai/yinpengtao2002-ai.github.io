@@ -49,6 +49,7 @@
 .bt-state.s-clay { background:#f8ebe4; color:var(--base-clay, #a95037); }
 .bt-table tfoot td, .bt-table tfoot th { background:#f1f2e9; border:0; font-weight:610; }
 .bt-table tfoot small { font-size:11px; color:var(--base-muted, #656c63); font-weight:400; padding-left:5px; }
+.bt-note { margin:0 0 9px; color:var(--base-muted, #656c63); font-size:12px; line-height:1.5; }
 .bt-empty { padding:35px 14px; text-align:center; color:var(--base-muted, #656c63); font-size:13px; }
 .bt-pager { padding:12px 20px; display:flex; justify-content:flex-end; align-items:center; gap:6px; font-size:12px; color:var(--base-muted, #656c63); }
 .bt-pager[hidden] { display:none; }
@@ -70,7 +71,7 @@
   .bt-table tbody th { grid-column:1 / -1; }
   .bt-table .bt-state-cell { display:flex; flex-wrap:wrap; align-items:center; gap:7px; grid-column:1 / -1; }
   .bt-state-cell small { margin:0; }
-  .bt-table .bt-mobile-label { display:block; font-size:10px; color:var(--base-muted, #656c63); font-weight:400; }
+  .bt-table .bt-mobile-label { display:block; font-size:11px; color:var(--base-muted, #656c63); font-weight:400; }
   .bt-table .bt-number { font-size:clamp(11px,3.3vw,14px); line-height:1.5; }
   .bt-table tfoot th { grid-column:1 / -1; }
   .bt-table tfoot { background:#f1f2e9; }

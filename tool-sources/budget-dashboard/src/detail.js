@@ -118,7 +118,7 @@
       brId: br?.id, contractId: contract?.id, receiptId: acceptanceId,
       itemScroll: 0, brScroll: 0
     };
-    if (!dialog.open) dialog.showModal();
+    window.BudgetOverlay.open(dialog);
     render(0, null, view.screen === 'item' && context?.mode === 'life');
     return true;
   }
@@ -342,7 +342,7 @@
   }
   function brRows(rows) {
     const directory = window.BudgetBrDirectory;
-    return [[...directory.headers,'BR 提报日期'], ...rows.map(br => [
+    return [[...directory.headers(),'BR 提报日期'], ...rows.map(br => [
       ...directory.values(directoryRow(br)), index.submitted.get(br.id)
     ])];
   }

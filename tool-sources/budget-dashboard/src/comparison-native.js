@@ -8,6 +8,14 @@
       {key:'balance', field:'annualRemaining', label:'可验收余额'},
       {key:'rate', field:'annualRate', label:'执行率'}
     ],
+    outlook: [
+      {key:'limit', field:'annualBudget', label:'验收预算'},
+      {key:'used', field:'annualAccepted', label:'已验收'},
+      {key:'rate', field:'annualRate', label:'执行率'},
+      {key:'balance', field:'annualRemaining', label:'可验收余额'},
+      {key:'forecast', field:'yearForecast', label:'全年预计'},
+      {key:'surplus', field:'yearSurplus', label:'年末余量'}
+    ],
     historical: [{key:'used', field:'annualAccepted', label:'实际验收'}],
     life: [
       {key:'limit', field:'lifeBrLimit', label:'生命周期额度'},
@@ -43,10 +51,11 @@
     return `<td class="pc-number${options.alert && known ? ' pc-alert' : ''}" title="${esc(label + ' ' + title)}">
       <span class="pc-amount">${formatted}</span>${bar}</td>`;
   }
-  function headerSort(key, label, active, accessibleName) {
+  function headerSort(key, label, active, descending) {
     const selected = key === active;
-    const mark = key === 'source' ? '↕' : '↓';
-    return `<th scope="col"${selected && key !== 'source' ? ' aria-sort="descending"' : ''}>
+    const mark = !selected || key === 'source' ? '↕' : descending ? '↓' : '↑';
+    const accessibleName = key === 'source' ? '按项目顺序排列' : '按' + label + (selected && descending ? '从低到高' : '从高到低') + '排列';
+    return `<th scope="col"${selected && key !== 'source' ? ` aria-sort="${descending ? 'descending' : 'ascending'}"` : ''}>
       <button type="button" data-pc-order="${key}" aria-pressed="${selected}" aria-label="${esc(accessibleName)}" title="${esc(accessibleName)}">
       ${esc(label)}<i aria-hidden="true">${mark}</i></button></th>`;
   }
@@ -57,13 +66,13 @@
     const parts = /^(.+?)(\d{2}[A-Z](?:-G\d+)?)$/.exec(name);
     return parts ? esc(parts[1]) + '<span class="pc-sop">' + esc(parts[2]) + '</span>' : esc(name);
   }
-  function sortedRows(rows, field) {
+  function sortedRows(rows, field, descending) {
     if (!field) return rows;
     return [...rows].sort((a,b) => {
       const left = a.totals[field], right = b.totals[field];
       if (left == null) return right == null ? 0 : 1;
       if (right == null) return -1;
-      return right - left;
+      return descending ? right - left : left - right;
     });
   }
 
@@ -72,22 +81,24 @@
     const { snapshot, year, rows = [], onProject, onItems } = options;
     const asOf = snapshot?.asOf || '';
     const historical = mode === 'annual' && Number(year) < Number(asOf.slice(0,4));
-    const fields = metrics[historical ? 'historical' : mode];
+    const outlook = mode === 'annual' && !historical && rows.some(({totals})=>totals.yearForecast != null);
+    const layout = historical ? 'historical' : outlook ? 'outlook' : mode;
+    const fields = metrics[layout];
     const ceiling = ceilingFor(rows, fields);
     const orderMetric = fields.find(m=>m.key===state.order);
     const order = orderMetric?.key || 'source';
     const period = mode === 'annual' ? year + ' 年度' : '截至 ' + asOf.replaceAll('-', '.');
     const annualLabel = Number(asOf.slice(0,4)) === Number(year) ? '今年验收' : year + ' 年验收';
-    const sorted = sortedRows(rows, orderMetric?.field);
+    const sorted = sortedRows(rows, orderMetric?.field, state.descending);
     state.displayRows = sorted;
     const sortable = sorted.length > 1;
-    const th = (key, label, name) => sortable ? headerSort(key, label, order, name) : `<th scope="col">${esc(label)}</th>`;
+    const th = (key, label) => sortable ? headerSort(key, label, order, state.descending) : `<th scope="col">${esc(label)}</th>`;
     const scaleDescription = (historical ? '实际验收金额条的刻度' : '两列金额条的共同刻度') + '为 0 至 ' + exact.format(ceiling / 10000) + ' 万元';
     const table = rows.length ? `
       <table class="pc-table" aria-label="${esc(period)}项目对比，金额单位万元" aria-description="${esc(scaleDescription)}">
         <colgroup><col class="pc-name-col"><col class="pc-count-col">${fields.map(({key})=>key==='rate'?'<col class="pc-rate-col">':'<col>').join('')}</colgroup>
-        <thead><tr>${th('source','项目','项目顺序')}<th scope="col">预算条目</th>
-          ${fields.map(({key,label})=>key==='used'||key==='rate'?th(key,label,label+' ↓'):`<th scope="col">${label}</th>`).join('')}</tr></thead>
+        <thead><tr>${th('source','项目')}<th scope="col">预算条目</th>
+          ${fields.map(({key,label})=>th(key,label)).join('')}</tr></thead>
         <tbody>${sorted.map((row,i) => {
           const t = row.totals;
           const link = Boolean(row.project && typeof onProject === 'function');
@@ -105,10 +116,10 @@
             <td class="pc-count-cell">${entry}</td>
             ${fields.map(({key,field,label})=>numberCell(label,t[field],{
               bar:key==='limit'||key==='used'?key:null, ceiling, rate:key==='rate',
-              alert:key==='balance'&&t[field]<0 || key==='rate'&&t[field]>1
+              alert:(key==='balance'||key==='surplus')&&t[field]<0 || key==='rate'&&t[field]>1
             })).join('')}</tr>`;
         }).join('')}</tbody></table>` : '<p class="pc-empty">当前范围暂无项目</p>';
-    container.innerHTML = `<section class="pc-compare pc-${historical?'historical':mode}" aria-label="项目对比">
+    container.innerHTML = `<section class="pc-compare pc-${mode==='life'?'life':historical?'historical':'annual'} pc-${layout}" aria-label="项目对比">
       <div class="pc-toolbar"><div class="pc-switch" role="group" aria-label="对比口径">
         ${option('mode','annual',annualLabel,mode)}${option('mode','life','生命周期 BR',mode)}</div>
         <div class="pc-table-tools"><span class="pc-period">${esc(period)}</span></div></div>${table}</section>`;
@@ -136,7 +147,10 @@
     }
     if (pcMode || pcOrder) {
       if (pcMode) state.mode = lastMode = pcMode;
-      if (pcOrder) state.order = pcOrder;
+      if (pcOrder) {
+        state.descending = pcOrder !== state.order || !state.descending;
+        state.order = pcOrder;
+      }
       draw(container, state);
       const selector = pcMode ? '[data-pc-mode][aria-pressed=true]' : '[data-pc-order][aria-pressed=true]';
       container.querySelector(selector)?.focus({ preventScroll: true });
@@ -150,7 +164,7 @@
   function render(container, options) {
     let state = mounted.get(container);
     if (!state) {
-      state = { mode: lastMode, order: 'source' };
+      state = { mode: lastMode, order: 'source', descending: true };
       mounted.set(container, state);
       container.addEventListener('click', handleClick);
     }

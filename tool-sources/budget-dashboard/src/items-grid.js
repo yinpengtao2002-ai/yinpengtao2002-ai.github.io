@@ -7,6 +7,8 @@
   const yuan = new Intl.NumberFormat('zh-CN', { maximumFractionDigits: 2 });
   const columns = {
     annual: [['annualBudget', '年度验收预算'], ['annualAccepted', '本年已验收'], ['annualRemaining', '可验收余额']],
+    outlook: [['annualBudget', '年度验收预算'], ['annualAccepted', '本年已验收'], ['annualRemaining', '可验收余额'],
+      ['yearForecast', '全年预计'], ['yearSurplus', '年末余量']],
     historical: [['annualAccepted', '实际验收']],
     life: [['lifeBrLimit', '生命周期额度'], ['lifeCommitted', '累计净占用'], ['lifeAvailable', '可打 BR 余额']],
     past: [['actual', '已验收']],
@@ -62,6 +64,7 @@
       view.searchText = search.value;
       view.page = 0;
       loadPage(view);
+      view.onSearch?.();
     }
     search.addEventListener('input', event => { if (!event.isComposing) updateSearch(); });
     search.addEventListener('compositionend', updateSearch);
@@ -74,6 +77,15 @@
     prev.addEventListener('click', () => turnPage(-1, prev));
     next.addEventListener('click', () => turnPage(1, next));
 
+    head.addEventListener('click', event => {
+      const key = event.target.closest('button[data-sort]')?.dataset.sort;
+      if (key === undefined) return;
+      const shown = shownSort(view);
+      view.sort = key ? { key, descending: shown?.key !== key || !shown.descending } : null;
+      view.page = 0;
+      loadPage(view);
+      head.querySelector('button[data-sort="' + key + '"]').focus({ preventScroll: true });
+    });
     body.addEventListener('click', event => {
       const row = event.target.closest('tr[data-item-id]');
       if (!row || !body.contains(row)) return;
@@ -91,8 +103,15 @@
     });
   }
 
+  // Monthly rows arrive from the reader by amount; everything else in source order.
+  function shownSort(view) {
+    if (view.sort) return view.sort;
+    return view.mode === 'month' ? { key: view.columnKey === 'past' ? 'actual' : 'expected', descending: true } : null;
+  }
+
   function columnKey(view, firstRow) {
     if (view.mode === 'annual' && view.year < Number(String(view.asOf || '').slice(0,4))) return 'historical';
+    if (view.mode === 'annual' && view.outlook) return 'outlook';
     if (view.mode !== 'month') return view.mode;
     if (firstRow?.period) return firstRow.period;
     if (view.columnKey) return view.columnKey;
@@ -104,22 +123,29 @@
   }
 
   function updateColumns(view, key) {
-    if (view.columnKey === key) return;
+    if (view.columnKey === key) return drawSort(view);
     view.columnKey = key;
     view.fields = columns[key];
-    const names = [['ig-name-col', 'ig-name-head', '条目名称']];
+    if (view.sort && !view.fields.some(([field]) => field === view.sort.key)) view.sort = null;
+    const names = [['ig-name-col', 'ig-name-head', '条目名称', '']];
     if (!view.singleProject) names.push(['ig-project-col', 'ig-project-head', '所属项目']);
-    for (const [, label] of view.fields) names.push(['ig-money-col', 'ig-number-head', label]);
+    for (const [field, label] of view.fields) names.push(['ig-money-col', 'ig-number-head', label, field]);
     const headers = element('tr');
     const cols = document.createDocumentFragment();
-    for (const [colClass, headerClass, label] of names) {
-      cols.append(element('col', colClass));
-      const th = element('th', headerClass, label);
+    for (const [colClass, headerClass, label, field] of names) {
+      const col = element('col', colClass);
+      const th = element('th', headerClass, field === undefined ? label : null);
       th.scope = 'col';
-      if (view.mode === 'month' && label === (key === 'past' ? '已验收' : '预计验收')) {
-        th.setAttribute('aria-sort', 'descending');
-        th.title = key === 'current' ? '已验收与预计待验收之和，按金额降序' : '按金额降序';
+      if (field !== undefined) {
+        const sort = element('button', 'ig-sort', label);
+        sort.type = 'button';
+        sort.dataset.sort = field;
+        sort.append(element('i'));
+        sort.lastChild.setAttribute('aria-hidden', 'true');
+        th.append(sort);
+        if (field) col.dataset.field = th.dataset.field = field;
       }
+      cols.append(col);
       headers.append(th);
     }
     const label = view.mode === 'life' ? '生命周期 BR' :
@@ -129,6 +155,21 @@
     view.colgroup.replaceChildren(cols);
     view.head.replaceChildren(headers);
     view.columnCount = names.length;
+    drawSort(view);
+  }
+
+  function drawSort(view) {
+    const shown = shownSort(view);
+    for (const button of view.head.querySelectorAll('button[data-sort]')) {
+      const { sort: key } = button.dataset;
+      const active = Boolean(key) && shown?.key === key;
+      const th = button.closest('th');
+      if (active) th.setAttribute('aria-sort', shown.descending ? 'descending' : 'ascending');
+      else th.removeAttribute('aria-sort');
+      button.lastChild.textContent = active ? (shown.descending ? '↓' : '↑') : '↕';
+      button.title = key ? '按' + button.firstChild.data + (active && shown.descending ? '从低到高' : '从高到低') + '排列'
+        : view.mode === 'month' ? '恢复按金额排列' : '恢复条目顺序';
+    }
   }
 
   function projectLabel(node, item) {
@@ -167,7 +208,7 @@
       const value = item[key];
       const td = element('td', 'ig-money', value == null ? '—' : money.format(value / 10000));
       td.dataset.field = key;
-      if ((key === 'annualRemaining' || key === 'lifeAvailable') && value < 0) td.classList.add('ig-negative');
+      if (['annualRemaining', 'lifeAvailable', 'yearSurplus'].includes(key) && value < 0) td.classList.add('ig-negative');
       td.title = value == null ? label + '未提供' : label + ' ' + yuan.format(value) + ' 元';
       row.append(td);
     }
@@ -191,8 +232,32 @@
     return query;
   }
 
+  function withOutlook(view, rows) {
+    if (view.outlook && view.mode === 'annual') for (const row of rows) Object.assign(row, view.outlook(row));
+    return rows;
+  }
+
+  function allRows(view) {
+    const { total } = view.reader.listItems({ ...itemQuery(view), offset: 0, limit: 0 });
+    const rows = withOutlook(view, view.reader.listItems({ ...itemQuery(view), offset: 0, limit: total }).rows);
+    if (!view.sort) return rows;
+    const { key, descending } = view.sort;
+    return rows.sort((a, b) => a[key] == null || b[key] == null ? (a[key] == null) - (b[key] == null)
+      : descending ? b[key] - a[key] : a[key] - b[key]);
+  }
+
+  function readPage(view, offset) {
+    if (view.sort) {
+      const rows = allRows(view);
+      return { total: rows.length, rows: rows.slice(offset, offset + pageSize) };
+    }
+    const data = view.reader.listItems({ ...itemQuery(view), limit: pageSize, offset });
+    withOutlook(view, data.rows);
+    return data;
+  }
+
   function copyRows(view) {
-    const { rows } = view.reader.listItems({ ...itemQuery(view), offset: 0, limit: view.total });
+    const rows = allRows(view);
     const period = [];
     if (view.mode !== 'life') period.push(['年度', view.year]);
     if (view.mode === 'month') period.push(['月份', view.month]);
@@ -206,13 +271,12 @@
   }
 
   function loadPage(view) {
-    const query = { ...itemQuery(view), limit: pageSize };
     let offset = view.page * pageSize;
-    let data = view.reader.listItems({ ...query, offset });
+    let data = readPage(view, offset);
     if (offset && offset >= data.total) {
       view.page = Math.max(0, Math.ceil(data.total / pageSize) - 1);
       offset = view.page * pageSize;
-      data = view.reader.listItems({ ...query, offset });
+      data = readPage(view, offset);
     }
     updateColumns(view, columnKey(view, data.rows[0]));
     view.total = data.total;
@@ -234,14 +298,14 @@
   }
 
   function render(container, options) {
-    const { reader, year, itemIds, onItem, onDetail, selectedId, reset, singleProject, asOf, month } = options;
+    const { reader, year, itemIds, onItem, onDetail, selectedId, reset, singleProject, asOf, month, outlook, onSearch } = options;
     const mode = options.mode || 'annual';
     const scopeKey = JSON.stringify([year, itemIds ?? null, Boolean(singleProject)]);
-    const measureKey = JSON.stringify([mode, mode === 'month' ? month : null, asOf ?? null, Boolean(onItem), Boolean(onDetail)]);
+    const measureKey = JSON.stringify([mode, mode === 'month' ? month : null, asOf ?? null, Boolean(onItem), Boolean(onDetail), Boolean(outlook)]);
     const previous = states.get(container);
     if (!reset && previous?.reader === reader && previous.scopeKey === scopeKey && container.contains(previous.root)) {
       const reload = previous.measureKey !== measureKey;
-      Object.assign(previous, { mode, month, asOf, onItem, onDetail, selectedId, measureKey });
+      Object.assign(previous, { mode, month, asOf, onItem, onDetail, selectedId, measureKey, outlook, onSearch });
       if (reload) {
         previous.columnKey = null;
         loadPage(previous);
@@ -251,11 +315,20 @@
       return;
     }
     const view = { reader, year, itemIds, singleProject, onItem, onDetail, selectedId, asOf,
-      month, mode, scopeKey, measureKey, page: 0, searchText: '' };
+      month, mode, outlook, onSearch, scopeKey, measureKey, page: 0, searchText: '', sort: null };
     states.set(container, view);
     mount(container, view);
     loadPage(view);
   }
 
-  window.BudgetItemGrid = Object.freeze({ render });
+  // The ids matching the current search, or null when nothing is being searched.
+  function searchedIds(container) {
+    const view = states.get(container);
+    if (!view?.searchText.trim()) return null;
+    const query = { ...itemQuery(view), mode: 'annual', month: undefined };
+    const { total } = view.reader.listItems({ ...query, limit: 0 });
+    return view.reader.listItems({ ...query, limit: total }).rows.map(row => row.id);
+  }
+
+  window.BudgetItemGrid = Object.freeze({ render, searchedIds });
 })();

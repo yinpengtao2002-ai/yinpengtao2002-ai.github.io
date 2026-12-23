@@ -102,7 +102,7 @@
 #rolling .cup-month-label { height:34px; display:flex; align-items:center; justify-content:center; gap:2px; color:#625e55; font-size:11px; font-weight:500; white-space:nowrap; }
 #rolling .cup-month-label[aria-current="date"] { color:#874a36; font-weight:700; }
 #rolling .cup-month-label[aria-current="date"]::after { content:""; width:4px; height:4px; background:#b76d52; border-radius:50%; }
-#rolling .roll-axis-column .cup-month-label { justify-content:flex-end; padding-right:12px; color:#827d71; }
+#rolling .roll-axis-column .cup-month-label { justify-content:flex-end; padding-right:12px; color:#6b675d; }
 
 #rolling .month-grid {
   width:calc(100% - var(--roll-inset) * 2); margin:9px var(--roll-inset) 0;
@@ -122,36 +122,36 @@
 #rolling .month-mobile { display:none; }
 @container rolling (min-width:641px) and (max-width:840px) {
   #rolling .roll-plot, #rolling .month-grid { --roll-label:65px; --roll-inset:10px; }
-  #rolling .month-grid tbody td { font-size:10.5px; }
+  #rolling .month-grid tbody td { font-size:11px; }
 }
 @container rolling (max-width:640px) {
   #rolling .roll-year-summary { margin-bottom:10px; padding:8px 9px; }
-  #rolling .roll-year-facts { gap:3px 9px; font-size:10.5px; }
+  #rolling .roll-year-facts { gap:3px 9px; font-size:11px; }
   #rolling .roll-year-facts strong { font-size:12px; }
   #rolling .roll-current-gap { font-size:11px; padding:6px 0 8px; }
   #rolling .panel-head { padding-bottom:12px; column-gap:8px; }
   #rolling .panel-head h2 { font-size:22px; }
-  #rolling .caption { margin-top:4px; font-size:10.5px; }
-  #rolling .roll-total { font-size:10px; }
+  #rolling .caption { margin-top:4px; font-size:11px; }
+  #rolling .roll-total { font-size:11px; }
   #rolling .roll-total b { font-size:clamp(26px,7.5cqi,34px); }
-  #rolling .roll-total small { font-size:10px; }
+  #rolling .roll-total small { font-size:11px; }
   #rolling .roll-plot {
     --roll-label:26px; --cup-height:clamp(117px,26cqi,145px); --cup-headroom:16px;
     --cup-width:clamp(8px,57%,23px); padding:11px 8px 0;
   }
-  #rolling .cup-legend { gap:4px 10px; font-size:10px; }
+  #rolling .cup-legend { gap:4px 10px; font-size:11px; }
   #rolling .cup-legend span { gap:3px; }
   #rolling .cup-legend i { width:10px; height:8px; }
-  #rolling .roll-axis-unit, #rolling .cup-axis > span { font-size:9.5px; }
+  #rolling .roll-axis-unit, #rolling .cup-axis > span { font-size:11px; }
   #rolling .cup-axis > span { right:5px; }
   #rolling .roll-axis-column .cup-month-label { padding-right:5px; }
-  #rolling .cup-month-label { height:28px; gap:1px; font-size:10px; }
+  #rolling .cup-month-label { height:28px; gap:1px; font-size:11px; }
   #rolling .cup-month-label[aria-current="date"] { position:relative; }
   #rolling .cup-month-label[aria-current="date"]::after { position:absolute; bottom:4px; width:8px; height:1.5px; border-radius:0; }
   #rolling .roll-month-unit { display:none; }
   #rolling .month-grid { display:none; }
   #rolling .month-mobile { display:table; margin:12px 0 0; }
-  #rolling .month-mobile thead th { color:#6c685e; background:#f4f2eb; font-size:10.5px; font-weight:580; white-space:nowrap; }
+  #rolling .month-mobile thead th { color:#6c685e; background:#f4f2eb; font-size:11px; font-weight:580; white-space:nowrap; }
   #rolling .month-mobile :is(td,th) { border-bottom:1px solid #e9e6df; padding:5px 3px; font-size:12px; }
   #rolling .month-mobile tbody th { font-weight:500; }
   #rolling .month-mobile .current { background:#faf3eb; }

@@ -38,9 +38,9 @@ async function run(b,w){
   const reference=await p.evaluate(async()=>{const s=await BudgetData.fetchSnapshot();const a=s.acceptances.filter(r=>r.date.startsWith('2026'));return a.map(x=>[x.id,x.amount]);});
   let receipts=await copy('实际验收记录');assert.equal(receipts.length,reference.length+1);
   const expected=new Map(reference);
-  for (const line of receipts.slice(1))assert.equal(Number(line.at(-1)),expected.get(line[0])/10000);
+  for (const line of receipts.slice(1))assert.equal(Number(line.at(-1)),expected.get(line[0]));
   await r.getByRole('button',{name:'11 月',exact:true}).click();receipts=await copy('实际验收记录');
-  assert.ok(receipts.slice(1).every(x=>x.at(-2).startsWith('2026-11')));assert.equal(Math.round(receipts.slice(1).reduce((v,x)=>v+Number(x.at(-1)),0)*100),6724);
+  assert.ok(receipts.slice(1).every(x=>x.at(-2).startsWith('2026-11')));assert.equal(Math.round(receipts.slice(1).reduce((v,x)=>v+Number(x.at(-1)),0)),672400);
   await r.getByRole('button',{name:'年度对照',exact:true}).click();const years=await copy('年度对照');
   assert.deepEqual(years[0],['年度','实际验收金额（万元）','验收笔数']);
   assert.equal(years.length,7);assert.deepEqual(years.find(x=>x[0]==='2026'),['2026','903',String(reference.length)]);

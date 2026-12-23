@@ -82,7 +82,7 @@ async function check(browser,width) {
   assert.equal(await d.locator('button[data-contract]').count(),1);
   await d.locator('.bd-close').click();
   await r.getByRole('button',{name:'合同明细',exact:true}).click();
-  assert.match(await r.locator('#referencePath').innerText(),/ · 万元$/);
+  assert.match(await r.locator('#referencePath').innerText(),/ · 元$/);
   assert.deepEqual(errors,[]);await p.close();
   console.log('PASS '+width+'px: minimal BR input, cutoff, two contracts, cross-year receipts, shared table / TSV and legacy IDs');
 }

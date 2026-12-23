@@ -914,6 +914,60 @@
     });
   }
 
+  // Full-year outlook per item for the snapshot's own year: recorded acceptances
+  // plus the source forecast for the open and later months. An item with any of
+  // those months missing is null, so a scope containing it stays unknown too.
+  // Amounts are cents. Other years have no outlook.
+  function yearOutlook(snapshot, year) {
+    const asOfYear = Number(snapshot.asOf.slice(0, 4)), openMonth = Number(snapshot.asOf.slice(5, 7));
+    const outlook = new Map();
+    if (Number(year) !== asOfYear) return outlook;
+    const plans = new Map();
+    for (const row of snapshot.rollingMonths ?? []) {
+      if (row.year !== asOfYear || row.month < openMonth || row.forecastRemaining == null) continue;
+      const plan = plans.get(row.itemId) || { count: 0, cents: 0 };
+      plan.count++;
+      plan.cents = addCents(plan.cents, toCents(row.forecastRemaining));
+      plans.set(row.itemId, plan);
+    }
+    for (const item of snapshot.items) {
+      const plan = plans.get(item.id);
+      outlook.set(item.id, plan?.count === 13 - openMonth ? plan.cents : null);
+    }
+    const brItems = new Map(snapshot.brs.map(br => [br.id, br.itemId]));
+    const contractItems = new Map(snapshot.contracts.map(contract => [contract.id, brItems.get(contract.brId)]));
+    for (const event of snapshot.acceptances) {
+      if (event.date > snapshot.asOf || Number(event.date.slice(0, 4)) !== asOfYear) continue;
+      const itemId = contractItems.get(event.contractId);
+      if (outlook.get(itemId) != null) outlook.set(itemId, addCents(outlook.get(itemId), toCents(event.amount)));
+    }
+    return outlook;
+  }
+
+  // What a signed BR still holds after everything its contracts have used or can
+  // still use: net commitment - accepted - outstanding on open contracts. This is
+  // a statement of fact, not a release. BRs without a contract are not included.
+  function brIdleBalances(snapshot) {
+    const accepted = new Map(), contracts = new Map(), balances = new Map();
+    for (const event of snapshot.acceptances) {
+      if (event.date <= snapshot.asOf) accepted.set(event.contractId, addCents(accepted.get(event.contractId) || 0, toCents(event.amount)));
+    }
+    for (const contract of snapshot.contracts) {
+      if (contract.signedAt > snapshot.asOf) continue;
+      const received = accepted.get(contract.id) || 0;
+      const closed = contract.closedAt && contract.closedAt <= snapshot.asOf;
+      const used = closed ? received : Math.max(received, toCents(contract.amount));
+      contracts.set(contract.brId, addCents(contracts.get(contract.brId) || 0, used));
+    }
+    for (const br of snapshot.brs) {
+      if (!contracts.has(br.id)) continue;
+      let balance = addCents(toCents(br.amount), -contracts.get(br.id));
+      for (const release of br.releases || []) if (release.date <= snapshot.asOf) balance = addCents(balance, -toCents(release.amount));
+      balances.set(br.id, fromCents(Math.max(0, balance)));
+    }
+    return balances;
+  }
+
   // Presentation of the annual forecast as of a business month. Closed months
   // contribute actual acceptances, the open month contributes actual + remaining
   // forecast, and later months contribute only their source forecast.
@@ -947,7 +1001,7 @@
   const sampleSource = Object.freeze({ kind: 'mock', name: 'Circle 模拟接口', readOnly: true });
   const sample = createCircleAdapter(buildSample, sampleSource.name);
   window.BudgetData = Object.freeze({
-    source: sampleSource, fetchSnapshot: sample.fetchSnapshot, createCircleAdapter, brSubmittedOn, brHistoryDates, summarize, sumMoney, projectHierarchy, rollingYear, monthlyReport
+    source: sampleSource, fetchSnapshot: sample.fetchSnapshot, createCircleAdapter, brSubmittedOn, brHistoryDates, summarize, sumMoney, projectHierarchy, rollingYear, monthlyReport, yearOutlook, brIdleBalances
   });
   if (typeof document !== 'undefined') document.dispatchEvent(new Event('budget-reader-ready'));
 })();

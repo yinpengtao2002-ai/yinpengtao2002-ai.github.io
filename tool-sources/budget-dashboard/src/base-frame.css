@@ -63,7 +63,7 @@ body[data-embed="dashboard"] .workspace-bar { display: none; }
   .base-brand { gap: 8px; }
   .base-mark { width: 28px; height: 28px; padding: 6px; border-radius: 5px; }
   .base-brand strong { font-size: 14px; }
-  .base-brand small, .workspace-bar .stamp { font-size: 10px; }
+  .base-brand small, .workspace-bar .stamp { font-size: 11px; }
   .workspace-bar .stamp { border: 0; padding: 0; max-width: 16em; }
 
 }
