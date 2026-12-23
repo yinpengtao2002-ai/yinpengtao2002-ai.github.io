@@ -38,8 +38,8 @@
     const search = element('input', 'ig-search');
     search.type = 'search';
     search.autocomplete = 'off';
-    search.placeholder = '搜索条目、编号或项目';
-    search.setAttribute('aria-label', '搜索条目名称、编号或项目');
+    search.placeholder = view.categoryOf ? '搜索条目、项目或分类' : '搜索条目、编号或项目';
+    search.setAttribute('aria-label', view.categoryOf ? '搜索条目名称、编号、项目或业务分类' : '搜索条目名称、编号或项目');
     const pager = element('nav', 'ig-pager');
     pager.setAttribute('aria-label', '预算条目分页');
     const range = element('span', 'ig-range');
@@ -129,6 +129,7 @@
     if (view.sort && !view.fields.some(([field]) => field === view.sort.key)) view.sort = null;
     const names = [['ig-name-col', 'ig-name-head', '条目名称', '']];
     if (!view.singleProject) names.push(['ig-project-col', 'ig-project-head', '所属项目']);
+    if (view.showCategory) names.push(['ig-category-col', 'ig-category-head', '业务分类']);
     for (const [field, label] of view.fields) names.push(['ig-money-col', 'ig-number-head', label, field]);
     const headers = element('tr');
     const cols = document.createDocumentFragment();
@@ -151,6 +152,7 @@
     const label = view.mode === 'life' ? '生命周期 BR' :
       view.year + ' 年' + (view.mode === 'month' ? view.month + ' 月验收' : key === 'historical' ? '实际验收' : '验收预算');
     view.table.setAttribute('aria-label', label + '条目，单位万元');
+    view.table.classList.toggle('ig-with-category', Boolean(view.showCategory));
     view.table.dataset.measureCount = String(view.fields.length);
     view.colgroup.replaceChildren(cols);
     view.head.replaceChildren(headers);
@@ -193,7 +195,12 @@
       : element('span', 'ig-item-name', item.name);
     nameNode.title = item.name + ' · ' + item.id;
     text.append(nameNode);
-    if (!view.singleProject) text.append(projectLabel(element('small', 'ig-mobile-project'), item));
+    if (!view.singleProject || view.showCategory) {
+      const line = element('small', 'ig-mobile-project');
+      if (!view.singleProject) line.append(projectLabel(element('span', 'ig-line-project'), item));
+      if (view.showCategory) line.append(element('span', 'ig-line-category', view.categoryOf(item.id)));
+      text.append(line);
+    }
     nameWrap.append(text);
     if (view.onDetail) {
       const label = '查看' + item.name + '的明细';
@@ -204,6 +211,7 @@
     name.append(nameWrap);
     row.append(name);
     if (!view.singleProject) row.append(projectLabel(element('td', 'ig-project'), item));
+    if (view.showCategory) row.append(element('td', 'ig-category', view.categoryOf(item.id)));
     for (const [key, label] of view.fields) {
       const value = item[key];
       const td = element('td', 'ig-money', value == null ? '—' : money.format(value / 10000));
@@ -262,10 +270,11 @@
     if (view.mode !== 'life') period.push(['年度', view.year]);
     if (view.mode === 'month') period.push(['月份', view.month]);
     if (view.asOf) period.push(['数据截至日期', view.asOf]);
-    const header = ['条目编号', '条目名称', '所属项目', ...period.map(([label]) => label),
+    const tag = value => view.categoryOf ? [value] : [];
+    const header = ['条目编号', '条目名称', '所属项目', ...tag('业务分类'), ...period.map(([label]) => label),
       ...view.fields.map(([, label]) => label + '（万元）')];
     return [header, ...rows.map(item => [
-      item.id, item.name, item.projectName, ...period.map(([, value]) => value),
+      item.id, item.name, item.projectName, ...tag(view.categoryOf?.(item.id)), ...period.map(([, value]) => value),
       ...view.fields.map(([key]) => item[key] == null ? null : Math.round(item[key] * 100) / 1000000)
     ])];
   }
@@ -298,9 +307,9 @@
   }
 
   function render(container, options) {
-    const { reader, year, itemIds, onItem, onDetail, selectedId, reset, singleProject, asOf, month, outlook, onSearch } = options;
+    const { reader, year, itemIds, onItem, onDetail, selectedId, reset, singleProject, asOf, month, outlook, onSearch, categoryOf, showCategory } = options;
     const mode = options.mode || 'annual';
-    const scopeKey = JSON.stringify([year, itemIds ?? null, Boolean(singleProject)]);
+    const scopeKey = JSON.stringify([year, itemIds ?? null, Boolean(singleProject), Boolean(showCategory)]);
     const measureKey = JSON.stringify([mode, mode === 'month' ? month : null, asOf ?? null, Boolean(onItem), Boolean(onDetail), Boolean(outlook)]);
     const previous = states.get(container);
     if (!reset && previous?.reader === reader && previous.scopeKey === scopeKey && container.contains(previous.root)) {
@@ -315,7 +324,7 @@
       return;
     }
     const view = { reader, year, itemIds, singleProject, onItem, onDetail, selectedId, asOf,
-      month, mode, outlook, onSearch, scopeKey, measureKey, page: 0, searchText: '', sort: null };
+      month, mode, outlook, onSearch, categoryOf, showCategory, scopeKey, measureKey, page: 0, searchText: '', sort: null };
     states.set(container, view);
     mount(container, view);
     loadPage(view);

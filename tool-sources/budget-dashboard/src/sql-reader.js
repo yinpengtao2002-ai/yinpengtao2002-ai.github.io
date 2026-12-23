@@ -213,7 +213,7 @@
     load(db, 'INSERT INTO project VALUES (?, ?, ?)', snapshot.projects, (p, index) =>
       [p.id, p.name, index]);
     load(db, 'INSERT INTO item VALUES (?, ?, ?, ?, ?, ?)', snapshot.items, (i, index) =>
-      [i.id, i.projectId, i.name, normalized([i.id, i.name, i.projectId, projects.get(i.projectId)].join('\n')), index,
+      [i.id, i.projectId, i.name, normalized([i.id, i.name, i.projectId, projects.get(i.projectId), i.category].join('\n')), index,
         i.brLifetimeLimit == null ? null : moneyCents(i.brLifetimeLimit)]);
     load(db, 'INSERT INTO annual_budget VALUES (?, ?, ?, ?)', activePlans(snapshot.allocations), a =>
       [a.id, a.itemId, a.year, moneyCents(a.amount)]);

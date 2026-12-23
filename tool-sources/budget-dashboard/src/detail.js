@@ -233,7 +233,7 @@
           <div><dt>验收笔数</dt><dd>${summary.acceptedCount} <small>笔</small></dd></div></dl></section>`
       : `<section class="bd-strip bd-annual"><div class="bd-strip-label"><h3>${view.year} 年验收预算执行</h3><small>元</small></div>
           <dl class="bd-keyfigures">${cell('验收预算', summary.annualBudget)}${cell('已验收', summary.annualAccepted)}${cell('可验收余额', summary.annualRemaining)}</dl></section>`;
-    page.innerHTML = intro(lineage(), view.item.name, `<div class="bd-budget-strips">
+    page.innerHTML = intro(lineage() + (window.BudgetData.categoryOf(view.item) ? ' · ' + esc(window.BudgetData.categoryOf(view.item)) : ''), view.item.name, `<div class="bd-budget-strips">
       ${annual}
       <section class="bd-strip bd-lifetime"><div class="bd-strip-label"><h3>生命周期 BR 预算</h3><small>截至 ${esc(shortDate(snapshot.asOf))} · 元</small></div>
         <dl class="bd-keyfigures">${cell('BR 额度', summary.lifeBrLimit)}${cell('BR 净占用', summary.lifeCommitted)}${cell('BR 可用余额', summary.lifeAvailable)}</dl></section></div>`) +

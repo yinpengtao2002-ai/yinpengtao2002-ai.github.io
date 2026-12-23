@@ -64,7 +64,7 @@
       const item = index.items.get(br.itemId);
       if (!item || index.brHistoryDates.get(br.id) > snapshot.asOf || (allowedItems && !allowedItems.has(item.id)) ||
           (allowedProjects && !allowedProjects.has(item.projectId))) continue;
-      const common = { brId: br.id, itemId: item.id, itemName: item.name, projectPath: index.paths.get(item.projectId) };
+      const common = { brId: br.id, itemId: item.id, itemName: item.name, category: window.BudgetData.categoryOf(item), projectPath: index.paths.get(item.projectId) };
       const contracts = index.brContracts.get(br.id) ?? [];
       const linked = contracts.map(contract => {
         const accepted = sum((index.receipts.get(contract.id) ?? []).map(event => event.amount));
@@ -92,16 +92,18 @@
       ' 元"><span class="bt-mobile-label">' + label + '</span>' + exact.format(row[key]) + '</td>').join('');
   }
   function copyRows(state) {
+    const tagged = window.BudgetData.categoryList(state.snapshot).length > 0;
+    const tag = value => tagged ? [value] : [];
     if (state.kind === 'br') {
       const directory = window.BudgetBrDirectory, idle = state.status === '有结余';
-      return [[...directory.headers(idle),'所属项目','条目编号','条目名称','BR 提报日期','签约状态','数据截至日期'],
-        ...state.filtered.map(row=>[...directory.values(row,idle),row.projectPath,row.itemId,row.itemName,
+      return [[...directory.headers(idle),'所属项目','条目编号','条目名称',...tag('业务分类'),'BR 提报日期','签约状态','数据截至日期'],
+        ...state.filtered.map(row=>[...directory.values(row,idle),row.projectPath,row.itemId,row.itemName,...tag(row.category),
           row.submittedOn,row.status,state.snapshot.asOf])];
     }
     const metrics = books.contracts.metrics;
-    const header = ['合同编号','合同名称','BR 编号','所属项目','条目编号','条目名称','合同签约日期','合同关闭日期','验收状态','数据截至日期',
+    const header = ['合同编号','合同名称','BR 编号','所属项目','条目编号','条目名称',...tag('业务分类'),'合同签约日期','合同关闭日期','验收状态','数据截至日期',
       ...metrics.map(([,label])=>label+'（元）')];
-    return [header,...state.filtered.map(row=>[row.id,row.title,row.brId,row.projectPath,row.itemId,row.itemName,row.date,row.closedOn,row.status,
+    return [header,...state.filtered.map(row=>[row.id,row.title,row.brId,row.projectPath,row.itemId,row.itemName,...tag(row.category),row.date,row.closedOn,row.status,
       state.snapshot.asOf,...metrics.map(([key])=>row[key])])];
   }
   function recordMarkup(state, rows, sums, start, end) {
@@ -135,7 +137,7 @@
     const box = state.container;
     if (refreshScope || !state.filtered) {
       const query = normalize(state.search);
-      const matches = state.records.filter(row => includesAny(query, row.id, row.brId, row.title, row.projectPath, row.itemId, row.itemName));
+      const matches = state.records.filter(row => includesAny(query, row.id, row.brId, row.title, row.projectPath, row.itemId, row.itemName, row.category));
       const counts = new Map([['全部状态', matches.length]]);
       matches.forEach(row => counts.set(row.status, (counts.get(row.status) || 0) + 1));
       counts.set('有结余', matches.filter(row => row.idle > 0).length);

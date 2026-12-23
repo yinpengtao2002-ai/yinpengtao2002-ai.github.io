@@ -10,6 +10,7 @@
   const wan = value => value == null ? null : Math.round(value * 100) / 1000000;
   const percent = value => value == null ? '—' : (value * 100).toFixed(1) + '%';
   let snapshot, hierarchy, year, projectId = null, groupId = null, onlyUngrouped = false;
+  let category = null, categories = [], compareView = 'project';
   let compareAllLeaves = false, refTab = 'br', refMonth = null, refPage = 0;
   const referenceLedgers = {br: document.createElement('div'), contracts: document.createElement('div')};
   const params = new URLSearchParams(location.search);
@@ -49,28 +50,34 @@
 
   // A filtered group may cut across a project tree. Keep ancestors for navigation while
   // using only the explicitly included members for all financial calculations.
-  function scopeModel(id=projectId,group=groupId,ungrouped=onlyUngrouped) {
+  function scopeModel(id=projectId,group=groupId,ungrouped=onlyUngrouped,tag=category) {
     const members = new Set(snapshot.projects.filter(p => {
       const g=hierarchy.groupIdOf(p.id);
       return ungrouped ? g == null : group == null || g === group;
     }).map(p=>p.id));
-    const navIds = new Set();
-    for (const id of members) for (const p of hierarchy.pathOf(id)) navIds.add(p.id);
+    const inScope=item=>members.has(item.projectId)&&(tag==null||categoryOf(item.id)===tag);
+    // A category narrows the tree to the projects that hold it.
+    const holders=tag==null?members:new Set(snapshot.items.filter(inScope).map(item=>item.projectId));
+    const navIds = new Set(tag==null||id==null?[]:hierarchy.pathOf(id).map(p=>p.id));
+    for (const id of holders) for (const p of hierarchy.pathOf(id)) navIds.add(p.id);
     const children = id => (id == null ? hierarchy.roots : hierarchy.childrenOf(id)).filter(p=>navIds.has(p.id));
     const branch = id => (id == null ? snapshot.projects : hierarchy.subtreeOf(id)).map(p=>p.id).filter(id=>members.has(id));
     const projectIds=branch(id);
     const itemProjects = new Set(projectIds);
-    const itemIds=snapshot.items.filter(i=>itemProjects.has(i.projectId)).map(i=>i.id);
+    const itemIds=snapshot.items.filter(i=>itemProjects.has(i.projectId)&&inScope(i)).map(i=>i.id);
     // Count direct ownership once, then roll up through the source hierarchy.
     const counts=new Map();
-    for(const item of snapshot.items)if(members.has(item.projectId))counts.set(item.projectId,(counts.get(item.projectId)||0)+1);
+    for(const item of snapshot.items)if(inScope(item))counts.set(item.projectId,(counts.get(item.projectId)||0)+1);
     for(let i=hierarchy.ordered.length-1;i>=0;i--){
       const p=hierarchy.ordered[i];
       if(p.parentId!=null)counts.set(p.parentId,(counts.get(p.parentId)||0)+(counts.get(p.id)||0));
     }
     const itemCount=id=>counts.get(id)||0;
-    return {members,navIds,children,branch,projectIds,itemIds,itemCount,options:{year,projectIds,projectScope:'exact'}};
+    return {members,navIds,children,branch,projectIds,itemIds,itemCount,
+      options:tag==null?{year,projectIds,projectScope:'exact'}:{year,itemIds,scope:'items'}};
   }
+  const categoryOf = id => BudgetData.categoryOf(itemIndex.get(id));
+  const categoryName = tag => tag || '未分类';
   function renderFilters() {
     BudgetYearPicker.render($('yearChoices'),{years:yearOptions.years,recentYears:yearOptions.recentYears,year,asOf:snapshot.asOf,onChange:y=>{
       year=y; refMonth=null; refPage=0; itemOrigin=null; render(); saveView('replaceState');
@@ -104,14 +111,26 @@
       if(!path[depth])break;
       parent=path[depth++].id;
     }
+    if(categories.length) {
+      const counts=new Map();
+      for(const id of scopeModel(owner,ownerGroup,ungrouped,null).itemIds)counts.set(categoryOf(id),(counts.get(categoryOf(id))||0)+1);
+      groups.push(choices('业务分类',[[null,'全部'],...categories.filter(tag=>counts.has(tag)||tag===category).map(tag=>[tag,categoryName(tag),counts.get(tag)||0])],category,tag=>{
+        if(item){projectId=owner;groupId=ownerGroup;onlyUngrouped=ungrouped && snapshot.groups.length>0;}
+        selectCategory(tag);
+      }));
+    }
     $('filters').replaceChildren(...groups);
   }
+  function selectCategory(tag) {
+    category=tag; selectProject(projectId);
+  }
   function selectProject(id) {
-    projectId=id; focusedItem=null; directOnly=false; itemOrigin=null;
+    projectId=id;
+    if(category!=null && !scopeModel().itemIds.length)category=null; focusedItem=null; directOnly=false; itemOrigin=null;
     refMonth=null; refPage=0; render(); saveView('replaceState');
   }
   function viewState() {
-    return {section,projectId,groupId,onlyUngrouped,year,focusedItem,itemMode,itemMonth,directOnly,compareAllLeaves};
+    return {section,projectId,groupId,onlyUngrouped,year,focusedItem,itemMode,itemMonth,directOnly,compareAllLeaves,compareView,category};
   }
   function restoreView(state) {
     section=state.section || 'dashboard';
@@ -122,6 +141,8 @@
     itemMode=['annual','life','month'].includes(state.itemMode)?state.itemMode:'annual';
     if(Number.isInteger(state.itemMonth)&&state.itemMonth>=1&&state.itemMonth<=12)itemMonth=state.itemMonth;
     directOnly=Boolean(state.directOnly && projectId!=null); compareAllLeaves=Boolean(state.compareAllLeaves);
+    category=categories.includes(state.category)?state.category:null;
+    compareView=categories.length&&['category','cross'].includes(state.compareView)?state.compareView:'project';
     itemOrigin=state.itemOrigin || null; refMonth=null; refPage=0;
   }
   function saveView(method) {
@@ -132,6 +153,7 @@
       if(groupId!=null)url.searchParams.set('group',groupId);else url.searchParams.delete('group');
       if(onlyUngrouped)url.searchParams.set('ungrouped','1');else url.searchParams.delete('ungrouped');
       if(projectId!=null)url.searchParams.set('project',projectId);else url.searchParams.delete('project');
+      if(category!=null)url.searchParams.set('category',category);else url.searchParams.delete('category');
       if(year===yearOptions.defaultYear)url.searchParams.delete('year');else url.searchParams.set('year',String(year));
       if(focusedItem!=null)url.searchParams.set('item',focusedItem);else url.searchParams.delete('item');
       if(itemMode!=='annual')url.searchParams.set('mode',itemMode);else url.searchParams.delete('mode');
@@ -162,6 +184,7 @@
     const from=options.from || 'dashboard';
     itemOrigin={from,state:{...viewState(),section:from},label:options.label || '返回看板',selector:options.selector};
     if(options.project!=null)projectId=options.project;
+    if(options.category!=null)category=options.category;
     focusedItem=null; directOnly=Boolean(options.direct);
     itemMode=mode; if(options.month)itemMonth=options.month;
     refMonth=null; refPage=0;
@@ -184,6 +207,9 @@
   function scopeName(id=projectId) {
     return id == null ? (snapshot.groups.find(g=>g.id===groupId)?.name || (onlyUngrouped?'未分组':snapshot.department.name))
       : hierarchy.pathOf(id).map(p=>p.name).join(' / ');
+  }
+  function scopeTitle() {
+    return scopeName()+(category==null?'':' · '+categoryName(category));
   }
   // The source month plan, accumulated through the business month. Shown only when
   // every month so far has a complete plan for the current scope.
@@ -216,7 +242,7 @@
     $('items').hidden=Boolean(item);
     $('comparison').hidden=Boolean(item);
     const itemGroup=item?snapshot.groups.find(g=>g.id===hierarchy.groupIdOf(item.projectId))?.name:'';
-    const path=item?[itemGroup,scopeName(item.projectId)].filter(Boolean).join(' / '):scopeName();
+    const path=item?[itemGroup,scopeName(item.projectId)].filter(Boolean).join(' / ')+(categoryOf(item.id)?' · '+categoryOf(item.id):''):scopeTitle();
     $('dashboardScope').innerHTML='<span>'+esc(path)+'</span><span>'+year+' 年度</span>'+
       (item?'<span>预算条目'+(itemMode==='month'?' · '+itemMonth+' 月':itemMode==='life'?' · 生命周期 BR':'')+'</span>':'<span><button type="button" class="scope-directory">'+model.itemIds.length+' 个预算条目 <i aria-hidden="true">↓</i></button></span>');
     $('referenceLabel').textContent=item?'条目明细':'备查明细';
@@ -275,7 +301,7 @@
     const current = rows.find(row=>row.period==='current');
     const title=historical?'月度实际验收':'月度滚动预算';
     $('rollingTitle').textContent=title;
-    $('rollingCaption').textContent = (focusedItem?itemIndex.get(focusedItem).name:scopeName())+' · '+year+' 年 1–12 月';
+    $('rollingCaption').textContent = (focusedItem?itemIndex.get(focusedItem).name:scopeTitle())+' · '+year+' 年 1–12 月';
     $('rollingTotal').innerHTML = '<span>'+(historical?'全年已验收':'全年预计验收')+'</span><div><b>'+money(total)+'</b><small>万元</small></div>';
 
     const scale = BudgetCups.scale(rows);
@@ -312,7 +338,7 @@
     const monthly=$('monthlyView');
     monthly.querySelector('.roll-tools').append(BudgetCopy.button({label:title,getRows:()=>{
       const value=(row,field)=>applicable(row,field)?wan(row[field]):null;
-      const period=year+' 年 · '+(focusedItem?itemIndex.get(focusedItem).name:scopeName());
+      const period=year+' 年 · '+(focusedItem?itemIndex.get(focusedItem).name:scopeTitle());
       if(monthly.querySelector('.month-grid').getClientRects().length){
         return [[period+'（万元）',...rows.map(r=>r.month+' 月')],
           ...fields.map(([key,label])=>[label,...rows.map(r=>value(r,key))])];
@@ -321,31 +347,82 @@
         ...rows.map(r=>[r.month,...fields.map(([key])=>value(r,key))])];
     }}));
   }
-  function renderComparison() {
-    const {children,branch} = model;
-    const hasTree = snapshot.projects.some(p=>p.parentId!=null);
-    const useLeaves = compareAllLeaves && hasTree;
+  // Rows the project views compare: siblings (or every leaf) plus items held by a parent itself.
+  function projectRows(source,useLeaves,everyParent) {
+    const {children,branch} = source;
     let basis = projectId;
     if (basis!=null && !children(basis).length) basis=hierarchy.parentOf(basis)?.id??null;
-    const peers = useLeaves ? snapshot.projects.filter(p=>model.members.has(p.id)&&!children(p.id).length) : children(basis);
-    const rows = peers.map(p=>{
-      const projectScope=branch(p.id);
-      const opts={year,projectScope:'exact',projectIds:projectScope};
-      const memberSet=new Set(projectScope);
-      const memberItems=snapshot.items.filter(item=>memberSet.has(item.projectId)).map(item=>item.id);
-      return {key:p.id,label:p.name,project:p,projectPath:scopeName(p.id),selected:p.id===projectId,childCount:children(p.id).length,itemCount:model.itemCount(p.id),
-        pathLabel:useLeaves?hierarchy.pathOf(p.id).slice(0,-1).map(p=>p.name).join(' / '):'',
-        totals:withOutlook({...BudgetData.summarize(snapshot,opts),...sqlReader.annualTotals({year,itemIds:memberItems})},memberItems)};
-    });
-    if (!useLeaves && basis!=null && model.members.has(basis)) {
-      const direct=snapshot.items.filter(i=>i.projectId===basis).map(i=>i.id);
-      if(direct.length)rows.push({key:Symbol('direct'),label:'本级直属条目',project:null,projectPath:scopeName(basis)+' / 本级直属条目',childCount:0,itemCount:direct.length,totals:withOutlook(BudgetData.summarize(snapshot,{year,itemIds:direct,projectIds:[basis],projectScope:'exact',scope:'items'}),direct)});
+    const peers = useLeaves ? snapshot.projects.filter(p=>source.members.has(p.id)&&source.navIds.has(p.id)&&!children(p.id).length) : children(basis);
+    const listed=source===model?new Set(scopeModel(null).itemIds):new Set(scopeModel(null,groupId,onlyUngrouped,null).itemIds);
+    const owned=ids=>{
+      const projects=new Set(ids);
+      return snapshot.items.filter(item=>projects.has(item.projectId)&&listed.has(item.id)).map(item=>item.id);
+    };
+    const rows = peers.map(p=>({key:p.id,label:p.name,project:p,projectPath:scopeName(p.id),selected:p.id===projectId,childCount:children(p.id).length,
+      itemCount:source.itemCount(p.id),projectIds:branch(p.id),itemIds:owned(branch(p.id)),
+      pathLabel:useLeaves?hierarchy.pathOf(p.id).slice(0,-1).map(p=>p.name).join(' / '):''}));
+    const parents = useLeaves ? (everyParent ? snapshot.projects.filter(p=>source.members.has(p.id)&&children(p.id).length).map(p=>p.id) : [])
+      : basis!=null && source.members.has(basis) ? [basis] : [];
+    for (const id of parents) {
+      const direct=owned([id]);
+      if(direct.length)rows.push({key:Symbol('direct'),label:useLeaves?projectIndex.get(id).name+' 本级直属条目':'本级直属条目',project:null,basis:id,
+        projectPath:scopeName(id)+' / 本级直属条目',childCount:0,itemCount:direct.length,itemIds:direct});
     }
+    return {basis,peers,rows};
+  }
+  function categoryRows(source) {
+    return categories.map(tag=>{
+      const itemIds=source.itemIds.filter(id=>categoryOf(id)===tag);
+      const owners=new Set(itemIds.map(id=>itemIndex.get(id).projectId)).size;
+      return {key:tag,label:categoryName(tag),project:{id:tag,name:categoryName(tag)},projectPath:categoryName(tag),selected:tag===category,
+        childCount:0,itemCount:itemIds.length,itemIds,pathLabel:owners+' 个项目'};
+    }).filter(row=>row.itemCount);
+  }
+  function comparisonTotals(row) {
+    const options=row.projectIds&&category==null?{year,projectScope:'exact',projectIds:row.projectIds}:{year,itemIds:row.itemIds,scope:'items'};
+    return withOutlook({...BudgetData.summarize(snapshot,options),...sqlReader.annualTotals({year,itemIds:row.itemIds})},row.itemIds);
+  }
+  function renderComparison() {
+    const hasTree = snapshot.projects.some(p=>p.parentId!=null);
+    const useLeaves = compareAllLeaves && hasTree;
+    const cross = compareView==='cross', byCategory = compareView==='category';
+    // Like sibling projects, sibling categories stay visible with the chosen one marked.
+    const source = compareView==='project'||category==null ? model : scopeModel(projectId,groupId,onlyUngrouped,null);
+    const title=byCategory?'业务分类对比':cross?'项目 × 业务分类':'项目对比';
+    $('comparisonTitle').textContent=title;
+    const redraw=(label,change)=>value=>{
+      change(value);renderComparison();
+      $('compareScope').querySelector('[aria-label="'+label+'"] [aria-pressed=true]').focus({preventScroll:true});
+    };
+    $('compareScope').replaceChildren(
+      ...(categories.length?[choices('对比维度',[['project','项目'],['category','业务分类'],['cross','项目 × 分类']],compareView,redraw('对比维度',v=>{compareView=v;}),true)]:[]),
+      ...(hasTree&&!byCategory?[choices('对比范围',[[false,'同级项目'],[true,'全部末级项目']],useLeaves,redraw('对比范围',v=>{compareAllLeaves=v;}),true)]:[]));
+    $('compareTable').hidden=cross;$('crossTable').hidden=!cross;
+    const back={from:'comparison',label:'返回'+title};
+    if(byCategory) {
+      const rows=categoryRows(source).map(row=>({...row,totals:comparisonTotals({itemIds:row.itemIds})}));
+      $('compareCaption').textContent=scopeName()+' · '+rows.length+' 个分类 · 万元';
+      BudgetComparison.render($('compareTable'),{snapshot,year,rows,subject:'业务分类',onProject:selectCategory,
+        onItems:(row,mode)=>openItems(mode,{...back,category:row.key,selector:{project:row.key}})});
+      return;
+    }
+    const {basis,peers,rows}=projectRows(source,useLeaves,cross);
     const caption=useLeaves?'全部末级项目':(basis==null?'一级项目':scopeName(basis)+' · 直属子项目');
-    $('compareCaption').textContent=caption+' · '+peers.length+' 个项目 · 万元';
-    $('compareScope').replaceChildren(...(hasTree?[choices('对比范围',[[false,'同级项目'],[true,'全部末级项目']],useLeaves,v=>{compareAllLeaves=v;renderComparison();},true)]:[]));
-    BudgetComparison.render($('compareTable'),{snapshot,year,rows,onProject:selectProject,onItems:(row,mode)=>{
-      openItems(mode,{project:row.project?.id ?? basis,direct:!row.project,from:'comparison',label:'返回项目对比',
+    if(cross) {
+      const shown=rows.filter(row=>row.itemIds.length), ids=shown.flatMap(row=>row.itemIds);
+      const used=new Set(ids.map(categoryOf)), columns=categories.filter(tag=>used.has(tag)).map(tag=>({key:tag,label:categoryName(tag),selected:tag===category}));
+      const figures=new Map(sqlReader.listItems({year,itemIds:ids,mode:'life',limit:ids.length}).rows.map(row=>[row.id,withOutlook(row,[row.id])]));
+      $('compareCaption').textContent=caption+' · '+columns.length+' 个分类 · 万元';
+      BudgetCross.render($('crossTable'),{rows:shown,columns,figures,categoryOf,period:year+' 年度',asOf:snapshot.asOf,
+        historical:year<Number(snapshot.asOf.slice(0,4)),hasOutlook:ids.some(id=>outlook.get(id)!=null),
+        onProject:selectProject,onCategory:selectCategory,
+        onCell:(row,tag,mode)=>openItems(mode,{...back,project:row.project?.id??row.basis,direct:!row.project,category:tag,
+          selector:{cell:{project:row.project?.id??null,category:tag}}})});
+      return;
+    }
+    $('compareCaption').textContent=[caption,category==null?'':categoryName(category),peers.length+' 个项目','万元'].filter(Boolean).join(' · ');
+    BudgetComparison.render($('compareTable'),{snapshot,year,rows:rows.map(row=>({...row,totals:comparisonTotals(row)})),onProject:selectProject,onItems:(row,mode)=>{
+      openItems(mode,{...back,project:row.project?.id ?? basis,direct:!row.project,
         selector:row.project?.id!=null?{project:row.project.id}:{direct:true}});
     }});
   }
@@ -359,7 +436,7 @@
     }
     const ids=directOnly?model.itemIds.filter(id=>itemIndex.get(id).projectId===projectId):model.itemIds;
     const period=itemMode==='life'?'截至 '+snapshot.asOf.replaceAll('-','.'):year+' 年'+(itemMode==='month'?' '+itemMonth+' 月':'');
-    $('gridCaption').textContent=[scopeName(),directOnly?'本级直属条目':'',period,ids.length+' 个条目','万元'].filter(Boolean).join(' · ');
+    $('gridCaption').textContent=[scopeTitle(),directOnly?'本级直属条目':'',period,ids.length+' 个条目','万元'].filter(Boolean).join(' · ');
     $('itemMode').replaceChildren(choices('条目口径',[['annual','年度验收'],['month','月度验收'],['life','生命周期 BR']],itemMode,next=>{
       itemMode=next; renderItems(); saveView('replaceState');
       $('itemMode').querySelector('[aria-pressed=true]').focus({preventScroll:true});
@@ -376,7 +453,8 @@
       const {yearForecast,yearSurplus}=withOutlook(row,[row.id]);
       return {yearForecast,yearSurplus};
     }:null;
-    BudgetItemGrid.render($('itemGrid'),{reader:sqlReader,year,itemIds:ids,scopeLabel:scopeName(),singleProject:owners.size===1&&owners.has(projectId),
+    BudgetItemGrid.render($('itemGrid'),{reader:sqlReader,year,itemIds:ids,scopeLabel:scopeTitle(),categoryOf:categories.length?id=>categoryName(categoryOf(id)):null,showCategory:categories.length>0&&category==null,
+      singleProject:owners.size===1&&owners.has(projectId),
       mode:itemMode,month:itemMonth,asOf:snapshot.asOf,selectedId:focusedItem,reset,outlook:annualOutlook,
       onSearch:()=>renderRollup(ids),onItem:openItem,onDetail:id=>showItemDetail(id)});
     renderRollup(ids);
@@ -443,8 +521,8 @@
       const summary=result.querySelector('.note-strong');
       summary.classList.add('table-actions');
       summary.append(BudgetCopy.button({label:'实际验收记录',getRows:()=>[
-        ['验收记录编号','所属项目','预算条目','BR 编号','合同编号','验收日期','验收金额（元）'],
-        ...matches.map(r=>[r.id,scopeName(r.project.id),r.item.name,r.br.id,r.contract.id,r.date,r.amount])
+        ['验收记录编号','所属项目','预算条目',...(categories.length?['业务分类']:[]),'BR 编号','合同编号','验收日期','验收金额（元）'],
+        ...matches.map(r=>[r.id,scopeName(r.project.id),r.item.name,...(categories.length?[categoryOf(r.item.id)]:[]),r.br.id,r.contract.id,r.date,r.amount])
       ]}));
     }
     if(pages>1){
@@ -465,7 +543,7 @@
   }
   function renderReference(status) {
     const period=refTab==='records'?year+' 年':refTab==='history'?'历年':'全生命周期';
-    const scope=focusedItem?itemIndex.get(focusedItem).name:scopeName();
+    const scope=focusedItem?itemIndex.get(focusedItem).name:scopeTitle();
     const unit=refTab==='history'?'万元':'元';
     $('referencePath').innerHTML=esc(scope)+' · '+period+' <span>· 截至 '+esc(snapshot.asOf)+' · '+unit+'</span>';
     for(const tab of $('refNav').querySelectorAll('[data-ref-tab]')){
@@ -527,6 +605,7 @@
     let target;
     if(selector?.month)target=document.querySelector('.roll-month[data-item-month="'+selector.month+'"]');
     else if(selector?.card)target=document.querySelector('[data-card-items="'+selector.card+'"]');
+    else if(selector?.cell)target=BudgetCross.cellButton($('crossTable'),selector.cell.project,selector.cell.category);
     else if(from==='comparison'){
       target=[...$('compareTable').querySelectorAll('[data-pc-items]')].find(el=>selector?.direct?el.hasAttribute('data-direct'):el.dataset.projectId===selector?.project);
     }
@@ -548,6 +627,7 @@
       yearOptions=sqlReader.yearOptions();
       hierarchy=BudgetData.projectHierarchy(snapshot);projectIndex.clear();for(const p of snapshot.projects)projectIndex.set(p.id,p);
       itemIndex.clear();for(const item of snapshot.items)itemIndex.set(item.id,item);
+      categories=BudgetData.categoryList(snapshot);
       BudgetDetail.configure(snapshot);buildReceipts();idleBalances=BudgetData.brIdleBalances(snapshot);
       year=yearOptions.defaultYear;itemMonth=Number(snapshot.asOf.slice(5,7));
       const preset=params.get('project');
@@ -555,6 +635,7 @@
       groupId=snapshot.groups.some(g=>g.id===initialGroup)?initialGroup:null;
       onlyUngrouped=groupId==null&&params.get('ungrouped')==='1';
       projectId=projectIndex.has(preset)?preset:null;
+      category=categories.includes(params.get('category'))?params.get('category'):null;
       const requestedYear=Number(params.get('year'));
       if(yearOptions.years.includes(requestedYear))year=requestedYear;
       $('baseTitle').textContent=snapshot.department.name+' · 预算管理';$('source').textContent=window.CircleBudgetReader?reader.source?.name||'Circle':'模拟数据';

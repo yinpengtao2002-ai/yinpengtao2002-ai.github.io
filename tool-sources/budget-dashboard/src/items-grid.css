@@ -58,6 +58,13 @@ th[aria-sort] .ig-sort { font-weight:650; }
 th[aria-sort] .ig-sort i { color:#a95037; }
 .ig-table[data-measure-count="5"] .ig-name-col { width:27%; }
 .ig-table[data-measure-count="5"] .ig-project-col { width:14%; }
+.ig-category-col { width:11%; }
+.ig-with-category .ig-name-col { width:31%; }
+.ig-with-category .ig-project-col { width:16%; }
+.ig-with-category[data-measure-count="5"] .ig-name-col { width:22%; }
+.ig-with-category[data-measure-count="5"] .ig-project-col { width:12%; }
+.ig-with-category[data-measure-count="5"] .ig-category-col { width:9%; }
+.ig-category { color:var(--ig-muted); overflow-wrap:anywhere; }
 .ig-table .ig-number-head, .ig-table td.ig-money { text-align:right; }
 .ig-table tbody tr.ig-clickable { cursor:pointer; }
 .ig-table tbody tr.ig-clickable:hover, .ig-table tbody tr[data-item-id]:focus-within { background:#f5f7f1; }
@@ -85,9 +92,16 @@ th[aria-sort] .ig-sort i { color:#a95037; }
 .ig-table td.ig-money.ig-negative { color:#a95037; }
 .ig-table td.ig-empty { text-align:center; color:var(--ig-muted); padding:20px 10px; }
 
+@container (max-width:1000px) {
+  .ig-table[data-measure-count="5"] thead th:not(:first-child) { white-space:normal; text-wrap:balance; padding-inline:8px; }
+  .ig-table[data-measure-count="5"] :is(td.ig-money,td.ig-project,td.ig-category) { padding-inline:8px; }
+}
 @container (max-width:800px) {
-  .ig-table[data-measure-count="5"] thead th { white-space:normal; padding-inline:8px; }
-  .ig-table[data-measure-count="5"] td.ig-money { padding-inline:8px; }
+  .ig-category-col, .ig-category-head, .ig-category { display:none; }
+  .ig-with-category[data-measure-count="5"] .ig-name-col { width:27%; }
+  .ig-with-category[data-measure-count="5"] .ig-project-col { width:14%; }
+  .ig-with-category .ig-mobile-project { display:block; font-weight:400; font-size:11px; color:var(--ig-muted); line-height:1.35; margin-top:1px; }
+  .ig-line-project { display:none; }
 }
 @container (max-width:620px) {
   .ig-toolbar { padding:7px 9px; }
@@ -97,7 +111,9 @@ th[aria-sort] .ig-sort i { color:#a95037; }
   .ig-page-btn { width:29px; min-height:31px; }
   .ig-name-col { width:38%; }
   .ig-table[data-measure-count="1"] .ig-name-col { width:65%; }
-  .ig-table[data-measure-count="5"] .ig-name-col { width:38%; }
+  .ig-table .ig-name-col, .ig-table[data-measure-count="5"] .ig-name-col { width:38%; }
+  .ig-line-project { display:inline; margin-right:6px; }
+  .ig-line-project, .ig-line-category { white-space:nowrap; }
   .ig-table[data-measure-count="5"] :is(col,th,td):is([data-field="annualRemaining"],[data-field="yearForecast"]) { display:none; }
   .ig-sort { gap:1px; }
   .ig-project-col, .ig-project-head, .ig-project { display:none; }

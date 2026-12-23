@@ -51,10 +51,10 @@
     return `<td class="pc-number${options.alert && known ? ' pc-alert' : ''}" title="${esc(label + ' ' + title)}">
       <span class="pc-amount">${formatted}</span>${bar}</td>`;
   }
-  function headerSort(key, label, active, descending) {
+  function headerSort(key, label, active, descending, subject) {
     const selected = key === active;
     const mark = !selected || key === 'source' ? '↕' : descending ? '↓' : '↑';
-    const accessibleName = key === 'source' ? '按项目顺序排列' : '按' + label + (selected && descending ? '从低到高' : '从高到低') + '排列';
+    const accessibleName = key === 'source' ? '按' + subject + '顺序排列' : '按' + label + (selected && descending ? '从低到高' : '从高到低') + '排列';
     return `<th scope="col"${selected && key !== 'source' ? ` aria-sort="${descending ? 'descending' : 'ascending'}"` : ''}>
       <button type="button" data-pc-order="${key}" aria-pressed="${selected}" aria-label="${esc(accessibleName)}" title="${esc(accessibleName)}">
       ${esc(label)}<i aria-hidden="true">${mark}</i></button></th>`;
@@ -78,7 +78,7 @@
 
   function draw(container, state) {
     const { mode, options } = state;
-    const { snapshot, year, rows = [], onProject, onItems } = options;
+    const { snapshot, year, rows = [], onProject, onItems, subject = '项目' } = options;
     const asOf = snapshot?.asOf || '';
     const historical = mode === 'annual' && Number(year) < Number(asOf.slice(0,4));
     const outlook = mode === 'annual' && !historical && rows.some(({totals})=>totals.yearForecast != null);
@@ -92,12 +92,12 @@
     const sorted = sortedRows(rows, orderMetric?.field, state.descending);
     state.displayRows = sorted;
     const sortable = sorted.length > 1;
-    const th = (key, label) => sortable ? headerSort(key, label, order, state.descending) : `<th scope="col">${esc(label)}</th>`;
+    const th = (key, label) => sortable ? headerSort(key, label, order, state.descending, subject) : `<th scope="col">${esc(label)}</th>`;
     const scaleDescription = (historical ? '实际验收金额条的刻度' : '两列金额条的共同刻度') + '为 0 至 ' + exact.format(ceiling / 10000) + ' 万元';
     const table = rows.length ? `
-      <table class="pc-table" aria-label="${esc(period)}项目对比，金额单位万元" aria-description="${esc(scaleDescription)}">
+      <table class="pc-table" aria-label="${esc(period)}${subject}对比，金额单位万元" aria-description="${esc(scaleDescription)}">
         <colgroup><col class="pc-name-col"><col class="pc-count-col">${fields.map(({key})=>key==='rate'?'<col class="pc-rate-col">':'<col>').join('')}</colgroup>
-        <thead><tr>${th('source','项目')}<th scope="col">预算条目</th>
+        <thead><tr>${th('source',subject)}<th scope="col">预算条目</th>
           ${fields.map(({key,label})=>th(key,label)).join('')}</tr></thead>
         <tbody>${sorted.map((row,i) => {
           const t = row.totals;
@@ -111,22 +111,22 @@
             : `${count} 项`;
           const context = [row.pathLabel, row.childCount > 0 ? row.childCount + ' 个子项目' : ''].filter(Boolean).join(' · ');
           return `<tr class="${link ? 'pc-linked' : ''}${row.selected ? ' pc-current' : ''}"${link ? ` data-pc-row="${i}"` : ''}>
-            <th scope="row" class="pc-row-title">${link ? `<button type="button" class="pc-project-link" data-pc-project="${i}" aria-label="查看项目 ${name}"${row.selected ? ' aria-current="true"' : ''}>${displayName(rawName)}</button>` : displayName(rawName)}
+            <th scope="row" class="pc-row-title">${link ? `<button type="button" class="pc-project-link" data-pc-project="${i}" aria-label="查看${subject} ${name}"${row.selected ? ' aria-current="true"' : ''}>${displayName(rawName)}</button>` : displayName(rawName)}
               ${context ? `<small class="pc-context">${esc(context)}</small>` : ''}</th>
             <td class="pc-count-cell">${entry}</td>
             ${fields.map(({key,field,label})=>numberCell(label,t[field],{
               bar:key==='limit'||key==='used'?key:null, ceiling, rate:key==='rate',
               alert:(key==='balance'||key==='surplus')&&t[field]<0 || key==='rate'&&t[field]>1
             })).join('')}</tr>`;
-        }).join('')}</tbody></table>` : '<p class="pc-empty">当前范围暂无项目</p>';
-    container.innerHTML = `<section class="pc-compare pc-${mode==='life'?'life':historical?'historical':'annual'} pc-${layout}" aria-label="项目对比">
+        }).join('')}</tbody></table>` : `<p class="pc-empty">当前范围暂无${subject}</p>`;
+    container.innerHTML = `<section class="pc-compare pc-${mode==='life'?'life':historical?'historical':'annual'} pc-${layout}" aria-label="${subject}对比">
       <div class="pc-toolbar"><div class="pc-switch" role="group" aria-label="对比口径">
         ${option('mode','annual',annualLabel,mode)}${option('mode','life','生命周期 BR',mode)}</div>
         <div class="pc-table-tools"><span class="pc-period">${esc(period)}</span></div></div>${table}</section>`;
     if (sorted.length) {
       const amountInWan = value => value == null ? null : Math.round(value * 100) / 1000000;
-      container.querySelector('.pc-table-tools').append(BudgetCopy.button({label:'项目对比',getRows:()=>[
-        [mode==='annual'?'年度':'截至日期','项目','预算条目数',...fields.map(({key,label})=>label+(key==='rate'?'（%）':'（万元）'))],
+      container.querySelector('.pc-table-tools').append(BudgetCopy.button({label:subject+'对比',getRows:()=>[
+        [mode==='annual'?'年度':'截至日期',subject,'预算条目数',...fields.map(({key,label})=>label+(key==='rate'?'（%）':'（万元）'))],
         ...sorted.map(row=>[mode==='annual'?year:asOf,row.projectPath||row.label,row.itemCount,...fields.map(({key,field})=>{
           const value=row.totals[field];
           return key==='rate' && value!=null ? Number((value*100).toFixed(6)) : amountInWan(value);

@@ -29,8 +29,15 @@
         { id: 'P-05', parentId: 'P-M02', name: '青屿27B', brLifetimeLimit: 6100000 },
         { id: 'P-06', parentId: 'P-M02', name: '青屿27B-G1', brLifetimeLimit: 5000000 }
       ],
+      categories: ['外饰', '内饰', '车身底盘', '电子电器', '智能驾驶', '热管理'],
       items: [], allocations: [], brs: [], contracts: [], acceptances: []
     };
+    // Every other sample item belongs to 电子电器.
+    const sampleCategories = {
+      外饰: [7, 9, 59, 70, 75], 内饰: [10, 12, 66, 84, 86], 车身底盘: [3, 11, 65, 68, 74, 79, 80, 85],
+      智能驾驶: [1, 6, 8, 13, 17, 19, 29, 34, 38, 45, 46, 51, 56, 57], 热管理: [24, 42, 63, 73, 77, 78, 81]
+    };
+    const sampleCategory = id => Object.keys(sampleCategories).find(name => sampleCategories[name].includes(Number(id.slice(2)))) ?? '电子电器';
 
     // Sample planning amounts are written in 万元 for legibility. Convert once on entry.
     const yuan = tenThousands => Math.round(tenThousands * 10000);
@@ -127,7 +134,7 @@
       ['I-88', 'P-06', '工位防静电检测', 1.04, 1.04]
     ];
     for (const [id, projectId, name, brLimit, annualAmount] of itemPlans) {
-      snapshot.items.push({ id, projectId, name, brLifetimeLimit: yuan(brLimit) });
+      snapshot.items.push({ id, projectId, name, category: sampleCategory(id), brLifetimeLimit: yuan(brLimit) });
       snapshot.allocations.push({ id: 'A-' + sampleYear + '-' + id, year: sampleYear, itemId: id, amount: yuan(annualAmount) });
     }
 
@@ -594,6 +601,18 @@
     };
   }
 
+  // Business category is a tag on the budget item, independent of the project tree.
+  // An empty string stands for items the source has not tagged.
+  function categoryOf(item) {
+    return (item?.category ?? '').trim();
+  }
+  // Declared order first, then first appearance, untagged last. Empty when nothing is tagged.
+  function categoryList(snapshot) {
+    const used = new Set(snapshot.items.map(categoryOf));
+    const named = [...new Set([...(snapshot.categories ?? []).map(name => name.trim()), ...used])].filter(name => name && used.has(name));
+    return named.length && used.has('') ? [...named, ''] : named;
+  }
+
   function validateSnapshot(raw) {
     if (!raw || typeof raw !== 'object') invalid('snapshot', '应为对象');
     requireDay(raw.asOf, 'asOf');
@@ -617,8 +636,13 @@
       if (row.groupId != null) requireLink(groups, row.groupId, row.id + '.groupId');
       if (row.brLifetimeLimit != null) requireMoney(row.brLifetimeLimit, row.id + '.brLifetimeLimit');
     }
+    if (raw.categories != null) {
+      if (!Array.isArray(raw.categories)) invalid('categories', '应为分类名称数组');
+      raw.categories.forEach(name => requireText(name, 'categories'));
+    }
     for (const row of items.values()) {
       requireLink(projects, row.projectId, row.id + '.projectId');
+      if (row.category != null && typeof row.category !== 'string') invalid(row.id + '.category', '应为分类名称');
       if (row.brLifetimeLimit != null) requireMoney(row.brLifetimeLimit, row.id + '.brLifetimeLimit');
     }
 
@@ -1000,7 +1024,7 @@
 
   const sampleSource = Object.freeze({ kind: 'mock', name: 'Circle 模拟接口', readOnly: true });
   const sample = createCircleAdapter(buildSample, sampleSource.name);
-  window.BudgetData = Object.freeze({
+  window.BudgetData = Object.freeze({ categoryOf, categoryList,
     source: sampleSource, fetchSnapshot: sample.fetchSnapshot, createCircleAdapter, brSubmittedOn, brHistoryDates, summarize, sumMoney, projectHierarchy, rollingYear, monthlyReport, yearOutlook, brIdleBalances
   });
   if (typeof document !== 'undefined') document.dispatchEvent(new Event('budget-reader-ready'));

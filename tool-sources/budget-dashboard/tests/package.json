@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "private": true,
   "scripts": {
-    "test": "node check-project-levels.cjs && node check-history-actuals.cjs && node check-br-register.cjs && node check-copy-board.cjs && node check-attention.cjs"
+    "test": "node check-project-levels.cjs && node check-history-actuals.cjs && node check-br-register.cjs && node check-copy-board.cjs && node check-attention.cjs && node check-category.cjs"
   },
   "devDependencies": {
     "playwright": "1.61.1"
