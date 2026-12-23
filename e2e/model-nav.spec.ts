@@ -39,3 +39,12 @@ test("on phones the model list opens from a button", async ({ page }) => {
     await expect(nav).toBeHidden();
   }
 });
+
+test("the contact link opens the contact screen on the homepage", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 800 });
+  await page.goto("/charts/");
+  await page.getByRole("navigation", { name: "切换模型" }).getByRole("link", { name: "联系我", exact: true }).click();
+  await expect(page).toHaveURL(/\/#contact$/);
+  await expect(page.getByRole("heading", { name: "联系我", exact: true })).toBeInViewport();
+  await expect(page.getByRole("link", { name: "LinkedIn" })).toBeInViewport();
+});

@@ -19,6 +19,7 @@
 
   const here = () => location.pathname.replace(/\/?$/, "/");
   const home = '<path d="M4 11.5 12 4l8 7.5V20h-5.5v-5h-5v5H4z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>';
+  const mail = '<rect x="3" y="5.5" width="18" height="13" rx="2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="m4 7.5 8 6 8-6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>';
   const svg = (content) => `<svg viewBox="0 0 24 24" aria-hidden="true">${content}</svg>`;
 
   const CSS = `
@@ -54,7 +55,7 @@ a:not([aria-current]):hover { background: #f3ecdc; }
       const item = ({ href, label, title, icon }, name) =>
         `<a class="${name}" href="${href}" title="${title}"${href === here() ? ' aria-current="page"' : ""}>${svg(icon)}<span>${label}</span></a>`;
       root.innerHTML = `<style>${CSS}</style>
-<nav id="list" aria-label="切换模型">${item({ href: "/", label: "首页", title: "回到首页", icon: home }, "home")}${MODELS.map((model) => item(model, "model")).join("")}${item({ href: "/finance/", label: "全部模型", title: "全部模型", icon: "" }, "all")}</nav>
+<nav id="list" aria-label="切换模型">${item({ href: "/", label: "首页", title: "回到首页", icon: home }, "home")}${MODELS.map((model) => item(model, "model")).join("")}${item({ href: "/finance/", label: "全部模型", title: "全部模型", icon: "" }, "all")}${item({ href: "/#contact", label: "联系我", title: "邮箱和 LinkedIn", icon: mail }, "contact")}</nav>
 <button class="toggle" type="button" aria-expanded="false" aria-controls="list">${svg(MODELS[3].icon)}换模型</button>`;
       const list = root.querySelector("nav"), toggle = root.querySelector("button");
       const setOpen = (open) => {
