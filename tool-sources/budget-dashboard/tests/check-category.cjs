@@ -1,5 +1,5 @@
 'use strict';
-// 业务分类：筛选、分类对比、与项目交叉、下钻返回、分享链接、复制和未打标数据。
+// 业务分类：柱状图、筛选、下钻返回、分享链接、复制和未打标数据。
 const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
 const http = require('node:http');
@@ -33,8 +33,14 @@ function fixture() {
 const ids = page => page.locator('#itemGrid tr[data-item-id]').evaluateAll(rows => rows.map(row => row.dataset.itemId).sort());
 const rail = (page, group) => page.locator('#filters [role=group][aria-label="' + group + '"]');
 const pick = (page, group, name) => rail(page, group).getByRole('button', { name, exact: true }).click();
-const view = (page, name) => page.locator('#compareScope').getByRole('button', { name, exact: true }).click();
-const cells = page => page.locator('#crossTable table').evaluate(table => [...table.rows].map(row => [...row.cells].map(cell => cell.querySelector('.ct-sr') ? '' : cell.innerText.trim())));
+// One entry per category: [name, accepted, full-year forecast, budget] as shown under the bars.
+const figures = page => page.locator('#categoryView').evaluate(view => {
+  const wide = view.querySelector('.month-grid'), text = cell => cell.textContent.trim();
+  if (!wide.getClientRects().length) return [...view.querySelectorAll('.month-mobile tbody tr')].map(row => [...row.cells].map(text));
+  const names = [...wide.tHead.rows[0].cells].slice(1).map(text);
+  return names.map((name, i) => [name, ...[...wide.tBodies[0].rows].map(row => text(row.cells[i + 1]))]);
+});
+const bar = (page, name) => page.locator('#categoryView [data-category-bar]').filter({ has: page.locator('.cup-month-label', { hasText: name }) });
 const headline = async (page, label) => number(await page.locator('#metrics').getByText(label, { exact: true }).locator('..').locator('dd').innerText());
 const ready = page => page.locator('#board:visible').waitFor();
 
@@ -78,44 +84,49 @@ async function sample(browser, base, width) {
   const wan = value => Math.round(value / 10000) / 100;
 
   assert.deepEqual(await rail(page, '业务分类').getByRole('button').evaluateAll(nodes => nodes.map(n => n.getAttribute('aria-label') || n.textContent)), ['全部', ...facts.order]);
-  await view(page, '业务分类');
-  assert.equal(await page.locator('#compareTable tbody tr').count(), facts.order.length);
-  const budgets = (await page.locator('#compareTable tbody tr').evaluateAll(rows => rows.map(row => row.cells[2].innerText))).map(number);
-  assert.deepEqual(budgets, facts.order.map(tag => wan(sum(tag, 'budget'))));
-
-  await view(page, '项目 × 分类');
-  const table = await cells(page);
-  assert.deepEqual(table[0], ['项目', ...facts.order, '合计']);
-  for (const row of table.slice(1, -1)) {
-    facts.order.forEach((tag, i) => {
-      const cell = facts.out[tag][row[0]];
-      assert.equal(row[i + 1], cell ? wan(cell.budget).toLocaleString('zh-CN', { minimumFractionDigits: 2 }) : '', row[0] + ' × ' + tag);
-    });
-  }
-  assert.equal(number(table.at(-1).at(-1)), 1265);
-  const sheet = await copy(page, '项目与业务分类交叉');
-  for (let r = 1; r < sheet.length - 1; r++) assert.equal(total(sheet[r].slice(1, -1).map(Number)), cents(Number(sheet[r].at(-1))), 'row closes');
+  const shown = await figures(page);
+  assert.deepEqual(shown.map(row => row[0]), facts.order);
+  shown.forEach(([tag, accepted, , budget]) => {
+    assert.equal(number(accepted), wan(sum(tag, 'accepted')), tag + ' accepted');
+    assert.equal(number(budget), wan(sum(tag, 'budget')), tag + ' budget');
+  });
+  assert.equal(total(shown.map(row => number(row[2]))), cents(1040.28), 'category forecasts add up to the department');
+  // Bar heights follow the figures: the outline is the budget, solid plus hatched the forecast.
+  const heights = await page.locator('#categoryView [data-category-bar]').evaluateAll(nodes => nodes.map(node =>
+    ['.actual-bar', '.forecast-bar', '.budget-outline'].map(part => parseFloat(node.querySelector(part)?.style.height ?? 0))));
+  const unit = heights[0][2] / number(shown[0][3]);
+  heights.forEach(([solid, hatched, outline], i) => {
+    assert(Math.abs(outline - number(shown[i][3]) * unit) < 0.02);
+    assert(Math.abs(solid + hatched - number(shown[i][2]) * unit) < 0.02);
+  });
+  const sheet = await copy(page, '业务分类预算执行');
+  assert.deepEqual(sheet.slice(1).map(row => row[0]), facts.order);
+  assert.equal(total(sheet.slice(1).map(row => Number(row[3]))), cents(1265));
   assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
 
-  // A cell opens exactly that project's items in that category, and the way back lands on the cell.
-  const cell = page.locator('#crossTable tbody tr', { hasText: '远川27C' }).locator('td button').first();
-  await cell.click();
-  assert.equal((await ids(page)).length, facts.out.外饰.远川27C.items);
+  // A bar opens that category's items, and the way back lands on the bar.
+  await bar(page, '外饰').click();
+  assert.equal((await ids(page)).length, sum('外饰', 'items'));
   assert.match(page.url(), /category=/);
   const shared = await page.context().newPage();
   await shared.goto(page.url()); await ready(shared);
-  assert.deepEqual(await ids(shared), await ids(page), 'a copied link keeps project and category');
+  assert.deepEqual(await ids(shared), await ids(page), 'a copied link keeps the category');
   await shared.close();
   await page.locator('#backToSource').click();
-  assert.match(await page.evaluate(() => document.activeElement.getAttribute('aria-label')), /远川27C · 外饰/);
-  assert.equal((await cells(page)).at(-1).at(-1), '1,265.00');
+  assert.match(await page.evaluate(() => document.activeElement.getAttribute('aria-label')), /^外饰/);
+  assert.equal(await headline(page, '年度验收预算'), 1265);
+
+  // Within one project the figure compares the categories it holds.
+  await pick(page, '一级项目', '远川27C');
+  assert.deepEqual((await figures(page)).map(row => row[0]), facts.order.filter(tag => facts.out[tag].远川27C));
+  await pick(page, '一级项目', '全部');
 
   // Filtering narrows everything on the board, including records.
   await pick(page, '业务分类', '外饰');
   assert.equal(await headline(page, '年度验收预算'), wan(sum('外饰', 'budget')));
   assert.equal(await headline(page, '本年已验收'), wan(sum('外饰', 'accepted')));
-  assert.equal((await cells(page)).at(-1).at(-1), '1,265.00', 'sibling categories stay comparable');
-  assert.equal(await page.locator('#crossTable th.ct-selected').innerText(), '外饰');
+  assert.deepEqual(await figures(page), shown, 'other categories stay comparable');
+  assert.match(await page.locator('#categoryView [aria-current]').getAttribute('aria-label'), /^外饰/);
   assert.deepEqual(await rail(page, '一级项目').getByRole('button').evaluateAll(nodes => nodes.slice(1).map(n => n.getAttribute('aria-label')).sort()), Object.keys(facts.out.外饰).sort());
   const items = await copy(page, '预算条目');
   const tagAt = items[0].indexOf('业务分类');
@@ -146,17 +157,8 @@ async function tagged(browser, base, width) {
   assert.deepEqual(await ids(page), ['T1', 'T2']);
   const direct = page.locator('#compareTable tbody tr', { hasText: '本级直属条目' });
   assert.match(await direct.innerText(), /10\.00/);
-  await view(page, '项目 × 分类');
-  await view(page, '全部末级项目');
-  assert.deepEqual(await cells(page), [['项目', '内饰', '外饰', '未分类', '合计'], ['子项目', '40.00', '20.00', '', '60.00'],
-    ['另一项目', '', '80.00', '160.00', '240.00'], ['父项目 本级直属条目', '', '10.00', '', '10.00'], ['合计', '40.00', '110.00', '160.00', '310.00']]);
-  await page.locator('#crossTable').getByRole('button', { name: '执行率', exact: true }).click();
-  assert.equal((await cells(page))[1][2], '125.0%');
-  assert.equal(await page.locator('#crossTable tbody td.ct-alert').count(), 1);
-  await page.locator('#crossTable tbody tr').nth(2).locator('td button').click();
-  assert.deepEqual(await ids(page), ['T1'], 'a direct-items cell leaves child projects out');
-  await page.goBack();
-  await page.waitForURL(/project=P/);
+  // Accepted beyond budget, and no monthly forecast in this source.
+  assert.deepEqual(await figures(page), [['内饰', '8.00', '—', '40.00'], ['外饰', '29.00', '—', '30.00']]);
   await pick(page, '业务分类', '全部');
   await pick(page, '一级项目', '全部');
   await pick(page, '业务分类', '未分类');
@@ -164,8 +166,9 @@ async function tagged(browser, base, width) {
   await page.reload(); await ready(page);
   assert.deepEqual(await ids(page), ['T5']);
   await page.locator('#yearChoices').getByRole('button', { name: '2025', exact: true }).click();
-  await view(page, '项目 × 分类');
-  assert.doesNotMatch(await page.locator('#comparison').innerText(), /验收预算|执行率|余量/, 'history shows recorded amounts only');
+  await pick(page, '业务分类', '全部');
+  assert.equal(await page.locator('#categoryTitle').innerText(), '业务分类实际验收');
+  assert.doesNotMatch(await page.locator('#categories').innerText(), /预算|预计/, 'history shows recorded amounts only');
   assert.deepEqual(page.errors, []);
   await page.context().close();
 }
@@ -175,6 +178,7 @@ async function untagged(browser, base) {
   for (const item of data.items) delete item.category;
   const page = await open(browser, base, 1440, data);
   assert.equal(await rail(page, '业务分类').count(), 0);
+  assert.equal(await page.locator('#categories').isVisible(), false);
   assert.doesNotMatch(await page.locator('#board').innerText(), /分类/);
   assert.equal((await copy(page, '预算条目'))[0].includes('业务分类'), false);
   assert.deepEqual(page.errors, []);
@@ -194,7 +198,7 @@ async function untagged(browser, base) {
     for (const width of [1440, 375]) {
       await sample(browser, base, width);
       await tagged(browser, base, width);
-      console.log('PASS ' + width + 'px: category filter, comparison, project cross table, drill, link, copy');
+      console.log('PASS ' + width + 'px: category bars, filter, drill, link, copy');
     }
     await untagged(browser, base);
     console.log('PASS source without categories keeps the previous board');

@@ -54,5 +54,5 @@
     return rows.map(row => cup(row, sharedScale));
   }
 
-  window.BudgetCups = Object.freeze({ render, scale, axis });
+  window.BudgetCups = Object.freeze({ render, scale, axis, grid });
 })();

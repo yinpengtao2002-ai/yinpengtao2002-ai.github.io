@@ -9,12 +9,12 @@ SRC = ROOT / "src"
 STYLES = (
     "native-page.css", "TransactionLedger.css", "ProjectComparison.css",
     "detail.css", "items-grid.css", "base-frame.css", "monthly-cups.css",
-    "month-picker.css", "year-picker.css", "budget-copy.css", "cross-table.css",
+    "month-picker.css", "year-picker.css", "budget-copy.css",
 )
 SCRIPTS = (
     "vendor/sql-asm.js", "data.js", "sql-reader.js", "overlay.js", "budget-copy.js",
     "br-directory.js", "detail.js", "ledger-native.js", "comparison-native.js",
-    "cross-table.js", "items-grid.js", "monthly-cups.js", "month-picker.js", "year-picker.js",
+    "items-grid.js", "monthly-cups.js", "month-picker.js", "year-picker.js",
     "native-page.js",
 )
 

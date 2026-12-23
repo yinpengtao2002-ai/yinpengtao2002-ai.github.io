@@ -908,7 +908,7 @@ body[data-embed="dashboard"] .workspace-bar { display: none; }
 .scope-card.historical-year .metric-balance { grid-row:auto; }
 
 /* Monthly report figure. The surrounding dashboard uses its own theme. */
-#rolling {
+:is(#rolling,#categories) {
   --roll-ink:#39362f;
   --roll-muted:#706d64;
   --roll-wash:#f8f6f0;
@@ -924,46 +924,46 @@ body[data-embed="dashboard"] .workspace-bar { display: none; }
   border-color:#dedbd2;
   border-radius:15px;
 }
-#rolling .panel-head {
+:is(#rolling,#categories) .panel-head {
   display:grid; grid-template-columns:minmax(0,1fr) max-content;
   align-items:center; gap:12px;
   padding:1px 0 18px;
 }
-#rolling .panel-head h2 {
+:is(#rolling,#categories) .panel-head h2 {
   font-family:var(--serif); color:var(--roll-ink);
   font-size:clamp(23px,2.15vw,31px); font-weight:650; letter-spacing:-.045em;
 }
-#rolling .caption { color:var(--roll-muted); font-size:12px; margin-top:5px; }
-#rolling .roll-total { display:grid; justify-items:end; gap:1px; color:var(--roll-muted); font-size:11px; line-height:1.3; }
-#rolling .roll-total div { display:flex; gap:6px; align-items:baseline; }
-#rolling .roll-total b { color:var(--roll-ink); font:400 clamp(30px,3vw,45px)/1 var(--roll-serif); letter-spacing:-.05em; font-variant-numeric:lining-nums tabular-nums; }
-#rolling .roll-total small { font-size:11px; }
+:is(#rolling,#categories) .caption { color:var(--roll-muted); font-size:12px; margin-top:5px; }
+:is(#rolling,#categories) .roll-total { display:grid; justify-items:end; gap:1px; color:var(--roll-muted); font-size:11px; line-height:1.3; }
+:is(#rolling,#categories) .roll-total div { display:flex; gap:6px; align-items:baseline; }
+:is(#rolling,#categories) .roll-total b { color:var(--roll-ink); font:400 clamp(30px,3vw,45px)/1 var(--roll-serif); letter-spacing:-.05em; font-variant-numeric:lining-nums tabular-nums; }
+:is(#rolling,#categories) .roll-total small { font-size:11px; }
 
-#rolling .roll-year-summary {
+:is(#rolling,#categories) .roll-year-summary {
   margin:0 0 15px; padding:11px 13px;
   background:#f6f5ef; border:1px solid #e4e0d6; border-radius:7px;
 }
-#rolling .roll-year-facts {
+:is(#rolling,#categories) .roll-year-facts {
   display:flex; justify-content:space-between; align-items:baseline; flex-wrap:wrap; gap:4px 18px;
   font-size:12px; line-height:1.5; color:var(--roll-muted);
 }
-#rolling .roll-year-facts strong { font:600 14px/1.3 var(--numbers); color:var(--roll-ink); }
-#rolling .roll-year-facts > span { max-width:100%; }
-#rolling .roll-year-summary[data-position="over"] { border-color:#d8b4a0; background:#fcf3ec; }
-#rolling .roll-year-summary[data-position="over"] .roll-year-gap,
-#rolling .roll-year-summary[data-position="over"] .roll-year-gap strong { color:#914831; }
-#rolling .roll-year-track { height:7px; margin-top:8px; position:relative; }
-#rolling .roll-year-track > * { position:absolute; top:0; bottom:0; left:0; }
-#rolling .roll-year-track i { background:#9aa99b; }
-#rolling .roll-year-track span { box-sizing:border-box; border:1px solid #adb2a8; }
-#rolling .roll-year-track b { background:var(--roll-clay); }
-#rolling .roll-current-gap {
+:is(#rolling,#categories) .roll-year-facts strong { font:600 14px/1.3 var(--numbers); color:var(--roll-ink); }
+:is(#rolling,#categories) .roll-year-facts > span { max-width:100%; }
+:is(#rolling,#categories) .roll-year-summary[data-position="over"] { border-color:#d8b4a0; background:#fcf3ec; }
+:is(#rolling,#categories) .roll-year-summary[data-position="over"] .roll-year-gap,
+:is(#rolling,#categories) .roll-year-summary[data-position="over"] .roll-year-gap strong { color:#914831; }
+:is(#rolling,#categories) .roll-year-track { height:7px; margin-top:8px; position:relative; }
+:is(#rolling,#categories) .roll-year-track > * { position:absolute; top:0; bottom:0; left:0; }
+:is(#rolling,#categories) .roll-year-track i { background:#9aa99b; }
+:is(#rolling,#categories) .roll-year-track span { box-sizing:border-box; border:1px solid #adb2a8; }
+:is(#rolling,#categories) .roll-year-track b { background:var(--roll-clay); }
+:is(#rolling,#categories) .roll-current-gap {
   display:flex; align-items:baseline; gap:4px; flex-wrap:wrap; padding:7px 0 10px;
   border-top:1px solid #e0ded4; color:#536975; font-size:12px; line-height:1.4;
 }
-#rolling .roll-current-gap > span { margin-right:3px; }
-#rolling .roll-current-gap strong { font:650 13px/1.3 var(--numbers); }
-#rolling .roll-plot {
+:is(#rolling,#categories) .roll-current-gap > span { margin-right:3px; }
+:is(#rolling,#categories) .roll-current-gap strong { font:650 13px/1.3 var(--numbers); }
+:is(#rolling,#categories) .roll-plot {
   --cup-height:clamp(146px,15.2cqi,182px);
   --cup-headroom:18px;
   --cup-width:clamp(22px,51%,43px);
@@ -971,109 +971,125 @@ body[data-embed="dashboard"] .workspace-bar { display: none; }
   border-radius:9px;
   background:var(--roll-wash);
 }
-#rolling .roll-keyline { display:flex; align-items:center; justify-content:space-between; gap:4px 12px; }
-#rolling .cup-legend { display:flex; align-items:center; flex-wrap:wrap; gap:5px 19px; margin:0; color:#635e55; font-size:11.5px; line-height:1.4; }
-#rolling .cup-legend span { display:inline-flex; gap:6px; align-items:center; }
-#rolling .cup-legend i { display:inline-block; width:12px; height:9px; border-radius:0; }
-#rolling .roll-axis-unit { flex:none; color:var(--roll-muted); font-size:11px; }
-#rolling .actual-key, #rolling .actual-bar { background:var(--roll-clay); }
-#rolling .forecast-key, #rolling .forecast-bar {
+:is(#rolling,#categories) .roll-keyline { display:flex; align-items:center; justify-content:space-between; gap:4px 12px; }
+:is(#rolling,#categories) .cup-legend { display:flex; align-items:center; flex-wrap:wrap; gap:5px 19px; margin:0; color:#635e55; font-size:11.5px; line-height:1.4; }
+:is(#rolling,#categories) .cup-legend span { display:inline-flex; gap:6px; align-items:center; }
+:is(#rolling,#categories) .cup-legend i { display:inline-block; width:12px; height:9px; border-radius:0; }
+:is(#rolling,#categories) .roll-axis-unit { flex:none; color:var(--roll-muted); font-size:11px; }
+:is(#rolling,#categories) .actual-key, :is(#rolling,#categories) .actual-bar { background:var(--roll-clay); }
+:is(#rolling,#categories) .forecast-key, :is(#rolling,#categories) .forecast-bar {
   background:repeating-linear-gradient(135deg,var(--roll-forecast-base) 0 4px,var(--roll-forecast) 4px 5.5px);
 }
-#rolling .forecast-key { border:1px solid #a4b6b9; }
-#rolling .roll-bars {
+:is(#rolling,#categories) .forecast-key { border:1px solid #a4b6b9; }
+:is(#rolling,#categories) .roll-bars {
   display:grid; grid-template-columns:var(--roll-label) repeat(12,minmax(0,1fr));
   align-items:stretch; position:relative;
 }
-#rolling .roll-month { display:block; min-width:0; padding:0; margin:0; border:0; border-radius:0; background:transparent; color:inherit; font:inherit; }
-#rolling button.roll-month { cursor:pointer; -webkit-tap-highlight-color:transparent; }
+:is(#rolling,#categories) .roll-month { display:block; min-width:0; padding:0; margin:0; border:0; border-radius:0; background:transparent; color:inherit; font:inherit; }
+:is(#rolling,#categories) button.roll-month { cursor:pointer; -webkit-tap-highlight-color:transparent; }
 @media(hover:hover) {
-  #rolling button.roll-month:hover { background:#6b5c4110; }
+  :is(#rolling,#categories) button.roll-month:hover { background:#6b5c4110; }
 }
-#rolling button.roll-month:focus-visible { outline:2px solid #947255; outline-offset:-2px; }
-#rolling .cup-figure { display:flex; flex-direction:column; justify-content:flex-end; position:relative; height:calc(var(--cup-height) + var(--cup-headroom)); }
-#rolling .cup-stage { display:block; position:relative; width:100%; height:var(--cup-height); }
-#rolling .cup-grid-line {
+:is(#rolling,#categories) button.roll-month:focus-visible { outline:2px solid #947255; outline-offset:-2px; }
+:is(#rolling,#categories) .cup-figure { display:flex; flex-direction:column; justify-content:flex-end; position:relative; height:calc(var(--cup-height) + var(--cup-headroom)); }
+:is(#rolling,#categories) .cup-stage { display:block; position:relative; width:100%; height:var(--cup-height); }
+:is(#rolling,#categories) .cup-grid-line {
   position:absolute; inset-inline:0; height:1px; pointer-events:none;
   background:repeating-linear-gradient(90deg,#ddd9d0 0 3px,transparent 3px 7px);
 }
-#rolling .cup-grid-line:first-child { background:#bcb9ae; }
-#rolling .cup-stage > :is(.actual-bar,.forecast-bar) {
+:is(#rolling,#categories) .cup-grid-line:first-child { background:#bcb9ae; }
+:is(#rolling,#categories) .cup-stage > :is(.actual-bar,.forecast-bar) {
   position:absolute; left:50%; bottom:0; transform:translateX(-50%);
   box-sizing:border-box; width:var(--cup-width); border-radius:0;
 }
-#rolling .cup-axis { position:relative; display:block; height:var(--cup-height); margin-top:var(--cup-headroom); text-align:right; }
-#rolling .cup-axis > span { position:absolute; right:12px; transform:translateY(50%); color:#726e65; font:11px/1 var(--numbers); font-variant-numeric:tabular-nums; }
-#rolling .cup-month-label { height:34px; display:flex; align-items:center; justify-content:center; gap:2px; color:#625e55; font-size:11px; font-weight:500; white-space:nowrap; }
-#rolling .cup-month-label[aria-current="date"] { color:#874a36; font-weight:700; }
-#rolling .cup-month-label[aria-current="date"]::after { content:""; width:4px; height:4px; background:#b76d52; border-radius:50%; }
-#rolling .roll-axis-column .cup-month-label { justify-content:flex-end; padding-right:12px; color:#6b675d; }
+:is(#rolling,#categories) .cup-axis { position:relative; display:block; height:var(--cup-height); margin-top:var(--cup-headroom); text-align:right; }
+:is(#rolling,#categories) .cup-axis > span { position:absolute; right:12px; transform:translateY(50%); color:#726e65; font:11px/1 var(--numbers); font-variant-numeric:tabular-nums; }
+:is(#rolling,#categories) .cup-month-label { height:34px; display:flex; align-items:center; justify-content:center; gap:2px; color:#625e55; font-size:11px; font-weight:500; white-space:nowrap; }
+:is(#rolling,#categories) .cup-month-label[aria-current="date"] { color:#874a36; font-weight:700; }
+:is(#rolling,#categories) .cup-month-label[aria-current="date"]::after { content:""; width:4px; height:4px; background:#b76d52; border-radius:50%; }
+:is(#rolling,#categories) .roll-axis-column .cup-month-label { justify-content:flex-end; padding-right:12px; color:#6b675d; }
 
-#rolling .month-grid {
+:is(#rolling,#categories) .month-grid {
   width:calc(100% - var(--roll-inset) * 2); margin:9px var(--roll-inset) 0;
   table-layout:fixed; border-collapse:collapse; font-variant-numeric:tabular-nums lining-nums;
 }
-#rolling .month-grid col.roll-label-column { width:var(--roll-label); }
-#rolling .roll-sr { position:absolute; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
-#rolling .month-grid thead th { width:auto; padding:0; font-size:0; line-height:0; border:0; }
-#rolling .month-grid tbody tr { border-top:1px solid #eae7df; background:transparent; }
-#rolling .month-grid tbody tr:first-child { border:0; }
-#rolling .month-grid tbody th { width:auto; padding:7px 0; color:var(--roll-muted); text-align:left; font-size:11.5px; white-space:nowrap; font-weight:500; }
-#rolling .month-grid tbody td { padding:7px 1px; text-align:center; background:transparent; color:#4b4942; font:500 12px/1.4 var(--numbers); }
-#rolling .month-grid .cup-row-expected { border-top:1px solid #cecabc; }
-#rolling .month-grid .cup-row-expected :is(th,td) { color:var(--roll-ink); font-weight:650; }
-#rolling .monthly-actual { color:#97583f; text-decoration-color:#d7c2b5; }
-#rolling .monthly-actual:hover { color:#723d2c; text-decoration-color:currentColor; }
-#rolling .month-mobile { display:none; }
+:is(#rolling,#categories) .month-grid col.roll-label-column { width:var(--roll-label); }
+:is(#rolling,#categories) .roll-sr { position:absolute; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
+:is(#rolling,#categories) .month-grid thead th { width:auto; padding:0; font-size:0; line-height:0; border:0; }
+:is(#rolling,#categories) .month-grid tbody tr { border-top:1px solid #eae7df; background:transparent; }
+:is(#rolling,#categories) .month-grid tbody tr:first-child { border:0; }
+:is(#rolling,#categories) .month-grid tbody th { width:auto; padding:7px 0; color:var(--roll-muted); text-align:left; font-size:11.5px; white-space:nowrap; font-weight:500; }
+:is(#rolling,#categories) .month-grid tbody td { padding:7px 1px; text-align:center; background:transparent; color:#4b4942; font:500 12px/1.4 var(--numbers); }
+:is(#rolling,#categories) .month-grid .cup-row-expected { border-top:1px solid #cecabc; }
+:is(#rolling,#categories) .month-grid .cup-row-expected :is(th,td) { color:var(--roll-ink); font-weight:650; }
+:is(#rolling,#categories) .monthly-actual { color:#97583f; text-decoration-color:#d7c2b5; }
+:is(#rolling,#categories) .monthly-actual:hover { color:#723d2c; text-decoration-color:currentColor; }
+:is(#rolling,#categories) .month-mobile { display:none; }
 @container rolling (min-width:641px) and (max-width:840px) {
-  #rolling .roll-plot, #rolling .month-grid { --roll-label:65px; --roll-inset:10px; }
-  #rolling .month-grid tbody td { font-size:11px; }
+  :is(#rolling,#categories) .roll-plot, :is(#rolling,#categories) .month-grid { --roll-label:65px; --roll-inset:10px; }
+  :is(#rolling,#categories) .month-grid tbody td { font-size:11px; }
 }
 @container rolling (max-width:640px) {
-  #rolling .roll-year-summary { margin-bottom:10px; padding:8px 9px; }
-  #rolling .roll-year-facts { gap:3px 9px; font-size:11px; }
-  #rolling .roll-year-facts strong { font-size:12px; }
-  #rolling .roll-current-gap { font-size:11px; padding:6px 0 8px; }
-  #rolling .panel-head { padding-bottom:12px; column-gap:8px; }
-  #rolling .panel-head h2 { font-size:22px; }
-  #rolling .caption { margin-top:4px; font-size:11px; }
-  #rolling .roll-total { font-size:11px; }
-  #rolling .roll-total b { font-size:clamp(26px,7.5cqi,34px); }
-  #rolling .roll-total small { font-size:11px; }
-  #rolling .roll-plot {
+  :is(#rolling,#categories) .roll-year-summary { margin-bottom:10px; padding:8px 9px; }
+  :is(#rolling,#categories) .roll-year-facts { gap:3px 9px; font-size:11px; }
+  :is(#rolling,#categories) .roll-year-facts strong { font-size:12px; }
+  :is(#rolling,#categories) .roll-current-gap { font-size:11px; padding:6px 0 8px; }
+  :is(#rolling,#categories) .panel-head { padding-bottom:12px; column-gap:8px; }
+  :is(#rolling,#categories) .panel-head h2 { font-size:22px; }
+  :is(#rolling,#categories) .caption { margin-top:4px; font-size:11px; }
+  :is(#rolling,#categories) .roll-total { font-size:11px; }
+  :is(#rolling,#categories) .roll-total b { font-size:clamp(26px,7.5cqi,34px); }
+  :is(#rolling,#categories) .roll-total small { font-size:11px; }
+  :is(#rolling,#categories) .roll-plot {
     --roll-label:26px; --cup-height:clamp(117px,26cqi,145px); --cup-headroom:16px;
     --cup-width:clamp(8px,57%,23px); padding:11px 8px 0;
   }
-  #rolling .cup-legend { gap:4px 10px; font-size:11px; }
-  #rolling .cup-legend span { gap:3px; }
-  #rolling .cup-legend i { width:10px; height:8px; }
-  #rolling .roll-axis-unit, #rolling .cup-axis > span { font-size:11px; }
-  #rolling .cup-axis > span { right:5px; }
-  #rolling .roll-axis-column .cup-month-label { padding-right:5px; }
-  #rolling .cup-month-label { height:28px; gap:1px; font-size:11px; }
-  #rolling .cup-month-label[aria-current="date"] { position:relative; }
-  #rolling .cup-month-label[aria-current="date"]::after { position:absolute; bottom:4px; width:8px; height:1.5px; border-radius:0; }
-  #rolling .roll-month-unit { display:none; }
-  #rolling .month-grid { display:none; }
-  #rolling .month-mobile { display:table; margin:12px 0 0; }
-  #rolling .month-mobile thead th { color:#6c685e; background:#f4f2eb; font-size:11px; font-weight:580; white-space:nowrap; }
-  #rolling .month-mobile :is(td,th) { border-bottom:1px solid #e9e6df; padding:5px 3px; font-size:12px; }
-  #rolling .month-mobile tbody th { font-weight:500; }
-  #rolling .month-mobile .current { background:#faf3eb; }
-  #rolling .month-mobile tbody td { font-variant-numeric:tabular-nums lining-nums; }
-  #rolling .month-mobile tbody td:last-child { color:var(--roll-ink); font-weight:600; }
+  :is(#rolling,#categories) .cup-legend { gap:4px 10px; font-size:11px; }
+  :is(#rolling,#categories) .cup-legend span { gap:3px; }
+  :is(#rolling,#categories) .cup-legend i { width:10px; height:8px; }
+  :is(#rolling,#categories) .roll-axis-unit, :is(#rolling,#categories) .cup-axis > span { font-size:11px; }
+  :is(#rolling,#categories) .cup-axis > span { right:5px; }
+  :is(#rolling,#categories) .roll-axis-column .cup-month-label { padding-right:5px; }
+  :is(#rolling,#categories) .cup-month-label { height:28px; gap:1px; font-size:11px; }
+  :is(#rolling,#categories) .cup-month-label[aria-current="date"] { position:relative; }
+  :is(#rolling,#categories) .cup-month-label[aria-current="date"]::after { position:absolute; bottom:4px; width:8px; height:1.5px; border-radius:0; }
+  :is(#rolling,#categories) .roll-month-unit { display:none; }
+  :is(#rolling,#categories) .month-grid { display:none; }
+  :is(#rolling,#categories) .month-mobile { display:table; margin:12px 0 0; }
+  :is(#rolling,#categories) .month-mobile thead th { color:#6c685e; background:#f4f2eb; font-size:11px; font-weight:580; white-space:nowrap; }
+  :is(#rolling,#categories) .month-mobile :is(td,th) { border-bottom:1px solid #e9e6df; padding:5px 3px; font-size:12px; }
+  :is(#rolling,#categories) .month-mobile tbody th { font-weight:500; }
+  :is(#rolling,#categories) .month-mobile .current { background:#faf3eb; }
+  :is(#rolling,#categories) .month-mobile tbody td { font-variant-numeric:tabular-nums lining-nums; }
+  :is(#rolling,#categories) .month-mobile tbody td:last-child { color:var(--roll-ink); font-weight:600; }
 }
 @container rolling (min-width:641px) {
-  #rolling .month-grid { display:table; }
+  :is(#rolling,#categories) .month-grid { display:table; }
 }
 @media print {
-  #rolling .roll-plot { print-color-adjust:exact; }
+  :is(#rolling,#categories) .roll-plot { print-color-adjust:exact; }
 }
 .embed-back,.embed-stamp{display:none}
 body[data-embed=dashboard] .embed-back{display:inline-block;margin:12px 0 0;border:0;background:transparent;color:var(--clay);padding:4px 0;font-size:12px}
 body[data-embed=dashboard] .embed-stamp{display:block;font-size:11px;color:var(--mut);margin-top:3px}
-#rolling .roll-month[data-selected-month] { box-shadow:inset 0 -2px #ad8069; background:#9e68460a; }
-#rolling .roll-tools { display:flex; align-items:center; gap:9px; margin-inline-start:auto; }
+:is(#rolling,#categories) .roll-month[data-selected-month] { box-shadow:inset 0 -2px #ad8069; background:#9e68460a; }
+:is(#rolling,#categories) .roll-tools { display:flex; align-items:center; gap:9px; margin-inline-start:auto; }
+
+/* Categories reuse the monthly figure, one bar per category. */
+#categories .roll-plot { --cup-width:clamp(16px,46%,58px); padding-bottom:4px; }
+#categories .roll-bars { grid-template-columns:var(--roll-label) repeat(var(--bars),minmax(0,1fr)); }
+#categories .roll-month { align-self:start; }
+#categories .cup-month-label { height:auto; min-height:34px; padding:4px 2px; font-size:12px; line-height:1.3; white-space:normal; text-align:center; text-wrap:balance; }
+#categories .budget-key { border:1px solid #6f7a6d; background:transparent; }
+#categories .budget-outline { position:absolute; left:50%; bottom:0; transform:translateX(-50%); box-sizing:border-box; width:calc(var(--cup-width) + 8px); border:1px solid #6f7a6d; border-bottom:0; }
+#categories .roll-month[aria-current] { box-shadow:inset 0 -2px #ad8069; background:#9e68460a; }
+#categories .roll-month[aria-current] .cup-month-label { color:#874a36; font-weight:700; }
+#categories .cup-row-budget :is(th,td) { color:var(--roll-muted); }
+@container rolling (max-width:640px) {
+  #categories .roll-plot { --cup-width:clamp(10px,50%,30px); }
+  #categories .cup-month-label { font-size:11px; padding-inline:1px; }
+  #categories .month-mobile tbody th { text-align:left; }
+}
 
 .mp-picker {
   box-sizing: border-box;
@@ -1408,37 +1424,6 @@ button.bc-copy[data-copied="true"] .bc-copy-icon::after {
   .bc-copy-dialog textarea { font-size: 16px; }
 }
 @media print { button.bc-copy, .bc-copy-dialog { display: none; } }
-
-#crossTable { margin-top:14px; }
-.ct-sr { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
-.ct-toolbar { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:6px 12px; padding:2px 0 9px; }
-.ct-tools { display:flex; align-items:center; gap:10px; margin-inline-start:auto; font-size:11px; color:var(--mut); }
-/* The clipped screen-reader text must not stretch the page. */
-.ct-scroll { position:relative; max-width:100%; overflow-x:auto; overscroll-behavior-x:contain; }
-.ct-scroll:focus-visible { outline:2px solid #a95037; outline-offset:2px; }
-.ct-table { width:100%; border-collapse:separate; border-spacing:0; font-size:13px; font-variant-numeric:tabular-nums lining-nums; color:#303d35; }
-.ct-table th, .ct-table td { padding:0 10px; height:39px; border-bottom:1px solid #e3e4dc; text-align:right; white-space:nowrap; }
-.ct-table tr > :first-child { position:sticky; left:0; z-index:1; min-width:104px; padding-left:12px; text-align:left; background:#fffefa; }
-.ct-table thead th, .ct-table thead tr > :first-child { height:35px; border-top:1px solid #e3e4dc; background:#f3f4ee; color:#626b65; font-size:12px; font-weight:530; }
-.ct-table button { border:0; padding:4px 0; background:transparent; color:inherit; font:inherit; cursor:pointer; }
-.ct-table button:hover { text-decoration:underline; text-underline-offset:3px; }
-.ct-table button:focus-visible { outline:2px solid #a95037; outline-offset:1px; }
-.ct-table tbody th { font-weight:600; color:#233d35; }
-.ct-table tbody td:has(button) { padding:0; background:rgb(53 93 80 / var(--tint,0)); }
-.ct-table tbody td button { width:100%; height:38px; padding:0 10px; text-align:right; }
-.ct-table .ct-total { font-weight:620; color:#233d35; border-left:1px solid #e3e4dc; }
-.ct-table tfoot th, .ct-table tfoot td { font-weight:620; color:#233d35; background:#f8f8f3; }
-.ct-table tfoot tr > :first-child { background:#f8f8f3; }
-.ct-table .ct-alert { color:#a95037; }
-.ct-table .ct-selected { font-weight:650; }
-.ct-table thead .ct-selected { color:#864129; background:#eee1d5; }
-.ct-table tr.ct-current > :first-child { background:#edf1e9; box-shadow:inset 2px 0 #496b59; }
-#compareScope { display:flex; flex-wrap:wrap; gap:6px 8px; }
-@media(max-width:680px) {
-  .ct-table { font-size:12px; }
-  .ct-table th, .ct-table td, .ct-table tbody td button { padding-inline:8px; }
-  .ct-table tr > :first-child { min-width:88px; padding-left:7px; white-space:normal; }
-}
 </style>
 <script src="/model-nav.js" defer data-auto></script>
 </head>
@@ -1472,10 +1457,13 @@ button.bc-copy[data-copied="true"] .bc-copy-icon::after {
       <header class="panel-head"><div><h2 id="rollingTitle">月度滚动预算</h2><p class="caption" id="rollingCaption"></p></div><div class="roll-total" id="rollingTotal"></div></header>
       <div id="monthlyView"></div>
     </section>
+    <section id="categories" class="panel" aria-labelledby="categoryTitle" hidden>
+      <header class="panel-head"><div><h2 id="categoryTitle">业务分类</h2><p class="caption" id="categoryCaption"></p></div></header>
+      <div id="categoryView"></div>
+    </section>
     <section id="comparison" class="panel" aria-labelledby="comparisonTitle">
       <header class="panel-head"><div><h2 id="comparisonTitle">项目对比</h2><p class="caption" id="compareCaption"></p></div><div id="compareScope"></div></header>
       <div id="compareTable"></div>
-      <div id="crossTable" hidden></div>
     </section>
     <section id="items" class="panel item-panel" aria-labelledby="gridTitle">
       <header class="panel-head">
@@ -4298,10 +4286,10 @@ else if (typeof exports === 'object'){
     return `<td class="pc-number${options.alert && known ? ' pc-alert' : ''}" title="${esc(label + ' ' + title)}">
       <span class="pc-amount">${formatted}</span>${bar}</td>`;
   }
-  function headerSort(key, label, active, descending, subject) {
+  function headerSort(key, label, active, descending) {
     const selected = key === active;
     const mark = !selected || key === 'source' ? '↕' : descending ? '↓' : '↑';
-    const accessibleName = key === 'source' ? '按' + subject + '顺序排列' : '按' + label + (selected && descending ? '从低到高' : '从高到低') + '排列';
+    const accessibleName = key === 'source' ? '按项目顺序排列' : '按' + label + (selected && descending ? '从低到高' : '从高到低') + '排列';
     return `<th scope="col"${selected && key !== 'source' ? ` aria-sort="${descending ? 'descending' : 'ascending'}"` : ''}>
       <button type="button" data-pc-order="${key}" aria-pressed="${selected}" aria-label="${esc(accessibleName)}" title="${esc(accessibleName)}">
       ${esc(label)}<i aria-hidden="true">${mark}</i></button></th>`;
@@ -4325,7 +4313,7 @@ else if (typeof exports === 'object'){
 
   function draw(container, state) {
     const { mode, options } = state;
-    const { snapshot, year, rows = [], onProject, onItems, subject = '项目' } = options;
+    const { snapshot, year, rows = [], onProject, onItems } = options;
     const asOf = snapshot?.asOf || '';
     const historical = mode === 'annual' && Number(year) < Number(asOf.slice(0,4));
     const outlook = mode === 'annual' && !historical && rows.some(({totals})=>totals.yearForecast != null);
@@ -4339,12 +4327,12 @@ else if (typeof exports === 'object'){
     const sorted = sortedRows(rows, orderMetric?.field, state.descending);
     state.displayRows = sorted;
     const sortable = sorted.length > 1;
-    const th = (key, label) => sortable ? headerSort(key, label, order, state.descending, subject) : `<th scope="col">${esc(label)}</th>`;
+    const th = (key, label) => sortable ? headerSort(key, label, order, state.descending) : `<th scope="col">${esc(label)}</th>`;
     const scaleDescription = (historical ? '实际验收金额条的刻度' : '两列金额条的共同刻度') + '为 0 至 ' + exact.format(ceiling / 10000) + ' 万元';
     const table = rows.length ? `
-      <table class="pc-table" aria-label="${esc(period)}${subject}对比，金额单位万元" aria-description="${esc(scaleDescription)}">
+      <table class="pc-table" aria-label="${esc(period)}项目对比，金额单位万元" aria-description="${esc(scaleDescription)}">
         <colgroup><col class="pc-name-col"><col class="pc-count-col">${fields.map(({key})=>key==='rate'?'<col class="pc-rate-col">':'<col>').join('')}</colgroup>
-        <thead><tr>${th('source',subject)}<th scope="col">预算条目</th>
+        <thead><tr>${th('source','项目')}<th scope="col">预算条目</th>
           ${fields.map(({key,label})=>th(key,label)).join('')}</tr></thead>
         <tbody>${sorted.map((row,i) => {
           const t = row.totals;
@@ -4358,22 +4346,22 @@ else if (typeof exports === 'object'){
             : `${count} 项`;
           const context = [row.pathLabel, row.childCount > 0 ? row.childCount + ' 个子项目' : ''].filter(Boolean).join(' · ');
           return `<tr class="${link ? 'pc-linked' : ''}${row.selected ? ' pc-current' : ''}"${link ? ` data-pc-row="${i}"` : ''}>
-            <th scope="row" class="pc-row-title">${link ? `<button type="button" class="pc-project-link" data-pc-project="${i}" aria-label="查看${subject} ${name}"${row.selected ? ' aria-current="true"' : ''}>${displayName(rawName)}</button>` : displayName(rawName)}
+            <th scope="row" class="pc-row-title">${link ? `<button type="button" class="pc-project-link" data-pc-project="${i}" aria-label="查看项目 ${name}"${row.selected ? ' aria-current="true"' : ''}>${displayName(rawName)}</button>` : displayName(rawName)}
               ${context ? `<small class="pc-context">${esc(context)}</small>` : ''}</th>
             <td class="pc-count-cell">${entry}</td>
             ${fields.map(({key,field,label})=>numberCell(label,t[field],{
               bar:key==='limit'||key==='used'?key:null, ceiling, rate:key==='rate',
               alert:(key==='balance'||key==='surplus')&&t[field]<0 || key==='rate'&&t[field]>1
             })).join('')}</tr>`;
-        }).join('')}</tbody></table>` : `<p class="pc-empty">当前范围暂无${subject}</p>`;
-    container.innerHTML = `<section class="pc-compare pc-${mode==='life'?'life':historical?'historical':'annual'} pc-${layout}" aria-label="${subject}对比">
+        }).join('')}</tbody></table>` : '<p class="pc-empty">当前范围暂无项目</p>';
+    container.innerHTML = `<section class="pc-compare pc-${mode==='life'?'life':historical?'historical':'annual'} pc-${layout}" aria-label="项目对比">
       <div class="pc-toolbar"><div class="pc-switch" role="group" aria-label="对比口径">
         ${option('mode','annual',annualLabel,mode)}${option('mode','life','生命周期 BR',mode)}</div>
         <div class="pc-table-tools"><span class="pc-period">${esc(period)}</span></div></div>${table}</section>`;
     if (sorted.length) {
       const amountInWan = value => value == null ? null : Math.round(value * 100) / 1000000;
-      container.querySelector('.pc-table-tools').append(BudgetCopy.button({label:subject+'对比',getRows:()=>[
-        [mode==='annual'?'年度':'截至日期',subject,'预算条目数',...fields.map(({key,label})=>label+(key==='rate'?'（%）':'（万元）'))],
+      container.querySelector('.pc-table-tools').append(BudgetCopy.button({label:'项目对比',getRows:()=>[
+        [mode==='annual'?'年度':'截至日期','项目','预算条目数',...fields.map(({key,label})=>label+(key==='rate'?'（%）':'（万元）'))],
         ...sorted.map(row=>[mode==='annual'?year:asOf,row.projectPath||row.label,row.itemCount,...fields.map(({key,field})=>{
           const value=row.totals[field];
           return key==='rate' && value!=null ? Number((value*100).toFixed(6)) : amountInWan(value);
@@ -4420,116 +4408,6 @@ else if (typeof exports === 'object'){
     draw(container, state);
   }
   window.BudgetComparison = Object.freeze({ render });
-})();
-
-</script>
-<script>
-// Project × category matrix. Each cell holds the items one project has in one category.
-(function () {
-  'use strict';
-
-  const amount = new Intl.NumberFormat('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-  const exact = new Intl.NumberFormat('zh-CN', { maximumFractionDigits: 2 });
-  const esc = value => String(value ?? '').replace(/[&<>"']/g, c =>
-    ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
-  const all = {
-    limit: { label: '验收预算', field: 'annualBudget', mode: 'annual' },
-    used: { label: '已验收', field: 'annualAccepted', mode: 'annual' },
-    rate: { label: '执行率', mode: 'annual' },
-    surplus: { label: '年末余量', field: 'yearSurplus', mode: 'annual' },
-    committed: { label: 'BR 净占用', field: 'lifeCommitted', mode: 'life' }
-  };
-  const mounted = new WeakMap();
-
-  function measure(ids, key, figures) {
-    if (!ids.length) return null;
-    const total = field => {
-      const values = ids.map(id => figures.get(id)[field]);
-      return values.some(value => value == null) ? null : window.BudgetData.sumMoney(values);
-    };
-    if (key !== 'rate') return total(all[key].field);
-    const limit = total('annualBudget');
-    return limit > 0 ? total('annualAccepted') / limit : null;
-  }
-  const show = (key, value) => value == null ? '—' : key === 'rate' ? (value * 100).toFixed(1) + '%' : amount.format(value / 10000);
-
-  function draw(state) {
-    const { container, options } = state;
-    const { rows, columns, figures, categoryOf, historical, hasOutlook, period, asOf } = options;
-    const keys = historical ? ['used', 'committed'] : ['limit', 'used', 'rate', ...(hasOutlook ? ['surplus'] : []), 'committed'];
-    if (!keys.includes(state.key)) state.key = keys[0];
-    const key = state.key;
-    const label = key === 'used' && historical ? '实际验收' : all[key].label;
-    const when = all[key].mode === 'life' ? '截至 ' + asOf.replaceAll('-', '.') : period;
-    const lines = rows.map(row => ({ ...row, groups: columns.map(column => row.itemIds.filter(id => categoryOf(id) === column.key)) }));
-    const everything = lines.flatMap(row => row.itemIds);
-    const peak = Math.max(0, ...lines.flatMap(row => row.groups.map(ids => measure(ids, key, figures) ?? 0)));
-    const value = ids => measure(ids, key, figures);
-    const plain = (ids, cls) => {
-      const result = value(ids);
-      return `<td class="${cls}${result < 0 ? ' ct-alert' : ''}"${result == null || key === 'rate' ? '' : ` title="${exact.format(result)} 元"`}>${ids.length ? show(key, result) : ''}</td>`;
-    };
-    const cell = (row, r, c) => {
-      const ids = row.groups[c], column = columns[c];
-      const mark = column.selected ? ' ct-selected' : '';
-      if (!ids.length) return `<td class="ct-none${mark}"><span class="ct-sr">无条目</span></td>`;
-      const result = value(ids);
-      const tint = key !== 'rate' && result > 0 ? (0.03 + 0.15 * result / peak).toFixed(3) : 0;
-      const detail = `${row.label} · ${column.label}，${label} ${result == null ? '未提供' : key === 'rate' ? show(key, result) : exact.format(result) + ' 元'}，${ids.length} 个条目`;
-      return `<td class="${result < 0 || key === 'rate' && result > 1 ? 'ct-alert' : ''}${mark}" style="--tint:${tint}"><button type="button" data-row="${r}" data-column="${c}" aria-label="查看 ${esc(detail)}" title="${esc(detail)}">${show(key, result)}</button></td>`;
-    };
-    container.innerHTML = `<div class="ct-toolbar"><div class="switch" role="group" aria-label="交叉指标">${keys.map(k =>
-      `<button type="button" data-measure="${k}" aria-pressed="${k === key}">${k === 'used' && historical ? '实际验收' : all[k].label}</button>`).join('')}</div>
-      <div class="ct-tools"><span>${esc(when)}</span></div></div>
-      <div class="ct-scroll" tabindex="0" role="region" aria-label="项目与业务分类交叉表"><table class="ct-table" aria-label="${esc(when + ' ' + label)}，项目与业务分类交叉${key === 'rate' ? '' : '，单位万元'}">
-      <thead><tr><th scope="col">项目</th>${columns.map((column, c) => `<th scope="col"${column.selected ? ' class="ct-selected"' : ''}><button type="button" data-pick="${c}" title="只看${esc(column.label)}">${esc(column.label)}</button></th>`).join('')}<th scope="col" class="ct-total">合计</th></tr></thead>
-      <tbody>${lines.map((row, r) => `<tr${row.selected ? ' class="ct-current"' : ''}><th scope="row">${row.project ? `<button type="button" data-open="${r}">${esc(row.label)}</button>` : esc(row.label)}</th>${columns.map((_, c) => cell(row, r, c)).join('')}${plain(row.itemIds, 'ct-total')}</tr>`).join('')}</tbody>
-      <tfoot><tr><th scope="row">合计</th>${columns.map((column, c) => plain(lines.flatMap(row => row.groups[c]), column.selected ? 'ct-selected' : '')).join('')}${plain(everything, 'ct-total')}</tr></tfoot></table></div>`;
-    const raw = ids => {
-      const result = value(ids);
-      return result == null ? null : key === 'rate' ? Number((result * 100).toFixed(6)) : Math.round(result * 100) / 1000000;
-    };
-    container.querySelector('.ct-tools').append(window.BudgetCopy.button({ label: '项目与业务分类交叉', getRows: () => [
-      [`${when} · ${label}（${key === 'rate' ? '%' : '万元'}）`, ...columns.map(column => column.label), '合计'],
-      ...lines.map(row => [row.projectPath, ...row.groups.map(raw), raw(row.itemIds)]),
-      ['合计', ...columns.map((_, c) => raw(lines.flatMap(row => row.groups[c]))), raw(everything)]
-    ] }));
-  }
-
-  function click(event) {
-    const state = mounted.get(event.currentTarget), button = event.target.closest('button');
-    if (!button) return;
-    const { measure: key, row, column, pick, open } = button.dataset;
-    const { rows, columns, onCell, onCategory, onProject } = state.options;
-    if (key) {
-      state.key = key;
-      draw(state);
-      state.container.querySelector('[data-measure="' + key + '"]').focus({ preventScroll: true });
-    } else if (row !== undefined) onCell(rows[row], columns[column].key, all[state.key].mode);
-    else if (pick !== undefined) onCategory(columns[pick].key);
-    else if (open !== undefined) onProject(rows[open].project.id);
-  }
-
-  function render(container, options) {
-    let state = mounted.get(container);
-    if (!state) {
-      state = { container, key: 'limit' };
-      mounted.set(container, state);
-      container.addEventListener('click', click);
-    }
-    state.options = options;
-    draw(state);
-  }
-
-  function cellButton(container, projectId, category) {
-    const state = mounted.get(container);
-    if (!state) return null;
-    const row = state.options.rows.findIndex(item => (item.project?.id ?? null) === projectId);
-    const column = state.options.columns.findIndex(item => item.key === category);
-    return container.querySelector(`[data-row="${row}"][data-column="${column}"]`);
-  }
-
-  window.BudgetCross = Object.freeze({ render, cellButton });
 })();
 
 </script>
@@ -4936,7 +4814,7 @@ else if (typeof exports === 'object'){
     return rows.map(row => cup(row, sharedScale));
   }
 
-  window.BudgetCups = Object.freeze({ render, scale, axis });
+  window.BudgetCups = Object.freeze({ render, scale, axis, grid });
 })();
 
 </script>
@@ -5233,7 +5111,7 @@ else if (typeof exports === 'object'){
   const wan = value => value == null ? null : Math.round(value * 100) / 1000000;
   const percent = value => value == null ? '—' : (value * 100).toFixed(1) + '%';
   let snapshot, hierarchy, year, projectId = null, groupId = null, onlyUngrouped = false;
-  let category = null, categories = [], compareView = 'project';
+  let category = null, categories = [];
   let compareAllLeaves = false, refTab = 'br', refMonth = null, refPage = 0;
   const referenceLedgers = {br: document.createElement('div'), contracts: document.createElement('div')};
   const params = new URLSearchParams(location.search);
@@ -5353,7 +5231,7 @@ else if (typeof exports === 'object'){
     refMonth=null; refPage=0; render(); saveView('replaceState');
   }
   function viewState() {
-    return {section,projectId,groupId,onlyUngrouped,year,focusedItem,itemMode,itemMonth,directOnly,compareAllLeaves,compareView,category};
+    return {section,projectId,groupId,onlyUngrouped,year,focusedItem,itemMode,itemMonth,directOnly,compareAllLeaves,category};
   }
   function restoreView(state) {
     section=state.section || 'dashboard';
@@ -5365,7 +5243,6 @@ else if (typeof exports === 'object'){
     if(Number.isInteger(state.itemMonth)&&state.itemMonth>=1&&state.itemMonth<=12)itemMonth=state.itemMonth;
     directOnly=Boolean(state.directOnly && projectId!=null); compareAllLeaves=Boolean(state.compareAllLeaves);
     category=categories.includes(state.category)?state.category:null;
-    compareView=categories.length&&['category','cross'].includes(state.compareView)?state.compareView:'project';
     itemOrigin=state.itemOrigin || null; refMonth=null; refPage=0;
   }
   function saveView(method) {
@@ -5391,7 +5268,7 @@ else if (typeof exports === 'object'){
   }
   function jump(target,focus) {
     section=target;
-    const headings={dashboard:'dashboardTitle',items:'gridTitle',rolling:'rollingTitle',comparison:'comparisonTitle'};
+    const headings={dashboard:'dashboardTitle',items:'gridTitle',rolling:'rollingTitle',categories:'categoryTitle',comparison:'comparisonTitle'};
     const block=target==='dashboard'?$('dashboardSurface'):$(target);
     const control=focus || $(headings[target]);
     if(control) {
@@ -5570,82 +5447,85 @@ else if (typeof exports === 'object'){
         ...rows.map(r=>[r.month,...fields.map(([key])=>value(r,key))])];
     }}));
   }
-  // Rows the project views compare: siblings (or every leaf) plus items held by a parent itself.
-  function projectRows(source,useLeaves,everyParent) {
-    const {children,branch} = source;
-    let basis = projectId;
-    if (basis!=null && !children(basis).length) basis=hierarchy.parentOf(basis)?.id??null;
-    const peers = useLeaves ? snapshot.projects.filter(p=>source.members.has(p.id)&&source.navIds.has(p.id)&&!children(p.id).length) : children(basis);
-    const listed=source===model?new Set(scopeModel(null).itemIds):new Set(scopeModel(null,groupId,onlyUngrouped,null).itemIds);
-    const owned=ids=>{
-      const projects=new Set(ids);
-      return snapshot.items.filter(item=>projects.has(item.projectId)&&listed.has(item.id)).map(item=>item.id);
+  // Same figure as the monthly report, one bar per category. The bars always cover every
+  // category in the project scope; a chosen category is marked rather than isolated.
+  function renderCategories() {
+    const ids=categories.length&&!focusedItem?(category==null?model:scopeModel(projectId,groupId,onlyUngrouped,null)).itemIds:[];
+    const historical=year<Number(snapshot.asOf.slice(0,4));
+    const rows=categories.map(tag=>{
+      const itemIds=ids.filter(id=>categoryOf(id)===tag);
+      if(!itemIds.length)return null;
+      const t=withOutlook(sqlReader.annualTotals({year,itemIds}),itemIds);
+      return {tag,name:categoryName(tag),count:itemIds.length,actual:t.annualAccepted,forecast:t.yearForecast,budget:t.annualBudget};
+    }).filter(Boolean);
+    $('categories').hidden=rows.length<2;
+    if(rows.length<2)return;
+    const title=historical?'业务分类实际验收':'业务分类预算执行';
+    $('categoryTitle').textContent=title;
+    $('categoryCaption').textContent=scopeName()+' · '+year+' 年 · '+rows.length+' 个分类';
+    const fields=[['actual','已验收'],...(historical?[]:[['forecast','全年预计'],['budget','年度预算']])];
+    const scale=BudgetCups.scale(rows.map(row=>({period:'future',expected:Math.max(row.actual,row.forecast??0,row.budget??0)})));
+    const pct=value=>100*value/scale.ceiling+'%';
+    const bars=rows.map((row,i)=>{
+      const label=row.name+'，'+fields.map(([key,name])=>name+' '+(row[key]==null?'未提供':money(row[key])+' 万元')).join('，')+' · 查看 '+row.count+' 个预算条目';
+      const pending=row.forecast==null?0:BudgetData.sumMoney([row.forecast,-row.actual]);
+      return '<button type="button" class="roll-month" data-category-bar="'+i+'"'+(row.tag===category?' aria-current="true"':'')+' aria-label="'+esc(label)+'" title="'+esc(label)+'">'+
+        '<span class="cup-figure"><span class="cup-stage" aria-hidden="true">'+BudgetCups.grid(scale)+
+        '<i class="actual-bar" style="height:'+pct(row.actual)+'"></i>'+
+        (pending>0?'<i class="forecast-bar" style="bottom:'+pct(row.actual)+';height:'+pct(pending)+'"></i>':'')+
+        (row.budget>0?'<i class="budget-outline" style="height:'+pct(row.budget)+'"></i>':'')+
+        '</span></span><span class="cup-month-label">'+esc(row.name)+'</span></button>';
+    }).join('');
+    const legend='<div class="legend cup-legend"><span><i class="actual-key"></i>已验收</span>'+
+      (historical?'':'<span><i class="forecast-key"></i>预计待验收</span><span><i class="budget-key"></i>年度预算</span>')+'</div>';
+    const tableLabel=esc(year+' 年各业务分类'+fields.map(([,name])=>name).join('、')+'，万元');
+    const view=$('categoryView');
+    view.innerHTML='<div class="roll-plot" style="--bars:'+rows.length+'"><div class="roll-keyline">'+legend+'<div class="roll-tools"><span class="roll-axis-unit">万元</span></div></div>'+
+      '<div class="roll-bars"><div class="roll-axis-column">'+BudgetCups.axis(scale)+'</div>'+bars+'</div></div>'+
+      '<table class="month-grid" aria-label="'+tableLabel+'"><colgroup><col class="roll-label-column"><col span="'+rows.length+'"></colgroup><thead><tr><th scope="col"><span class="roll-sr">指标</span></th>'+
+      rows.map(row=>'<th scope="col"><span class="roll-sr">'+esc(row.name)+'</span></th>').join('')+'</tr></thead><tbody>'+
+      fields.map(([key,name])=>'<tr class="cup-row-'+key+'"><th scope="row">'+name+'</th>'+rows.map(row=>'<td>'+amountCell(row[key])+'</td>').join('')+'</tr>').join('')+'</tbody></table>'+
+      '<table class="simple-table month-mobile" aria-label="'+tableLabel+'"><thead><tr><th scope="col">分类</th>'+fields.map(([,name])=>'<th scope="col">'+name+'</th>').join('')+'</tr></thead><tbody>'+
+      rows.map(row=>'<tr'+(row.tag===category?' class="current"':'')+'><th scope="row">'+esc(row.name)+'</th>'+fields.map(([key])=>'<td>'+amountCell(row[key])+'</td>').join('')+'</tr>').join('')+'</tbody></table>';
+    view.querySelector('.roll-tools').append(BudgetCopy.button({label:title,getRows:()=>[
+      [scopeName()+' · '+year+' 年 · 业务分类',...fields.map(([,name])=>name+'（万元）')],
+      ...rows.map(row=>[row.name,...fields.map(([key])=>wan(row[key]))])
+    ]}));
+    view.onclick=event=>{
+      const row=rows[event.target.closest('[data-category-bar]')?.dataset.categoryBar];
+      if(row)openItems('annual',{category:row.tag,from:'categories',label:'返回业务分类',selector:{category:row.tag}});
     };
-    const rows = peers.map(p=>({key:p.id,label:p.name,project:p,projectPath:scopeName(p.id),selected:p.id===projectId,childCount:children(p.id).length,
-      itemCount:source.itemCount(p.id),projectIds:branch(p.id),itemIds:owned(branch(p.id)),
-      pathLabel:useLeaves?hierarchy.pathOf(p.id).slice(0,-1).map(p=>p.name).join(' / '):''}));
-    const parents = useLeaves ? (everyParent ? snapshot.projects.filter(p=>source.members.has(p.id)&&children(p.id).length).map(p=>p.id) : [])
-      : basis!=null && source.members.has(basis) ? [basis] : [];
-    for (const id of parents) {
-      const direct=owned([id]);
-      if(direct.length)rows.push({key:Symbol('direct'),label:useLeaves?projectIndex.get(id).name+' 本级直属条目':'本级直属条目',project:null,basis:id,
-        projectPath:scopeName(id)+' / 本级直属条目',childCount:0,itemCount:direct.length,itemIds:direct});
-    }
-    return {basis,peers,rows};
-  }
-  function categoryRows(source) {
-    return categories.map(tag=>{
-      const itemIds=source.itemIds.filter(id=>categoryOf(id)===tag);
-      const owners=new Set(itemIds.map(id=>itemIndex.get(id).projectId)).size;
-      return {key:tag,label:categoryName(tag),project:{id:tag,name:categoryName(tag)},projectPath:categoryName(tag),selected:tag===category,
-        childCount:0,itemCount:itemIds.length,itemIds,pathLabel:owners+' 个项目'};
-    }).filter(row=>row.itemCount);
-  }
-  function comparisonTotals(row) {
-    const options=row.projectIds&&category==null?{year,projectScope:'exact',projectIds:row.projectIds}:{year,itemIds:row.itemIds,scope:'items'};
-    return withOutlook({...BudgetData.summarize(snapshot,options),...sqlReader.annualTotals({year,itemIds:row.itemIds})},row.itemIds);
   }
   function renderComparison() {
+    const {children,branch} = model;
     const hasTree = snapshot.projects.some(p=>p.parentId!=null);
     const useLeaves = compareAllLeaves && hasTree;
-    const cross = compareView==='cross', byCategory = compareView==='category';
-    // Like sibling projects, sibling categories stay visible with the chosen one marked.
-    const source = compareView==='project'||category==null ? model : scopeModel(projectId,groupId,onlyUngrouped,null);
-    const title=byCategory?'业务分类对比':cross?'项目 × 业务分类':'项目对比';
-    $('comparisonTitle').textContent=title;
-    const redraw=(label,change)=>value=>{
-      change(value);renderComparison();
-      $('compareScope').querySelector('[aria-label="'+label+'"] [aria-pressed=true]').focus({preventScroll:true});
+    let basis = projectId;
+    if (basis!=null && !children(basis).length) basis=hierarchy.parentOf(basis)?.id??null;
+    const peers = useLeaves ? snapshot.projects.filter(p=>model.members.has(p.id)&&model.navIds.has(p.id)&&!children(p.id).length) : children(basis);
+    const owned=projectIds=>{
+      const projects=new Set(projectIds);
+      return snapshot.items.filter(item=>projects.has(item.projectId)&&(category==null||categoryOf(item.id)===category)).map(item=>item.id);
     };
-    $('compareScope').replaceChildren(
-      ...(categories.length?[choices('对比维度',[['project','项目'],['category','业务分类'],['cross','项目 × 分类']],compareView,redraw('对比维度',v=>{compareView=v;}),true)]:[]),
-      ...(hasTree&&!byCategory?[choices('对比范围',[[false,'同级项目'],[true,'全部末级项目']],useLeaves,redraw('对比范围',v=>{compareAllLeaves=v;}),true)]:[]));
-    $('compareTable').hidden=cross;$('crossTable').hidden=!cross;
-    const back={from:'comparison',label:'返回'+title};
-    if(byCategory) {
-      const rows=categoryRows(source).map(row=>({...row,totals:comparisonTotals({itemIds:row.itemIds})}));
-      $('compareCaption').textContent=scopeName()+' · '+rows.length+' 个分类 · 万元';
-      BudgetComparison.render($('compareTable'),{snapshot,year,rows,subject:'业务分类',onProject:selectCategory,
-        onItems:(row,mode)=>openItems(mode,{...back,category:row.key,selector:{project:row.key}})});
-      return;
+    const rows = peers.map(p=>{
+      const projectIds=branch(p.id), itemIds=owned(projectIds);
+      const options=category==null?{year,projectScope:'exact',projectIds}:{year,itemIds,scope:'items'};
+      return {key:p.id,label:p.name,project:p,projectPath:scopeName(p.id),selected:p.id===projectId,childCount:children(p.id).length,itemCount:model.itemCount(p.id),
+        pathLabel:useLeaves?hierarchy.pathOf(p.id).slice(0,-1).map(p=>p.name).join(' / '):'',
+        totals:withOutlook({...BudgetData.summarize(snapshot,options),...sqlReader.annualTotals({year,itemIds})},itemIds)};
+    });
+    if (!useLeaves && basis!=null && model.members.has(basis)) {
+      const direct=owned([basis]);
+      if(direct.length)rows.push({key:Symbol('direct'),label:'本级直属条目',project:null,projectPath:scopeName(basis)+' / 本级直属条目',childCount:0,itemCount:direct.length,totals:withOutlook(BudgetData.summarize(snapshot,{year,itemIds:direct,scope:'items'}),direct)});
     }
-    const {basis,peers,rows}=projectRows(source,useLeaves,cross);
     const caption=useLeaves?'全部末级项目':(basis==null?'一级项目':scopeName(basis)+' · 直属子项目');
-    if(cross) {
-      const shown=rows.filter(row=>row.itemIds.length), ids=shown.flatMap(row=>row.itemIds);
-      const used=new Set(ids.map(categoryOf)), columns=categories.filter(tag=>used.has(tag)).map(tag=>({key:tag,label:categoryName(tag),selected:tag===category}));
-      const figures=new Map(sqlReader.listItems({year,itemIds:ids,mode:'life',limit:ids.length}).rows.map(row=>[row.id,withOutlook(row,[row.id])]));
-      $('compareCaption').textContent=caption+' · '+columns.length+' 个分类 · 万元';
-      BudgetCross.render($('crossTable'),{rows:shown,columns,figures,categoryOf,period:year+' 年度',asOf:snapshot.asOf,
-        historical:year<Number(snapshot.asOf.slice(0,4)),hasOutlook:ids.some(id=>outlook.get(id)!=null),
-        onProject:selectProject,onCategory:selectCategory,
-        onCell:(row,tag,mode)=>openItems(mode,{...back,project:row.project?.id??row.basis,direct:!row.project,category:tag,
-          selector:{cell:{project:row.project?.id??null,category:tag}}})});
-      return;
-    }
     $('compareCaption').textContent=[caption,category==null?'':categoryName(category),peers.length+' 个项目','万元'].filter(Boolean).join(' · ');
-    BudgetComparison.render($('compareTable'),{snapshot,year,rows:rows.map(row=>({...row,totals:comparisonTotals(row)})),onProject:selectProject,onItems:(row,mode)=>{
-      openItems(mode,{...back,project:row.project?.id ?? basis,direct:!row.project,
+    $('compareScope').replaceChildren(...(hasTree?[choices('对比范围',[[false,'同级项目'],[true,'全部末级项目']],useLeaves,v=>{
+      compareAllLeaves=v;renderComparison();
+      $('compareScope').querySelector('[aria-pressed=true]').focus({preventScroll:true});
+    },true)]:[]));
+    BudgetComparison.render($('compareTable'),{snapshot,year,rows,onProject:selectProject,onItems:(row,mode)=>{
+      openItems(mode,{project:row.project?.id ?? basis,direct:!row.project,from:'comparison',label:'返回项目对比',
         selector:row.project?.id!=null?{project:row.project.id}:{direct:true}});
     }});
   }
@@ -5711,6 +5591,7 @@ else if (typeof exports === 'object'){
     const totals=BudgetData.summarize(snapshot,focusedItem?{year,itemIds:reportIds,scope:'items'}:model.options);
     const annual=sqlReader.annualTotals({year,itemIds:reportIds});
     renderSummary({...totals,...annual}); monthlyBoard(annual.annualBudget);
+    renderCategories();
     if(!focusedItem)renderComparison();
     renderItems(resetItems);
     if($('reference').open)renderReference();
@@ -5828,7 +5709,7 @@ else if (typeof exports === 'object'){
     let target;
     if(selector?.month)target=document.querySelector('.roll-month[data-item-month="'+selector.month+'"]');
     else if(selector?.card)target=document.querySelector('[data-card-items="'+selector.card+'"]');
-    else if(selector?.cell)target=BudgetCross.cellButton($('crossTable'),selector.cell.project,selector.cell.category);
+    else if(from==='categories')target=[...$('categoryView').querySelectorAll('[data-category-bar]')].find(bar=>bar.querySelector('.cup-month-label').textContent===categoryName(selector.category));
     else if(from==='comparison'){
       target=[...$('compareTable').querySelectorAll('[data-pc-items]')].find(el=>selector?.direct?el.hasAttribute('data-direct'):el.dataset.projectId===selector?.project);
     }
@@ -5865,7 +5746,7 @@ else if (typeof exports === 'object'){
       $('asOf').textContent='截至 '+snapshot.asOf.replaceAll('-','.');
       $('embedStamp').textContent=$('source').textContent+' · '+$('asOf').textContent;
       const anchor=location.hash.slice(1);
-      section=['rolling','comparison','items'].includes(anchor)?anchor:params.get('view')==='items'?'items':'dashboard';
+      section=['rolling','categories','comparison','items'].includes(anchor)?anchor:params.get('view')==='items'?'items':'dashboard';
       if(['life','month'].includes(params.get('mode')))itemMode=params.get('mode');
       const requestedMonth=Number(params.get('month'));
       if(Number.isInteger(requestedMonth)&&requestedMonth>=1&&requestedMonth<=12)itemMonth=requestedMonth;
