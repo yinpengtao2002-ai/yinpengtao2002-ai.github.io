@@ -155,6 +155,10 @@ export default function HomeStage() {
           <Poster name="hero" eager />
           <HeroBall />
           <h1><span className={styles.name}>Lucas Yin</span>财务 BP。<br />做财务模型，也做 AI 小工具。</h1>
+          <a className={styles.hint} href="#models" onClick={(event) => jumpTo(event, "models")}>
+            <span>往下滑<span className={styles.hintMore}>，积木会动</span></span>
+            <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2.5v11M3.5 9 8 13.5 12.5 9" /></svg>
+          </a>
         </div>
       </section>
       <Scene id="models" poster="car" title="BC 经济性分析">

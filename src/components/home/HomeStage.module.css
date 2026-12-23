@@ -264,6 +264,50 @@
   border-radius: 2px;
 }
 
+/* 第一屏底部：告诉人往下还有。它在第一屏的文字里，滑走时跟着淡掉 */
+.copy .hint {
+  position: absolute;
+  right: var(--stage-gutter);
+  bottom: 6.5vh;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 11px 18px 11px 22px;
+  border-radius: 999px;
+  background: #1b1a17;
+  color: #fffaf0;
+  font-size: 16px;
+  font-weight: 500;
+  line-height: 1.4;
+  text-decoration: none;
+  animation: hint-drop 1.6s ease-in-out infinite;
+}
+
+.copy .hint:hover {
+  background: #3a372f;
+  animation-play-state: paused;
+}
+
+.hint svg {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+@keyframes hint-drop {
+  0%, 100% { transform: none; }
+  50% { transform: translateY(7px); }
+}
+
+/* 只有静态图时积木不会动，就不这么说 */
+.root[data-stage="failed"] .hintMore {
+  display: none;
+}
+
 .more {
   flex-direction: row;
   align-items: flex-end;
@@ -423,6 +467,15 @@
     font-size: 5.9vw;
   }
 
+  /* 手机上提示放在标题下面一行 */
+  .copy .hint {
+    position: static;
+    align-self: center;
+    margin-top: 18px;
+    padding: 10px 16px 10px 20px;
+    font-size: 15px;
+  }
+
   .more {
     flex-direction: column;
     align-items: flex-start;
@@ -452,5 +505,13 @@
 
   .ball {
     animation-play-state: paused;
+  }
+
+  .copy .hint {
+    animation: none;
+  }
+
+  .hintMore {
+    display: none;
   }
 }

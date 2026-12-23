@@ -18,6 +18,16 @@ test("homepage navigation reaches each part and every work opens its own page", 
   }
 });
 
+test("the opening screen says there is more below and takes you there", async ({ page }) => {
+  await openStage(page);
+  const hint = page.getByRole("link", { name: "往下滑，积木会动" });
+  await expect(hint).toBeInViewport({ ratio: 1 });
+  // 按钮一直在轻轻动，不等它停
+  await hint.click({ force: true });
+  await expect(page.getByRole("heading", { name: "BC 经济性分析", exact: true })).toBeInViewport({ timeout: 10_000 });
+  await expect(page.locator("#home")).toHaveCSS("opacity", "0");
+});
+
 test("leaving the homepage and coming back starts the stage once", async ({ page }) => {
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
