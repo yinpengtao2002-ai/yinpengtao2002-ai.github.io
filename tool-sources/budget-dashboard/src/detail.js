@@ -36,7 +36,6 @@
     const submitted = new Map((data.brs || []).map(br => [br.id, window.BudgetData.brSubmittedOn(br.id)]));
     index = {
       items: byId(data.items || []),
-      groups: byId(data.groups || []),
       hierarchy: window.BudgetData.projectHierarchy(data),
       submitted,
       brs: groupBy((data.brs || []).filter(br => !submitted.get(br.id) || atCutoff(submitted.get(br.id))), 'itemId'),
@@ -211,8 +210,7 @@
 
   function lineage(...parts) {
     const id = view.item.projectId;
-    const group = index.groups.get(index.hierarchy.groupIdOf(id));
-    return [group?.name, ...index.hierarchy.pathOf(id).map(p => p.name), ...parts].filter(Boolean).map(esc).join(' / ');
+    return [...index.hierarchy.pathOf(id).map(p => p.name), ...parts].filter(Boolean).map(esc).join(' / ');
   }
   function cell(label, amount) {
     if (amount == null) return `<div><dt>${label}</dt><dd aria-label="未提供">—</dd></div>`;

@@ -25,11 +25,11 @@ async function openTarget(input) {
 
 function fixture() {
   const projects = [
-    { id: 'R', name: '平台总项目', groupId: 'A' },
+    { id: 'R', name: '平台总项目' },
     { id: 'M', name: '平台验证', parentId: 'R' },
-    { id: 'L', name: '道路验证', parentId: 'M', groupId: 'B' },
-    { id: 'S', name: '可靠性验证', parentId: 'R', groupId: 'B' },
-    { id: 'F', name: '独立采购', groupId: 'A' }
+    { id: 'L', name: '道路验证', parentId: 'M' },
+    { id: 'S', name: '可靠性验证', parentId: 'R' },
+    { id: 'F', name: '独立采购' }
   ];
   const definitions = [
     ['R1', '平台统筹服务', 'R'], ['M1', '验证方案评审', 'M'],
@@ -37,7 +37,7 @@ function fixture() {
     ['S1', '耐久样件', 'S'], ['F1', '独立采购材料', 'F']
   ];
   const snapshot = { asOf: '2026-11-29', currency: 'CNY', department: { id: 'D', name: '集成测试部' },
-    years: [2025, 2026], groups: [{ id: 'A', name: '基础组' }, { id: 'B', name: '试验组' }], projects,
+    years: [2025, 2026], projects,
     items: [], allocations: [], rollingMonths: [], brs: [], contracts: [], acceptances: [] };
   definitions.forEach(([id, name, projectId], index) => {
     const factor = index + 1;
@@ -144,7 +144,6 @@ async function run(browser, url, width) {
   try {
     await page.addInitScript(data => {
       if (new URLSearchParams(location.search).has('flatFixture')) {
-        data.groups = [];
         data.projects = data.projects.map(({id, name}) => ({id, name}));
       }
       document.addEventListener('budget-reader-ready', () => {
@@ -189,25 +188,21 @@ async function run(browser, url, width) {
     await page.locator('#returnItems').click(); await scope(page,leaf,'return from item');
     await viewport(page,'project');
 
-    await visit('group=A','items');
-    await scope(page,['R1','M1','F1'],'professional group'); await drillActions(page,['R1','M1','F1']);
-    await reference(page,['R1','M1','F1'],2026);
-    await pickProject(page,'平台总项目'); await scope(page,['R1','M1'],'group-filtered root');
-    await pickProject(page,'平台验证'); await scope(page,['M1'],'parent with all descendant projects in another group');
-    await reference(page,['M1'],2026);
-    assert.equal(await projectOption(page,'道路验证').count(),0,'group filter still bounds the navigation');
-    await visit('group=B&project=R','items'); await scope(page,['L1','L2','S1'],'group-filtered descendants');
+    // Links from before the group level was removed still open, on the project they name.
+    await visit('group=B&project=R','items'); await scope(page,family,'retired group parameter is ignored');
+    assert.doesNotMatch(page.url(),/group/);
+    await pickProject(page,'可靠性验证'); await scope(page,['S1'],'sibling project'); await reference(page,['S1'],2026);
     await visit('project=F&year=2025','items'); await scope(page,['F1'],'independent project in a historical year',2025);
     assert.doesNotMatch(await page.locator('#itemGrid thead').innerText(),/余额|执行率/);
     await reference(page,['F1'],2025);
     await yearButton(page,2026).click(); await scope(page,['F1'],'current year restored');
     await visit('project=missing','items'); await scope(page,everyone,'unknown project resolves to department');
-    await visit('flatFixture=1'); await scope(page,everyone,'department without groups or nesting');
-    assert.equal(await page.locator('#filters').getByRole('group',{name:'专业组'}).count(),0);
+    await visit('flatFixture=1'); await scope(page,everyone,'department without nesting');
+    assert.deepEqual(await page.locator('#filters > .fm').evaluateAll(nodes=>nodes.map(n=>n.getAttribute('aria-label'))),['项目']);
     await pickProject(page,'平台总项目'); await scope(page,['R1'],'standalone project in flat source');
-    await viewport(page,'ungrouped project');
+    await viewport(page,'flat project');
     assert.deepEqual(errors, []);
-    console.log('PASS', width + 'px', 'uniform department/group/project views, direct entries, cards, month, reference tabs, years and history');
+    console.log('PASS', width + 'px', 'uniform department/project views, direct entries, cards, month, reference tabs, years and history');
   } finally { await page.close(); }
 }
 

@@ -9,7 +9,7 @@
   const amountCell = value => '<span title="' + exact(value) + '">' + money(value) + '</span>';
   const wan = value => value == null ? null : Math.round(value * 100) / 1000000;
   const percent = value => value == null ? '—' : (value * 100).toFixed(1) + '%';
-  let snapshot, hierarchy, year, projectId = null, groupId = null, onlyUngrouped = false;
+  let snapshot, hierarchy, year, projectId = null;
   let category = null, categories = [];
   let compareAllLeaves = false, refTab = 'br', refMonth = null, refPage = 0;
   const referenceLedgers = {br: document.createElement('div'), contracts: document.createElement('div')};
@@ -46,20 +46,14 @@
     return row;
   }
 
-  // A filtered group may cut across a project tree. Keep ancestors for navigation while
-  // using only the explicitly included members for all financial calculations.
-  function scopeModel(id=projectId,group=groupId,ungrouped=onlyUngrouped,tag=category) {
-    const members = new Set(snapshot.projects.filter(p => {
-      const g=hierarchy.groupIdOf(p.id);
-      return ungrouped ? g == null : group == null || g === group;
-    }).map(p=>p.id));
-    const inScope=item=>members.has(item.projectId)&&(tag==null||categoryOf(item.id)===tag);
+  function scopeModel(id=projectId,tag=category) {
+    const inScope=item=>tag==null||categoryOf(item.id)===tag;
     // A category narrows the tree to the projects that hold it.
-    const holders=tag==null?members:new Set(snapshot.items.filter(inScope).map(item=>item.projectId));
+    const holders=new Set(tag==null?projectIndex.keys():snapshot.items.filter(inScope).map(item=>item.projectId));
     const navIds = new Set(tag==null||id==null?[]:hierarchy.pathOf(id).map(p=>p.id));
     for (const id of holders) for (const p of hierarchy.pathOf(id)) navIds.add(p.id);
     const children = id => (id == null ? hierarchy.roots : hierarchy.childrenOf(id)).filter(p=>navIds.has(p.id));
-    const branch = id => (id == null ? snapshot.projects : hierarchy.subtreeOf(id)).map(p=>p.id).filter(id=>members.has(id));
+    const branch = id => (id == null ? snapshot.projects : hierarchy.subtreeOf(id)).map(p=>p.id);
     const projectIds=branch(id);
     const itemProjects = new Set(projectIds);
     const itemIds=snapshot.items.filter(i=>itemProjects.has(i.projectId)&&inScope(i)).map(i=>i.id);
@@ -71,7 +65,7 @@
       if(p.parentId!=null)counts.set(p.parentId,(counts.get(p.parentId)||0)+(counts.get(p.id)||0));
     }
     const itemCount=id=>counts.get(id)||0;
-    return {members,navIds,children,branch,projectIds,itemIds,itemCount,
+    return {navIds,children,branch,projectIds,itemIds,itemCount,
       options:tag==null?{year,projectIds,projectScope:'exact'}:{year,itemIds,scope:'items'}};
   }
   const categoryOf = id => BudgetData.categoryOf(itemIndex.get(id));
@@ -82,21 +76,8 @@
     }});
     const item=itemIndex.get(focusedItem);
     const owner=item?.projectId ?? projectId;
-    const ownerGroup=item?hierarchy.groupIdOf(owner):groupId;
-    const ungrouped=item?ownerGroup==null:onlyUngrouped;
-    const navigation=item?scopeModel(owner,ownerGroup,ungrouped):model;
-    const keepItemScope=()=>{
-      if(item){projectId=owner;groupId=ownerGroup;onlyUngrouped=ungrouped && snapshot.groups.length>0;}
-    };
+    const navigation=item?scopeModel(owner):model;
     const menus = [];
-    if (snapshot.groups.length) {
-      const noGroup = Symbol('ungrouped');
-      const options = [{value:null,label:'全部'},...snapshot.groups.map(g=>({value:g.id,label:g.name}))];
-      if(snapshot.projects.some(p=>hierarchy.groupIdOf(p.id)==null))options.push({value:noGroup,label:'未分组'});
-      menus.push({label:'专业组',options,selected:ungrouped?noGroup:ownerGroup,onChange:g=>{
-        onlyUngrouped=g===noGroup;groupId=onlyUngrouped?null:g;selectProject(null);
-      }});
-    }
     const tree=[{value:null,label:'全部'}];
     const walk=(parent,depth)=>{
       for(const p of navigation.children(parent)){
@@ -105,11 +86,11 @@
       }
     };
     walk(null,0);
-    menus.push({label:'项目',options:tree,selected:owner??null,onChange:id=>{keepItemScope();selectProject(id);}});
+    menus.push({label:'项目',options:tree,selected:owner??null,onChange:selectProject});
     if(categories.length) {
       const counts=new Map();
-      for(const id of scopeModel(owner,ownerGroup,ungrouped,null).itemIds)counts.set(categoryOf(id),(counts.get(categoryOf(id))||0)+1);
-      menus.push({label:'业务分类',selected:category,onChange:tag=>{keepItemScope();selectCategory(tag);},
+      for(const id of scopeModel(owner,null).itemIds)counts.set(categoryOf(id),(counts.get(categoryOf(id))||0)+1);
+      menus.push({label:'业务分类',selected:category,onChange:tag=>{projectId=owner;selectCategory(tag);},
         options:[{value:null,label:'全部'},...categories.filter(tag=>counts.has(tag)||tag===category).map(tag=>({value:tag,label:categoryName(tag),count:counts.get(tag)||0}))]});
     }
     BudgetFilterMenu.render($('filters'),menus);
@@ -123,12 +104,11 @@
     refMonth=null; refPage=0; render(); saveView('replaceState');
   }
   function viewState() {
-    return {section,projectId,groupId,onlyUngrouped,year,focusedItem,itemMode,itemMonth,directOnly,compareAllLeaves,category,trendView};
+    return {section,projectId,year,focusedItem,itemMode,itemMonth,directOnly,compareAllLeaves,category,trendView};
   }
   function restoreView(state) {
     section=state.section || 'dashboard';
     year=yearOptions.years.includes(state.year)?state.year:year;
-    groupId=state.groupId ?? null; onlyUngrouped=Boolean(state.onlyUngrouped);
     projectId=projectIndex.has(state.projectId)?state.projectId:null;
     focusedItem=itemIndex.has(state.focusedItem)?state.focusedItem:null;
     itemMode=['annual','life','month'].includes(state.itemMode)?state.itemMode:'annual';
@@ -142,9 +122,7 @@
     const url=new URL(location.href);
     url.hash=section==='dashboard'?'':section;
     if(url.protocol!=='file:') {
-      url.searchParams.delete('view');
-      if(groupId!=null)url.searchParams.set('group',groupId);else url.searchParams.delete('group');
-      if(onlyUngrouped)url.searchParams.set('ungrouped','1');else url.searchParams.delete('ungrouped');
+      for(const retired of ['view','group','ungrouped'])url.searchParams.delete(retired);
       if(projectId!=null)url.searchParams.set('project',projectId);else url.searchParams.delete('project');
       if(category!=null)url.searchParams.set('category',category);else url.searchParams.delete('category');
       if(year===yearOptions.defaultYear)url.searchParams.delete('year');else url.searchParams.set('year',String(year));
@@ -201,8 +179,7 @@
     jump('records');
   }
   function scopeName(id=projectId) {
-    return id == null ? (snapshot.groups.find(g=>g.id===groupId)?.name || (onlyUngrouped?'未分组':snapshot.department.name))
-      : hierarchy.pathOf(id).map(p=>p.name).join(' / ');
+    return id == null ? snapshot.department.name : hierarchy.pathOf(id).map(p=>p.name).join(' / ');
   }
   function scopeTitle() {
     return scopeName()+(category==null?'':' · '+categoryName(category));
@@ -253,8 +230,7 @@
     // An item shows its records on the page; a wider scope keeps them in the dialog.
     const home=item?$('recordsMount'):$('referenceShell');
     if($('refNav').parentNode!==home)home.append($('refNav'),$('refContent'));
-    const itemGroup=item?snapshot.groups.find(g=>g.id===hierarchy.groupIdOf(item.projectId))?.name:'';
-    const path=item?[itemGroup,scopeName(item.projectId)].filter(Boolean).join(' / ')+(categoryOf(item.id)?' · '+categoryOf(item.id):''):scopeTitle();
+    const path=item?scopeName(item.projectId)+(categoryOf(item.id)?' · '+categoryOf(item.id):''):scopeTitle();
     $('dashboardScope').innerHTML='<span>'+esc(path)+'</span><span>'+year+' 年度</span>'+
       (item?'':'<span><button type="button" class="scope-directory">'+model.itemIds.length+' 个预算条目 <i aria-hidden="true">↓</i></button></span>');
     const historical=year<Number(snapshot.asOf.slice(0,4));
@@ -344,7 +320,7 @@
   // Same figure as the monthly report, one bar per category. The bars always cover every
   // category in the project scope; a chosen category is marked rather than isolated.
   function renderCategories() {
-    const ids=categories.length&&!focusedItem?(category==null?model:scopeModel(projectId,groupId,onlyUngrouped,null)).itemIds:[];
+    const ids=categories.length&&!focusedItem?(category==null?model:scopeModel(projectId,null)).itemIds:[];
     const historical=year<Number(snapshot.asOf.slice(0,4));
     const rows=categories.map(tag=>{
       const itemIds=ids.filter(id=>categoryOf(id)===tag);
@@ -402,7 +378,7 @@
     const useLeaves = compareAllLeaves && hasTree;
     let basis = projectId;
     if (basis!=null && !children(basis).length) basis=hierarchy.parentOf(basis)?.id??null;
-    const peers = useLeaves ? snapshot.projects.filter(p=>model.members.has(p.id)&&model.navIds.has(p.id)&&!children(p.id).length) : children(basis);
+    const peers = useLeaves ? snapshot.projects.filter(p=>model.navIds.has(p.id)&&!children(p.id).length) : children(basis);
     const owned=projectIds=>{
       const projects=new Set(projectIds);
       return snapshot.items.filter(item=>projects.has(item.projectId)&&(category==null||categoryOf(item.id)===category)).map(item=>item.id);
@@ -414,7 +390,7 @@
         pathLabel:useLeaves?hierarchy.pathOf(p.id).slice(0,-1).map(p=>p.name).join(' / '):'',
         totals:withOutlook({...BudgetData.summarize(snapshot,options),...sqlReader.annualTotals({year,itemIds})},itemIds)};
     });
-    if (!useLeaves && basis!=null && model.members.has(basis)) {
+    if (!useLeaves && basis!=null) {
       const direct=owned([basis]);
       if(direct.length)rows.push({key:Symbol('direct'),label:'本级直属条目',project:null,projectPath:scopeName(basis)+' / 本级直属条目',childCount:0,itemCount:direct.length,totals:withOutlook(BudgetData.summarize(snapshot,{year,itemIds:direct,scope:'items'}),direct)});
     }
@@ -638,9 +614,6 @@
       BudgetDetail.configure(snapshot);buildReceipts();idleBalances=BudgetData.brIdleBalances(snapshot);
       year=yearOptions.defaultYear;itemMonth=Number(snapshot.asOf.slice(5,7));
       const preset=params.get('project');
-      const initialGroup=params.get('group');
-      groupId=snapshot.groups.some(g=>g.id===initialGroup)?initialGroup:null;
-      onlyUngrouped=groupId==null&&params.get('ungrouped')==='1';
       projectId=projectIndex.has(preset)?preset:null;
       category=categories.includes(params.get('category'))?params.get('category'):null;
       const requestedYear=Number(params.get('year'));

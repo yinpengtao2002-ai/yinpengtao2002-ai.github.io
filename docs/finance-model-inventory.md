@@ -42,7 +42,7 @@
 
 ### 部门预算看板（独立静态页面）
 
-`/design/` 直接展示 `public/design/index.html`。当前使用 2026-11-29 的模拟快照，共 88 个预算条目。可按年度、专业组、项目和业务分类查看验收预算与实绩，用柱状图比较各业务分类，沿条目查看生命周期 BR、合同和验收流水，并复制表格到 Excel。
+`/design/` 直接展示 `public/design/index.html`。当前使用 2026-11-29 的模拟快照，共 88 个预算条目。可按年度、项目和业务分类查看验收预算与实绩，用柱状图比较各业务分类，沿条目查看生命周期 BR、合同和验收流水，并复制表格到 Excel。
 
 源码在 `tool-sources/budget-dashboard/`。修改其中的 `src/` 后运行 `npm run build:budget`，构建会直接覆盖 `public/design/index.html`；再运行 `npm run test:budget` 做浏览器回归（需要本机 Google Chrome）。口径和修改入口见该目录的 `README.md`。
 

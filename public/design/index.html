@@ -5,10 +5,10 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="light">
 <title>部门预算看板</title>
-<meta name="description" content="按年度、专业组、项目和业务分类查看部门验收预算与实绩，并沿预算条目追到 BR、合同和验收流水。">
+<meta name="description" content="按年度、项目和业务分类查看部门验收预算与实绩，并沿预算条目追到 BR、合同和验收流水。">
 <meta name="dateUpdate" content="2026-12-24">
 <link rel="canonical" href="https://yinpengtao.cn/design/">
-<script type="application/ld+json">{"@context": "https://schema.org", "@type": "WebApplication", "name": "部门预算看板", "description": "按年度、专业组、项目和业务分类查看部门验收预算与实绩，并沿预算条目追到 BR、合同和验收流水。", "url": "https://yinpengtao.cn/design/", "applicationCategory": "BusinessApplication", "operatingSystem": "Web", "datePublished": "2026-12-01", "inLanguage": "zh-CN", "author": {"@type": "Person", "name": "Lucas Yin", "url": "https://yinpengtao.cn/"}}</script>
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "WebApplication", "name": "部门预算看板", "description": "按年度、项目和业务分类查看部门验收预算与实绩，并沿预算条目追到 BR、合同和验收流水。", "url": "https://yinpengtao.cn/design/", "applicationCategory": "BusinessApplication", "operatingSystem": "Web", "datePublished": "2026-12-01", "inLanguage": "zh-CN", "author": {"@type": "Person", "name": "Lucas Yin", "url": "https://yinpengtao.cn/"}}</script>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect width='40' height='40' rx='9' fill='%239b4b33'/%3E%3Cpath d='M10 10h8l2 2 2-2h8v21h-8l-2 2-2-2h-8zm10 2v21' fill='none' stroke='%23fff9ee' stroke-width='2'/%3E%3C/svg%3E">
 <style>/* Shared tokens. Clay carries identity; warnings add a tinted tag, so the two never read alike. */
 :root {
@@ -924,7 +924,6 @@ th[aria-sort] .ig-sort i { color:var(--brand); }
   .fm-list { min-width:200px; }
   .fm-list button { min-height:42px; }
   .fm:last-child:not(:first-child) .fm-list { left:auto; right:0; }
-  .fm:nth-child(2):not(:last-child) .fm-list { left:50%; transform:translateX(-50%); }
 }
 
 button.bc-copy {
@@ -1393,18 +1392,13 @@ else if (typeof exports === 'object'){
       currency: 'CNY',
       department: { id: 'D-RD', name: '研发工程部' },
       years: [2021, 2022, 2023, 2024, 2025, sampleYear],
-      groups: [
-        { id: 'G-01', name: '平台与基础设施' },
-        { id: 'G-02', name: '产品工程' },
-        { id: 'G-03', name: '试验与验证' }
-      ],
       projects: [
-        { id: 'P-M01', groupId: 'G-01', name: '云岭26C' },
+        { id: 'P-M01', name: '云岭26C' },
         { id: 'P-01', parentId: 'P-M01', name: '雾川26B', brLifetimeLimit: 10800000 },
         { id: 'P-02', parentId: 'P-M01', name: '雾川26B-G1', brLifetimeLimit: 5800000 },
-        { id: 'P-03', groupId: 'G-02', name: '砾原26C', brLifetimeLimit: 8700000 },
-        { id: 'P-04', groupId: 'G-02', name: '松湾27A', brLifetimeLimit: 3800000 },
-        { id: 'P-M02', groupId: 'G-03', name: '远川27C' },
+        { id: 'P-03', name: '砾原26C', brLifetimeLimit: 8700000 },
+        { id: 'P-04', name: '松湾27A', brLifetimeLimit: 3800000 },
+        { id: 'P-M02', name: '远川27C' },
         { id: 'P-05', parentId: 'P-M02', name: '青屿27B', brLifetimeLimit: 6100000 },
         { id: 'P-06', parentId: 'P-M02', name: '青屿27B-G1', brLifetimeLimit: 5000000 }
       ],
@@ -1927,8 +1921,7 @@ else if (typeof exports === 'object'){
     return index.get(value);
   }
 
-  // Preserve source order among siblings. parentId determines structure, while
-  // groupId may be inherited or explicitly overridden at any project.
+  // Preserve source order among siblings. parentId determines structure.
   function projectHierarchy(snapshot) {
     const byId = new Map(snapshot.projects.map(project => [project.id, project]));
     const roots = [];
@@ -1942,18 +1935,18 @@ else if (typeof exports === 'object'){
         children.get(project.parentId).push(project);
       }
     }
-    const groupIds = new Map();
+    const reached = new Set();
     const ordered = [];
     const pending = roots.slice().reverse();
     while (pending.length) {
       const project = pending.pop();
       ordered.push(project);
-      groupIds.set(project.id, project.groupId ?? groupIds.get(project.parentId) ?? null);
+      reached.add(project.id);
       const next = children.get(project.id) || [];
       for (let i = next.length - 1; i >= 0; i--) pending.push(next[i]);
     }
     if (ordered.length !== byId.size) {
-      const affected = snapshot.projects.find(project => !groupIds.has(project.id));
+      const affected = snapshot.projects.find(project => !reached.has(project.id));
       invalid(affected.id + '.parentId', '父子项目存在循环引用');
     }
     function pathOf(id) {
@@ -1975,8 +1968,7 @@ else if (typeof exports === 'object'){
     return {
       roots, ordered, pathOf, subtreeOf,
       childrenOf: id => (children.get(id) || []).slice(),
-      parentOf: id => byId.get(byId.get(id)?.parentId) || null,
-      groupIdOf: id => groupIds.get(id) ?? null
+      parentOf: id => byId.get(byId.get(id)?.parentId) || null
     };
   }
 
@@ -2006,13 +1998,11 @@ else if (typeof exports === 'object'){
     }
     if (!raw.years.some(year => year <= Number(raw.asOf.slice(0, 4)))) invalid('years', '缺少截止日期可查看的年度');
 
-    const groups = indexRows(raw.groups ?? [], 'groups');
     const projects = indexRows(raw.projects, 'projects');
     const items = indexRows(raw.items, 'items');
     projectHierarchy(raw);
-    for (const row of [...groups.values(), ...projects.values(), ...items.values()]) requireText(row.name, row.id + '.name');
+    for (const row of [...projects.values(), ...items.values()]) requireText(row.name, row.id + '.name');
     for (const row of projects.values()) {
-      if (row.groupId != null) requireLink(groups, row.groupId, row.id + '.groupId');
       if (row.brLifetimeLimit != null) requireMoney(row.brLifetimeLimit, row.id + '.brLifetimeLimit');
     }
     if (raw.categories != null) {
@@ -2114,7 +2104,7 @@ else if (typeof exports === 'object'){
     const rollingMonths = (raw.rollingMonths || []).filter(row => visibleYears.includes(row.year)).map(row =>
       asOf === raw.asOf ? row : { ...row, forecastRemaining: null }
     );
-    return { ...raw, asOf, groups: raw.groups ?? [], years: visibleYears, allocations, brs, contracts, acceptances, rollingMonths };
+    return { ...raw, asOf, years: visibleYears, allocations, brs, contracts, acceptances, rollingMonths };
   }
 
   // Inject a function returning the snapshot schema above to connect a read-only source.
@@ -3165,7 +3155,6 @@ else if (typeof exports === 'object'){
     const submitted = new Map((data.brs || []).map(br => [br.id, window.BudgetData.brSubmittedOn(br.id)]));
     index = {
       items: byId(data.items || []),
-      groups: byId(data.groups || []),
       hierarchy: window.BudgetData.projectHierarchy(data),
       submitted,
       brs: groupBy((data.brs || []).filter(br => !submitted.get(br.id) || atCutoff(submitted.get(br.id))), 'itemId'),
@@ -3340,8 +3329,7 @@ else if (typeof exports === 'object'){
 
   function lineage(...parts) {
     const id = view.item.projectId;
-    const group = index.groups.get(index.hierarchy.groupIdOf(id));
-    return [group?.name, ...index.hierarchy.pathOf(id).map(p => p.name), ...parts].filter(Boolean).map(esc).join(' / ');
+    return [...index.hierarchy.pathOf(id).map(p => p.name), ...parts].filter(Boolean).map(esc).join(' / ');
   }
   function cell(label, amount) {
     if (amount == null) return `<div><dt>${label}</dt><dd aria-label="未提供">—</dd></div>`;
@@ -4805,7 +4793,7 @@ else if (typeof exports === 'object'){
   const amountCell = value => '<span title="' + exact(value) + '">' + money(value) + '</span>';
   const wan = value => value == null ? null : Math.round(value * 100) / 1000000;
   const percent = value => value == null ? '—' : (value * 100).toFixed(1) + '%';
-  let snapshot, hierarchy, year, projectId = null, groupId = null, onlyUngrouped = false;
+  let snapshot, hierarchy, year, projectId = null;
   let category = null, categories = [];
   let compareAllLeaves = false, refTab = 'br', refMonth = null, refPage = 0;
   const referenceLedgers = {br: document.createElement('div'), contracts: document.createElement('div')};
@@ -4842,20 +4830,14 @@ else if (typeof exports === 'object'){
     return row;
   }
 
-  // A filtered group may cut across a project tree. Keep ancestors for navigation while
-  // using only the explicitly included members for all financial calculations.
-  function scopeModel(id=projectId,group=groupId,ungrouped=onlyUngrouped,tag=category) {
-    const members = new Set(snapshot.projects.filter(p => {
-      const g=hierarchy.groupIdOf(p.id);
-      return ungrouped ? g == null : group == null || g === group;
-    }).map(p=>p.id));
-    const inScope=item=>members.has(item.projectId)&&(tag==null||categoryOf(item.id)===tag);
+  function scopeModel(id=projectId,tag=category) {
+    const inScope=item=>tag==null||categoryOf(item.id)===tag;
     // A category narrows the tree to the projects that hold it.
-    const holders=tag==null?members:new Set(snapshot.items.filter(inScope).map(item=>item.projectId));
+    const holders=new Set(tag==null?projectIndex.keys():snapshot.items.filter(inScope).map(item=>item.projectId));
     const navIds = new Set(tag==null||id==null?[]:hierarchy.pathOf(id).map(p=>p.id));
     for (const id of holders) for (const p of hierarchy.pathOf(id)) navIds.add(p.id);
     const children = id => (id == null ? hierarchy.roots : hierarchy.childrenOf(id)).filter(p=>navIds.has(p.id));
-    const branch = id => (id == null ? snapshot.projects : hierarchy.subtreeOf(id)).map(p=>p.id).filter(id=>members.has(id));
+    const branch = id => (id == null ? snapshot.projects : hierarchy.subtreeOf(id)).map(p=>p.id);
     const projectIds=branch(id);
     const itemProjects = new Set(projectIds);
     const itemIds=snapshot.items.filter(i=>itemProjects.has(i.projectId)&&inScope(i)).map(i=>i.id);
@@ -4867,7 +4849,7 @@ else if (typeof exports === 'object'){
       if(p.parentId!=null)counts.set(p.parentId,(counts.get(p.parentId)||0)+(counts.get(p.id)||0));
     }
     const itemCount=id=>counts.get(id)||0;
-    return {members,navIds,children,branch,projectIds,itemIds,itemCount,
+    return {navIds,children,branch,projectIds,itemIds,itemCount,
       options:tag==null?{year,projectIds,projectScope:'exact'}:{year,itemIds,scope:'items'}};
   }
   const categoryOf = id => BudgetData.categoryOf(itemIndex.get(id));
@@ -4878,21 +4860,8 @@ else if (typeof exports === 'object'){
     }});
     const item=itemIndex.get(focusedItem);
     const owner=item?.projectId ?? projectId;
-    const ownerGroup=item?hierarchy.groupIdOf(owner):groupId;
-    const ungrouped=item?ownerGroup==null:onlyUngrouped;
-    const navigation=item?scopeModel(owner,ownerGroup,ungrouped):model;
-    const keepItemScope=()=>{
-      if(item){projectId=owner;groupId=ownerGroup;onlyUngrouped=ungrouped && snapshot.groups.length>0;}
-    };
+    const navigation=item?scopeModel(owner):model;
     const menus = [];
-    if (snapshot.groups.length) {
-      const noGroup = Symbol('ungrouped');
-      const options = [{value:null,label:'全部'},...snapshot.groups.map(g=>({value:g.id,label:g.name}))];
-      if(snapshot.projects.some(p=>hierarchy.groupIdOf(p.id)==null))options.push({value:noGroup,label:'未分组'});
-      menus.push({label:'专业组',options,selected:ungrouped?noGroup:ownerGroup,onChange:g=>{
-        onlyUngrouped=g===noGroup;groupId=onlyUngrouped?null:g;selectProject(null);
-      }});
-    }
     const tree=[{value:null,label:'全部'}];
     const walk=(parent,depth)=>{
       for(const p of navigation.children(parent)){
@@ -4901,11 +4870,11 @@ else if (typeof exports === 'object'){
       }
     };
     walk(null,0);
-    menus.push({label:'项目',options:tree,selected:owner??null,onChange:id=>{keepItemScope();selectProject(id);}});
+    menus.push({label:'项目',options:tree,selected:owner??null,onChange:selectProject});
     if(categories.length) {
       const counts=new Map();
-      for(const id of scopeModel(owner,ownerGroup,ungrouped,null).itemIds)counts.set(categoryOf(id),(counts.get(categoryOf(id))||0)+1);
-      menus.push({label:'业务分类',selected:category,onChange:tag=>{keepItemScope();selectCategory(tag);},
+      for(const id of scopeModel(owner,null).itemIds)counts.set(categoryOf(id),(counts.get(categoryOf(id))||0)+1);
+      menus.push({label:'业务分类',selected:category,onChange:tag=>{projectId=owner;selectCategory(tag);},
         options:[{value:null,label:'全部'},...categories.filter(tag=>counts.has(tag)||tag===category).map(tag=>({value:tag,label:categoryName(tag),count:counts.get(tag)||0}))]});
     }
     BudgetFilterMenu.render($('filters'),menus);
@@ -4919,12 +4888,11 @@ else if (typeof exports === 'object'){
     refMonth=null; refPage=0; render(); saveView('replaceState');
   }
   function viewState() {
-    return {section,projectId,groupId,onlyUngrouped,year,focusedItem,itemMode,itemMonth,directOnly,compareAllLeaves,category,trendView};
+    return {section,projectId,year,focusedItem,itemMode,itemMonth,directOnly,compareAllLeaves,category,trendView};
   }
   function restoreView(state) {
     section=state.section || 'dashboard';
     year=yearOptions.years.includes(state.year)?state.year:year;
-    groupId=state.groupId ?? null; onlyUngrouped=Boolean(state.onlyUngrouped);
     projectId=projectIndex.has(state.projectId)?state.projectId:null;
     focusedItem=itemIndex.has(state.focusedItem)?state.focusedItem:null;
     itemMode=['annual','life','month'].includes(state.itemMode)?state.itemMode:'annual';
@@ -4938,9 +4906,7 @@ else if (typeof exports === 'object'){
     const url=new URL(location.href);
     url.hash=section==='dashboard'?'':section;
     if(url.protocol!=='file:') {
-      url.searchParams.delete('view');
-      if(groupId!=null)url.searchParams.set('group',groupId);else url.searchParams.delete('group');
-      if(onlyUngrouped)url.searchParams.set('ungrouped','1');else url.searchParams.delete('ungrouped');
+      for(const retired of ['view','group','ungrouped'])url.searchParams.delete(retired);
       if(projectId!=null)url.searchParams.set('project',projectId);else url.searchParams.delete('project');
       if(category!=null)url.searchParams.set('category',category);else url.searchParams.delete('category');
       if(year===yearOptions.defaultYear)url.searchParams.delete('year');else url.searchParams.set('year',String(year));
@@ -4997,8 +4963,7 @@ else if (typeof exports === 'object'){
     jump('records');
   }
   function scopeName(id=projectId) {
-    return id == null ? (snapshot.groups.find(g=>g.id===groupId)?.name || (onlyUngrouped?'未分组':snapshot.department.name))
-      : hierarchy.pathOf(id).map(p=>p.name).join(' / ');
+    return id == null ? snapshot.department.name : hierarchy.pathOf(id).map(p=>p.name).join(' / ');
   }
   function scopeTitle() {
     return scopeName()+(category==null?'':' · '+categoryName(category));
@@ -5049,8 +5014,7 @@ else if (typeof exports === 'object'){
     // An item shows its records on the page; a wider scope keeps them in the dialog.
     const home=item?$('recordsMount'):$('referenceShell');
     if($('refNav').parentNode!==home)home.append($('refNav'),$('refContent'));
-    const itemGroup=item?snapshot.groups.find(g=>g.id===hierarchy.groupIdOf(item.projectId))?.name:'';
-    const path=item?[itemGroup,scopeName(item.projectId)].filter(Boolean).join(' / ')+(categoryOf(item.id)?' · '+categoryOf(item.id):''):scopeTitle();
+    const path=item?scopeName(item.projectId)+(categoryOf(item.id)?' · '+categoryOf(item.id):''):scopeTitle();
     $('dashboardScope').innerHTML='<span>'+esc(path)+'</span><span>'+year+' 年度</span>'+
       (item?'':'<span><button type="button" class="scope-directory">'+model.itemIds.length+' 个预算条目 <i aria-hidden="true">↓</i></button></span>');
     const historical=year<Number(snapshot.asOf.slice(0,4));
@@ -5140,7 +5104,7 @@ else if (typeof exports === 'object'){
   // Same figure as the monthly report, one bar per category. The bars always cover every
   // category in the project scope; a chosen category is marked rather than isolated.
   function renderCategories() {
-    const ids=categories.length&&!focusedItem?(category==null?model:scopeModel(projectId,groupId,onlyUngrouped,null)).itemIds:[];
+    const ids=categories.length&&!focusedItem?(category==null?model:scopeModel(projectId,null)).itemIds:[];
     const historical=year<Number(snapshot.asOf.slice(0,4));
     const rows=categories.map(tag=>{
       const itemIds=ids.filter(id=>categoryOf(id)===tag);
@@ -5198,7 +5162,7 @@ else if (typeof exports === 'object'){
     const useLeaves = compareAllLeaves && hasTree;
     let basis = projectId;
     if (basis!=null && !children(basis).length) basis=hierarchy.parentOf(basis)?.id??null;
-    const peers = useLeaves ? snapshot.projects.filter(p=>model.members.has(p.id)&&model.navIds.has(p.id)&&!children(p.id).length) : children(basis);
+    const peers = useLeaves ? snapshot.projects.filter(p=>model.navIds.has(p.id)&&!children(p.id).length) : children(basis);
     const owned=projectIds=>{
       const projects=new Set(projectIds);
       return snapshot.items.filter(item=>projects.has(item.projectId)&&(category==null||categoryOf(item.id)===category)).map(item=>item.id);
@@ -5210,7 +5174,7 @@ else if (typeof exports === 'object'){
         pathLabel:useLeaves?hierarchy.pathOf(p.id).slice(0,-1).map(p=>p.name).join(' / '):'',
         totals:withOutlook({...BudgetData.summarize(snapshot,options),...sqlReader.annualTotals({year,itemIds})},itemIds)};
     });
-    if (!useLeaves && basis!=null && model.members.has(basis)) {
+    if (!useLeaves && basis!=null) {
       const direct=owned([basis]);
       if(direct.length)rows.push({key:Symbol('direct'),label:'本级直属条目',project:null,projectPath:scopeName(basis)+' / 本级直属条目',childCount:0,itemCount:direct.length,totals:withOutlook(BudgetData.summarize(snapshot,{year,itemIds:direct,scope:'items'}),direct)});
     }
@@ -5434,9 +5398,6 @@ else if (typeof exports === 'object'){
       BudgetDetail.configure(snapshot);buildReceipts();idleBalances=BudgetData.brIdleBalances(snapshot);
       year=yearOptions.defaultYear;itemMonth=Number(snapshot.asOf.slice(5,7));
       const preset=params.get('project');
-      const initialGroup=params.get('group');
-      groupId=snapshot.groups.some(g=>g.id===initialGroup)?initialGroup:null;
-      onlyUngrouped=groupId==null&&params.get('ungrouped')==='1';
       projectId=projectIndex.has(preset)?preset:null;
       category=categories.includes(params.get('category'))?params.get('category'):null;
       const requestedYear=Number(params.get('year'));

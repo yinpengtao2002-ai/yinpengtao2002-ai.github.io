@@ -13,8 +13,7 @@ const total = values => values.reduce((sum, value) => sum + cents(value), 0);
 
 function fixture() {
   const s = { asOf: '2026-11-29', currency: 'CNY', department: { id: 'D', name: '测试部' }, years: [2025, 2026],
-    groups: [{ id: 'A', name: '甲组' }, { id: 'B', name: '乙组' }],
-    projects: [{ id: 'P', name: '父项目', groupId: 'A' }, { id: 'C', name: '子项目', parentId: 'P' }, { id: 'Q', name: '另一项目', groupId: 'B' }],
+    projects: [{ id: 'P', name: '父项目' }, { id: 'C', name: '子项目', parentId: 'P' }, { id: 'Q', name: '另一项目' }],
     categories: ['内饰', '外饰', '停用分类'], items: [], allocations: [], rollingMonths: [], brs: [], contracts: [], acceptances: [] };
   // [id, project, tag, budget, accepted] in 万元. T5 has no tag; T2 carries stray spaces.
   for (const [id, projectId, category, budget, accepted] of [
@@ -142,10 +141,7 @@ async function sample(browser, base, width) {
   assert(records.slice(1).every(row => row[records[0].indexOf('业务分类')] === '外饰'));
   await page.keyboard.press('Escape');
   await page.waitForFunction(() => !history.state?.overlay);
-  // Moving to a group without this category drops the filter instead of showing an empty board.
-  await pick(page, '专业组', '平台与基础设施');
-  assert.equal(await rail(page, '业务分类').locator('.fm-toggle b').innerText(), '全部');
-  await pick(page, '专业组', '全部');
+  await pick(page, '业务分类', '全部');
   await page.locator('#itemGrid .ig-search').fill('热管理');
   assert.match(await page.locator('#itemRollup').innerText(), new RegExp('（' + sum('热管理', 'items') + ' 条）'));
   assert.deepEqual(page.errors, []);

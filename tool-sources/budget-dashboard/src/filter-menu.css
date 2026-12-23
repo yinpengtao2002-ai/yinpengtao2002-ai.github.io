@@ -19,5 +19,4 @@
   .fm-list { min-width:200px; }
   .fm-list button { min-height:42px; }
   .fm:last-child:not(:first-child) .fm-list { left:auto; right:0; }
-  .fm:nth-child(2):not(:last-child) .fm-list { left:50%; transform:translateX(-50%); }
 }

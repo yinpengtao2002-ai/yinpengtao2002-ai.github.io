@@ -14,18 +14,13 @@
       currency: 'CNY',
       department: { id: 'D-RD', name: '研发工程部' },
       years: [2021, 2022, 2023, 2024, 2025, sampleYear],
-      groups: [
-        { id: 'G-01', name: '平台与基础设施' },
-        { id: 'G-02', name: '产品工程' },
-        { id: 'G-03', name: '试验与验证' }
-      ],
       projects: [
-        { id: 'P-M01', groupId: 'G-01', name: '云岭26C' },
+        { id: 'P-M01', name: '云岭26C' },
         { id: 'P-01', parentId: 'P-M01', name: '雾川26B', brLifetimeLimit: 10800000 },
         { id: 'P-02', parentId: 'P-M01', name: '雾川26B-G1', brLifetimeLimit: 5800000 },
-        { id: 'P-03', groupId: 'G-02', name: '砾原26C', brLifetimeLimit: 8700000 },
-        { id: 'P-04', groupId: 'G-02', name: '松湾27A', brLifetimeLimit: 3800000 },
-        { id: 'P-M02', groupId: 'G-03', name: '远川27C' },
+        { id: 'P-03', name: '砾原26C', brLifetimeLimit: 8700000 },
+        { id: 'P-04', name: '松湾27A', brLifetimeLimit: 3800000 },
+        { id: 'P-M02', name: '远川27C' },
         { id: 'P-05', parentId: 'P-M02', name: '青屿27B', brLifetimeLimit: 6100000 },
         { id: 'P-06', parentId: 'P-M02', name: '青屿27B-G1', brLifetimeLimit: 5000000 }
       ],
@@ -548,8 +543,7 @@
     return index.get(value);
   }
 
-  // Preserve source order among siblings. parentId determines structure, while
-  // groupId may be inherited or explicitly overridden at any project.
+  // Preserve source order among siblings. parentId determines structure.
   function projectHierarchy(snapshot) {
     const byId = new Map(snapshot.projects.map(project => [project.id, project]));
     const roots = [];
@@ -563,18 +557,18 @@
         children.get(project.parentId).push(project);
       }
     }
-    const groupIds = new Map();
+    const reached = new Set();
     const ordered = [];
     const pending = roots.slice().reverse();
     while (pending.length) {
       const project = pending.pop();
       ordered.push(project);
-      groupIds.set(project.id, project.groupId ?? groupIds.get(project.parentId) ?? null);
+      reached.add(project.id);
       const next = children.get(project.id) || [];
       for (let i = next.length - 1; i >= 0; i--) pending.push(next[i]);
     }
     if (ordered.length !== byId.size) {
-      const affected = snapshot.projects.find(project => !groupIds.has(project.id));
+      const affected = snapshot.projects.find(project => !reached.has(project.id));
       invalid(affected.id + '.parentId', '父子项目存在循环引用');
     }
     function pathOf(id) {
@@ -596,8 +590,7 @@
     return {
       roots, ordered, pathOf, subtreeOf,
       childrenOf: id => (children.get(id) || []).slice(),
-      parentOf: id => byId.get(byId.get(id)?.parentId) || null,
-      groupIdOf: id => groupIds.get(id) ?? null
+      parentOf: id => byId.get(byId.get(id)?.parentId) || null
     };
   }
 
@@ -627,13 +620,11 @@
     }
     if (!raw.years.some(year => year <= Number(raw.asOf.slice(0, 4)))) invalid('years', '缺少截止日期可查看的年度');
 
-    const groups = indexRows(raw.groups ?? [], 'groups');
     const projects = indexRows(raw.projects, 'projects');
     const items = indexRows(raw.items, 'items');
     projectHierarchy(raw);
-    for (const row of [...groups.values(), ...projects.values(), ...items.values()]) requireText(row.name, row.id + '.name');
+    for (const row of [...projects.values(), ...items.values()]) requireText(row.name, row.id + '.name');
     for (const row of projects.values()) {
-      if (row.groupId != null) requireLink(groups, row.groupId, row.id + '.groupId');
       if (row.brLifetimeLimit != null) requireMoney(row.brLifetimeLimit, row.id + '.brLifetimeLimit');
     }
     if (raw.categories != null) {
@@ -735,7 +726,7 @@
     const rollingMonths = (raw.rollingMonths || []).filter(row => visibleYears.includes(row.year)).map(row =>
       asOf === raw.asOf ? row : { ...row, forecastRemaining: null }
     );
-    return { ...raw, asOf, groups: raw.groups ?? [], years: visibleYears, allocations, brs, contracts, acceptances, rollingMonths };
+    return { ...raw, asOf, years: visibleYears, allocations, brs, contracts, acceptances, rollingMonths };
   }
 
   // Inject a function returning the snapshot schema above to connect a read-only source.
