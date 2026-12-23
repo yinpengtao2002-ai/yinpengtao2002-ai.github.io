@@ -7,7 +7,7 @@ import { dateUpdateMeta, webApplicationJsonLd } from "@/lib/site/structuredData"
 
 const model = financeModels.find((item) => item.slug === "margin-analysis")!;
 
-const MARGIN_ANALYSIS_TOOL_VERSION = "20261129-upload-fields";
+const MARGIN_ANALYSIS_TOOL_VERSION = "20261223-reconcile";
 
 export const metadata: Metadata = {
     title: "单车指标变动归因模型｜财务模型",

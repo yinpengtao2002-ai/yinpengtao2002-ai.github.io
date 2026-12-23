@@ -13,10 +13,10 @@
     <script src="../../vendor/xlsx/xlsx.full.min.js"></script>
 
     <!-- Shared finance parsing and aggregation rules -->
-    <script src="../shared/finance-core.js?v=20260722"></script>
-    <script src="../shared/operating-detail-templates.js?v=20260817"></script>
+    <script src="../shared/finance-core.js?v=20261223-reconcile"></script>
+    <script src="../shared/operating-detail-templates.js?v=20261223-reconcile"></script>
 
-    <link rel="stylesheet" href="styles.css?v=20261222-top-fade">
+    <link rel="stylesheet" href="styles.css?v=20261223-reconcile">
 </head>
 <body>
 
@@ -66,6 +66,7 @@
                         <button type="button" class="btn-template" data-template-format="xlsx">Excel</button>
                     </div>
                 </div>
+                <button type="button" id="btn-field-roles" class="btn-template field-roles-button">调整字段用途</button>
                 <div class="data-center-setting">
                     <div class="data-center-setting-grid">
                         <div class="form-group compact">
@@ -196,7 +197,7 @@
                     <li><strong>下钻阅读</strong>：当某个维度贡献异常时，可以继续下钻到下一层维度查看原因。</li>
                 </ol>
                 <div class="tip-box">
-                    💡 只在其中一期出现的国家、车型或版型，其贡献计入<span data-denominator-label>销量</span>结构变化。所有项目汇总后，会与当前图表的<span data-unit-metric-label>单车边际</span>变动一致。
+                    💡 只在其中一期出现的国家、车型或版型，其贡献计入<span data-denominator-label>销量</span>结构变化；没有<span data-denominator-label>销量</span>、只有金额的项目（如返利）计入费率效应。所有项目汇总后，会与当前图表的<span data-unit-metric-label>单车边际</span>变动一致。
                 </div>
             </div>
         </details>
@@ -242,6 +243,11 @@
                             <td class="product-type">只在基期出现的项目</td>
                             <td class="formula">- 基期权重 × (基期<span data-unit-metric-label>单车边际</span> - 基期平均<span data-unit-metric-label>单车边际</span>)</td>
                             <td style="text-align:center; color:var(--text-secondary);">0</td>
+                        </tr>
+                        <tr>
+                            <td class="product-type">某期没有<span data-denominator-label>销量</span>、只有金额（如返利）</td>
+                            <td style="text-align:center; color:var(--text-secondary);">0</td>
+                            <td class="formula">当期该金额 ÷ 当期总<span data-denominator-label>销量</span> - 基期该金额 ÷ 基期总<span data-denominator-label>销量</span></td>
                         </tr>
                     </tbody>
                 </table>
@@ -331,7 +337,7 @@
 </div>
 
 <!-- JS 模块 (后续任务中逐步实现) -->
-<script src="app.js?v=20261129-upload-fields"></script>
+<script src="app.js?v=20261223-reconcile"></script>
 
 </body>
 </html>

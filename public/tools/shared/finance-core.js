@@ -149,7 +149,9 @@
         const cleaned = text
             .replace(/[,，\s]/g, "")
             .replace(/[¥￥$€£]/g, "")
-            .replace(/人民币|千万元|百万元|万元|亿元|千元|美元|欧元|港币|日元|亿|万|元|台|辆|件|个|套|pcs?|units?|rmb|cny|usd|eur|hkd|jpy/gi, "")
+            // Quantity units only count as a suffix; "PC01" is a code, not the number 1.
+            .replace(/(\d|万|亿)(?:台|辆|件|个|套|pcs?|units?)$/i, "$1")
+            .replace(/人民币|千万元|百万元|万元|亿元|千元|美元|欧元|港币|日元|亿|万|元|rmb|cny|usd|eur|hkd|jpy/gi, "")
             .replace(/[%％]/g, "");
         if (!/^[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?$/i.test(cleaned)) {
             return { status: "invalid", raw: value, reason: "not_numeric" };

@@ -342,6 +342,16 @@ details[open] > .sidebar-summary::after {
     background: rgba(217, 119, 87, 0.05);
 }
 
+.field-roles-button {
+    width: 100%;
+    margin-top: 0.6rem;
+}
+
+.attribution-view-btn:disabled {
+    cursor: not-allowed;
+    opacity: 0.45;
+}
+
 .margin-field-governance[hidden] {
     display: none;
 }

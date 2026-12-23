@@ -158,12 +158,18 @@
         'finance-ai-assistant': '实际和预算分别填写在同名工作表中；连续月份越完整，AI 越容易回答环比、同比和变化来源。'
     };
 
+    // 2026-06 的示例：每款车的单车边际都在涨，但销量向低边际的商用车倾斜，整体反而下降。
+    const SAMPLE_MIX_SHIFT_MONTH = '2026-06';
+    const SAMPLE_MIX_SHIFT = { Cargo: 2.1, Nova: 1, Atlas: 0.86, Summit: 0.62 };
+    const SAMPLE_PRICE_LIFT = 1.018;
+
     function createOperatingDetailSampleRows(options = {}) {
         const months = options.months || buildMonthKeys(2025, 1, 18);
         const rows = [];
 
         months.forEach((month) => {
             const [yearPart, monthPart] = String(month).split('-').map(Number);
+            const shifted = month === SAMPLE_MIX_SHIFT_MONTH;
             const monthIndex = (yearPart - 2025) * 12 + monthPart - 1;
             OPERATING_DETAIL_MARKETS.forEach(([region, country, countryFactor], countryIndex) => {
                 OPERATING_DETAIL_BRANDS.forEach((brandConfig, brandIndex) => {
@@ -174,8 +180,8 @@
                         const seasonal = 1 + monthOfYear * 0.022 + (countryIndex % 3) * 0.018 + variantIndex * 0.026;
                         const mixShift = 1 + (brandIndex - 1.5) * 0.04 + (countryIndex % 2 ? -0.025 : 0.025);
                         const currentYearMarginDrag = month.startsWith('2026') ? 1 + Math.max(0, monthOfYear - 2) * 0.006 : 1;
-                        const volume = round(baseVolume * countryFactor * channelFactor * seasonal * mixShift * yearLift, 3);
-                        const revenue = round(volume * baseRevenue * (1 + countryIndex * 0.012 + monthOfYear * 0.006), 3);
+                        const volume = round(baseVolume * countryFactor * channelFactor * seasonal * mixShift * yearLift * (shifted ? SAMPLE_MIX_SHIFT[model] : 1), 3);
+                        const revenue = round(volume * baseRevenue * (1 + countryIndex * 0.012 + monthOfYear * 0.006) * (shifted ? SAMPLE_PRICE_LIFT : 1), 3);
                         const costDrag = country === '巴西' || country === '沙特' ? 1.08 : country === '德国' ? 0.96 : 1;
                         const cost = round(volume * baseCost * costDrag * (1 + variantIndex * 0.018) * currentYearMarginDrag, 3);
                         const margin = round(revenue + cost, 3);

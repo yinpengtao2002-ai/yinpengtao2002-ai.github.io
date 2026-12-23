@@ -68,3 +68,33 @@ test("numeric store codes stay available for attribution, including leading zero
   await expect(tool.locator(".chart-level-section").first()).toContainText("001");
   await expect(tool.locator(".chart-level-section").first()).toContainText("002");
 });
+
+test("numeric model codes keep a categorical axis and an exited item explains itself", async ({ page }) => {
+  const tool = page.frameLocator("iframe");
+  await tool.locator("#file-input-loaded").setInputFiles({
+    name: "编码.csv", mimeType: "text/csv",
+    buffer: Buffer.from("月份,国家,车型编码,销量,边际\n2026-01,巴西,3001,100,-1000\n2026-01,智利,3005,100,-1000\n2026-02,巴西,3001,100,-500\n2026-02,巴西,3500,50,-250"),
+  });
+  const codes = tool.locator('.chart-level-section[data-level="1"]');
+  await expect(codes.locator(".xtick")).toHaveCount(5);
+  await expect(tool.locator('.chart-level-section[data-level="0"]')).toContainText("+50.00%");
+  await tool.locator("body").evaluate(() => {
+    const scope = globalThis as unknown as { handleWaterfallBarClick: (meta: object, dim: string, level: number) => void };
+    scope.handleWaterfallBarClick({ type: "item", drillable: true, dimName: "国家", rawValue: "智利" }, "Dim_A", 0);
+  });
+  await expect(codes).toContainText("当期没有销量，无法拆分自身变动");
+  await expect(codes.getByRole("button", { name: /分析自身/ })).toBeDisabled();
+});
+
+test("field roles can be corrected after upload", async ({ page }) => {
+  const tool = page.frameLocator("iframe");
+  await tool.locator("#file-input-loaded").setInputFiles({
+    name: "字段.csv", mimeType: "text/csv",
+    buffer: Buffer.from("月份,国家,批次,销量,边际\n2026-01,巴西,1,100,1000\n2026-02,巴西,2,100,1200"),
+  });
+  await expect(tool.locator(".attribution-overview")).not.toContainText("批次");
+  await tool.getByRole("button", { name: "调整字段用途" }).click();
+  await tool.getByLabel("批次字段用途").selectOption("dimension");
+  await tool.getByRole("button", { name: "确认并继续" }).click();
+  await expect(tool.locator(".attribution-overview")).toContainText("批次");
+});

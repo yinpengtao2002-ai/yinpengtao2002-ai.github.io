@@ -965,9 +965,9 @@ test("loaded data center exposes unit name, current metric selector, and visual 
 });
 
 test("static margin analysis shell version-busts the shared core and app bundle", () => {
-    assert.match(marginAnalysisHtml, /<script src="\.\.\/shared\/finance-core\.js\?v=20260722"><\/script>/);
-    assert.match(marginAnalysisHtml, /<link rel="stylesheet" href="styles\.css\?v=20261222-top-fade">/);
-    assert.match(marginAnalysisHtml, /<script src="app\.js\?v=20261129-upload-fields"><\/script>/);
+    assert.match(marginAnalysisHtml, /<script src="\.\.\/shared\/finance-core\.js\?v=20261223-reconcile"><\/script>/);
+    assert.match(marginAnalysisHtml, /<link rel="stylesheet" href="styles\.css\?v=20261223-reconcile">/);
+    assert.match(marginAnalysisHtml, /<script src="app\.js\?v=20261223-reconcile"><\/script>/);
     assert.doesNotMatch(marginAnalysisHtml, /<script src="app\.js"><\/script>/);
 });
 
@@ -1235,4 +1235,70 @@ test("attribution overview totals summarise mix, rate and the largest driver per
     assert.equal(formatContributionLabel(0.017), "+0.017");
     assert.match(marginAnalysisSource, /buildAttributionOverview\(levelResults, dimNames\)/);
     assert.match(marginAnalysisHtml, /metric-format-field/);
+});
+
+test("contributions reconcile when a period carries amounts without volume", () => {
+    const row = (Month, Dim_A, Dim_B, volume, amount) => ({ Month, Dim_A, Dim_B, "Sales Volume": volume, "Total Margin": amount });
+    const cases = {
+        rebateLine: [row("b", "X", "car", 100, 1000), row("b", "X", "rebate", 0, -100), row("c", "X", "car", 100, 1000), row("c", "X", "rebate", 0, -300)],
+        currentOnly: [row("b", "X", "car", 100, 1000), row("c", "X", "car", 100, 1000), row("c", "X", "rebate", 0, -300)],
+        baseAmountThenVolume: [row("b", "X", "car", 100, 1000), row("b", "Y", "new", 0, -200), row("c", "X", "car", 100, 1000), row("c", "Y", "new", 20, 300)],
+        volumeThenAmount: [row("b", "X", "car", 100, 1000), row("b", "Y", "old", 20, 300), row("c", "X", "car", 100, 1000), row("c", "Y", "old", 0, -50)],
+    };
+    for (const [name, rows] of Object.entries(cases)) {
+        const base = calculateGlobalMetrics(rows, "b");
+        const curr = calculateGlobalMetrics(rows, "c");
+        for (const method of ["layered", "bottom-up"]) {
+            for (const dim of ["Dim_A", "Dim_B"]) {
+                const effects = marginAnalysis.default.calculateAttributionEffects(
+                    rows, "b", "c", dim, curr.totalVol, base.totalVol, base.avgMargin, method, ["Dim_A", "Dim_B"],
+                );
+                approx(effects.reduce((sum, item) => sum + item.Total_Contribution, 0), curr.avgMargin - base.avgMargin, `${name} ${method} ${dim}`);
+            }
+        }
+    }
+});
+
+test("per-unit columns are re-weighted by volume and rate columns are never summed", () => {
+    const parsed = normalizeUploadedRows(parseCSV("月份,国家,销量,单车边际,边际率\n2026-01,巴西,100,10,5%\n2026-01,智利,300,20,8%"));
+    assert.deepEqual(parsed.metricColumns.map((metric) => metric.sourceHeader), ["单车边际"]);
+    assert.deepEqual(parsed.ignoredRateColumns, ["边际率"]);
+    const validated = validateMarginNumericRows(parsed.rows, parsed.metricColumns, parsed.dimCols);
+    const rows = applySelectedMetricToRows(marginAnalysis.default.expandPerUnitMetrics(validated.rows, parsed.metricColumns), "Metric_1");
+    approx(calculateGlobalMetrics(rows, "2026-01").avgMargin, 17.5, "volume-weighted unit margin");
+
+    const both = normalizeUploadedRows(parseCSV("月份,国家,销量,边际,单车边际\n2026-01,巴西,100,1000,10"));
+    assert.deepEqual(both.metricColumns.map((metric) => metric.sourceHeader), ["边际"]);
+});
+
+test("text dimensions with financial names stay dimensions", () => {
+    const parsed = normalizeUploadedRows(parseCSV("月份,费用项,利润中心,收入归属,销量,边际\n2026-01,返利,PC01,华东,100,1000"));
+    assert.deepEqual(Object.values(parsed.dimNames), ["费用项", "利润中心", "收入归属"]);
+    assert.deepEqual(parsed.metricColumns.map((metric) => metric.sourceHeader), ["边际"]);
+    assert.equal(financeCore.default.parseFinanceNumber("PC01").status, "invalid");
+    assert.equal(financeCore.default.parseFinanceNumber("5万台").value, 50000);
+});
+
+test("duplicate headers are rejected and GBK CSV files decode", () => {
+    assert.throws(() => parseCSV("月份,国家,销量,边际,边际\n2026-01,巴西,1,2,3"), /同名列「边际」/);
+    const gbk = Uint8Array.from([0xd4, 0xc2, 0xb7, 0xdd, 0x2c, 0xcf, 0xfa, 0xc1, 0xbf]);
+    assert.equal(marginAnalysis.default.decodeCsvText(gbk.buffer), "月份,销量");
+    assert.equal(marginAnalysis.default.decodeCsvText(new TextEncoder().encode("月份,销量").buffer), "月份,销量");
+});
+
+test("default periods read as budget or prior actual to latest actual", () => {
+    const pick = (values) => { const { baseMonth, currMonth } = selectDefaultComparisonPeriods(values); return [baseMonth, currMonth]; };
+    assert.deepEqual(pick(["2026-06预算", "2026-06实际"]), ["2026-06__budget", "2026-06__actual"]);
+    assert.deepEqual(pick(["2026-05实际", "2026-06预算", "2026-06实际", "2026-07预算"]), ["2026-05__actual", "2026-06__actual"]);
+    assert.equal(marginAnalysis.default.formatPeriodLabel("2026-06__budget"), "2026-06 预算");
+});
+
+test("demo shows every model improving while the overall unit margin falls", () => {
+    const parsed = normalizeUploadedRows(generateDemoData());
+    const rows = applySelectedMetricToRows(parsed.rows, "Metric_3");
+    const base = calculateGlobalMetrics(rows, "2026-05");
+    const curr = calculateGlobalMetrics(rows, "2026-06");
+    assert.ok(curr.avgMargin < base.avgMargin);
+    calculateDimensionPVMEffects(rows, "2026-05", "2026-06", "Dim_G", curr.totalVol, base.totalVol, base.avgMargin)
+        .forEach((item) => assert.ok(item.Margin_Unit_Curr > item.Margin_Unit_Base, item.Dim_G));
 });

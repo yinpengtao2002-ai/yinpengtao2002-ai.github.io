@@ -15,6 +15,8 @@ const ATTRIBUTION_METHOD_LAYERED = 'layered';
 const ATTRIBUTION_METHOD_BOTTOM_UP = 'bottom-up';
 const METRIC_DISPLAY_NUMBER = 'number';
 const METRIC_DISPLAY_PERCENT = 'percent';
+const MONTH_ALIASES = ['月份', '年月', '期间', 'month', 'period', '日期', 'date'];
+const VOLUME_ALIASES = ['销量', '机器销量', '销售数量', '销售量', 'sales volume', '批发量', '零售量', '交付量', '台数', 'volume', 'qty'];
 const SharedFinanceCore = globalThis.FinanceCore;
 const OperatingDetailTemplates = globalThis.FinanceOperatingDetailTemplates
     || (typeof module !== 'undefined' && module.exports
@@ -32,6 +34,7 @@ if (!OperatingDetailTemplates) {
 const AppState = {
     dataLoaded: false,
     df: null,              // 当前分析指标对应的数据数组
+    upload: null,          // 最近一次载入的原始表，用于重新指定字段用途
     rawRows: null,         // 保留所有上传指标列的数据数组
     months: [],            // 可用月份
     baseMonth: null,
@@ -89,6 +92,7 @@ if (typeof document !== 'undefined') {
         initFileUpload();
         initTemplateDownloads();
         initDemoButton();
+        initFieldRoleButton();
         initResetFilter();
         initMonthSelectors();
         initUserSettings();
@@ -225,14 +229,14 @@ function handleFileUpload(file) {
         const reader = new FileReader();
         reader.onload = (e) => {
             try {
-                const text = e.target.result;
+                const text = decodeCsvText(e.target.result);
                 const rows = parseCSV(text, file.name);
                 processLoadedData(rows, file.name);
             } catch (err) {
                 showMarginValidationDialog(`CSV 解析失败：${err.message}`);
             }
         };
-        reader.readAsText(file);
+        reader.readAsArrayBuffer(file);
     } else if (fileName.endsWith('.xlsx') || fileName.endsWith('.xls')) {
         // Excel 文件: 使用 SheetJS 解析
         const reader = new FileReader();
@@ -260,6 +264,18 @@ function handleFileUpload(file) {
         reader.readAsArrayBuffer(file);
     } else {
         showMarginValidationDialog('不支持的文件格式，请上传 CSV、XLSX 或 XLS 文件。');
+    }
+}
+
+
+// 中文 Excel 直接另存的 CSV 通常是 GBK，不是合法 UTF-8 时按 GB18030 读取
+function decodeCsvText(buffer) {
+    const bytes = new Uint8Array(buffer);
+    if (bytes[0] === 0xff && bytes[1] === 0xfe) return new TextDecoder('utf-16le').decode(bytes);
+    try {
+        return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+    } catch {
+        return new TextDecoder('gb18030').decode(bytes);
     }
 }
 
@@ -435,6 +451,10 @@ function sheetRowsToObjects(sheetRows, sourceSheet = '工作表') {
     const headerRow = rows[headerIndex] || [];
     const headers = headerRow.map(cell => String(cell ?? '').trim());
     const metricRolesByHeader = getMetricRolesForHeaderRow(rows, headerIndex, headers);
+    const duplicates = [...new Set(headers.filter((header, index) => header && headers.indexOf(header) !== index))];
+    if (duplicates.length > 0) {
+        throw new Error(`存在同名列「${duplicates.join('、')}」，请改成不同的列名后重新上传`);
+    }
 
     const objects = rows.slice(headerIndex + 1)
         .map((row, rowOffset) => {
@@ -578,6 +598,11 @@ function processLoadedData(rows, sourceName, fieldRoleOverrides = {}) {
         showMarginValidationDialog(`缺少维度列。请至少保留一个业务维度列，例如“大区”或“国家”。当前列名：${normalizedInput.sourceHeaders.join('、')}`);
         return;
     }
+    const ignoredRateColumns = normalizedInput.ignoredRateColumns;
+    if (metricColumns.length === 0 && ignoredRateColumns.length > 0) {
+        showMarginValidationDialog(`「${ignoredRateColumns.join('、')}」是比率或单位值，不能直接相加。请上传对应的总额列，例如“边际”和“净收入”。`);
+        return;
+    }
     if (normalizedInput.missingCols.length > 0) {
         showMarginValidationDialog(`缺少必要列：${normalizedInput.missingCols.join('、')}。当前列名：${normalizedInput.sourceHeaders.join('、')}`);
         return;
@@ -593,7 +618,7 @@ function processLoadedData(rows, sourceName, fieldRoleOverrides = {}) {
         showMarginValidationDialog(formatMarginDataIssues(validated.issues));
         return;
     }
-    rows = validated.rows;
+    rows = expandPerUnitMetrics(validated.rows, metricColumns);
     const periodSelection = selectDefaultComparisonPeriods(rows.map(row => row.Month));
     if (periodSelection.months.length < 2) {
         showMarginValidationDialog('至少需要两个有效月份，才能比较基期和当期。');
@@ -602,6 +627,7 @@ function processLoadedData(rows, sourceName, fieldRoleOverrides = {}) {
 
     // 3. 存储并切换 UI。显式填写的全零业务行仍是合法数据，必须保留。
     AppState.rawRows = rows;
+    AppState.upload = { rows: sourceRows, sourceName, overrides: fieldRoleOverrides, normalizedInput };
     AppState.metricColumns = metricColumns;
     AppState.selectedMetricKey = resolveInitialMetricKey(metricColumns);
     AppState.denominatorLabel = normalizedInput.denominatorLabel || '销量';
@@ -627,7 +653,7 @@ function processLoadedData(rows, sourceName, fieldRoleOverrides = {}) {
     AppState.impactBaselineDim = IMPACT_BASELINE_GLOBAL;
     AppState.attributionViewModes = {};
 
-    showMessage('success', `✅ 数据已加载 (${sourceName}): ${rows.length} 行, ${AppState.months.length} 个月份`);
+    showMessage('success', `✅ 数据已加载 (${sourceName}): ${rows.length} 行, ${AppState.months.length} 个月份${ignoredRateColumns.length ? `。未使用「${ignoredRateColumns.join('、')}」：比率或重复的单位值不能相加` : ''}`);
     onDataLoaded();
 }
 
@@ -667,6 +693,8 @@ function normalizeUploadedRows(inputRows, fieldRoleOverrides = {}) {
         metricColumns: schema.metricColumns,
         denominatorLabel: schema.denominatorLabel,
         ambiguousColumns: schema.ambiguousColumns,
+        ignoredRateColumns: schema.ignoredRateColumns,
+        columnKeyBySource: schema.columnKeyBySource,
         missingCols,
         sourceHeaders
     };
@@ -682,19 +710,22 @@ function analyzeUploadHeaders(sourceHeaders, metricRolesByHeader = {}, sampleRow
     const hasExplicitDenominator = sourceHeaders.some(sourceHeader => (
         getMetricRoleForHeader(sourceHeader, metricRolesByHeader) === 'denominator'
     ));
+    const ignoredRateColumns = [];
+    // 有多个候选列时按别名顺序取一个，避免后一列覆盖前一列
+    const monthHeader = pickHeaderByAliases(sourceHeaders, MONTH_ALIASES);
+    const volumeHeader = pickHeaderByAliases(sourceHeaders, VOLUME_ALIASES);
     let denominatorHeader = '销量';
     let hasMonth = false;
     let hasSalesVolume = false;
 
     sourceHeaders.forEach((sourceHeader) => {
-        const mappedColumn = getMappedColumnName(sourceHeader, columnMapping);
         const metricRole = getMetricRoleForHeader(sourceHeader, metricRolesByHeader);
-        if (mappedColumn === 'Month') {
+        if (sourceHeader === monthHeader) {
             columnKeyBySource[sourceHeader] = 'Month';
             hasMonth = true;
             return;
         }
-        if (metricRole === 'denominator' || (!hasExplicitDenominator && metricRole !== 'numerator' && mappedColumn === 'Sales Volume')) {
+        if (metricRole === 'denominator' || (!hasExplicitDenominator && metricRole !== 'numerator' && sourceHeader === volumeHeader)) {
             columnKeyBySource[sourceHeader] = 'Sales Volume';
             denominatorHeader = sourceHeader;
             hasSalesVolume = true;
@@ -703,11 +734,12 @@ function analyzeUploadHeaders(sourceHeaders, metricRolesByHeader = {}, sampleRow
 
     sourceHeaders.forEach((sourceHeader) => {
         if (columnKeyBySource[sourceHeader]) return;
-        if (isNonAnalysisDimensionHeader(sourceHeader)) return;
+        const override = fieldRoleOverrides[sourceHeader];
+        if (!override && isNonAnalysisDimensionHeader(sourceHeader)) return;
 
         const mappedColumn = getMappedColumnName(sourceHeader, columnMapping);
+        if (mappedColumn === 'Month' && !override) return;
         const metricRole = getMetricRoleForHeader(sourceHeader, metricRolesByHeader);
-        const override = fieldRoleOverrides[sourceHeader];
         const populatedValues = (sampleRows || []).map(row => row?.[sourceHeader]).filter(value => (
             value !== null && value !== undefined && String(value).trim() !== ''
         ));
@@ -716,12 +748,21 @@ function analyzeUploadHeaders(sourceHeaders, metricRolesByHeader = {}, sampleRow
             : 0;
         const legacyDim = getLegacyDimensionKey(sourceHeader);
         const knownDimension = Boolean(legacyDim) || isKnownMarginDimensionHeader(sourceHeader);
+        // “费用项”“利润中心”这类名称带金额字眼，但内容是文字或名称以分类词结尾，应作为维度
+        const looksCategorical = isCategoricalHeader(sourceHeader)
+            || (populatedValues.length > 0 && numericRate < 0.5 && !isPlainAmountHeader(sourceHeader));
         const inferredMetric = metricRole === 'numerator'
             || mappedColumn === 'Total Margin'
-            || isKnownMarginMetricHeader(sourceHeader)
-            || (!knownDimension && numericRate >= 0.8);
+            || (!looksCategorical && isKnownMarginMetricHeader(sourceHeader))
+            || (!looksCategorical && !knownDimension && numericRate >= 0.8);
 
         if (override === 'ignore') return;
+        const perUnit = isPerUnitHeader(sourceHeader) && mappedColumn !== 'Total Margin';
+        const canExpandPerUnit = perUnit && denominatorHeader === volumeHeader;
+        if (!override && inferredMetric && (isRateHeader(sourceHeader) || (perUnit && !canExpandPerUnit))) {
+            ignoredRateColumns.push(sourceHeader);
+            return;
+        }
         if (override === 'metric' || (!override && inferredMetric)) {
             const metricKey = `Metric_${metricColumns.length + 1}`;
             const metricType = deriveMetricTypeFromHeader(sourceHeader);
@@ -729,7 +770,8 @@ function analyzeUploadHeaders(sourceHeaders, metricRolesByHeader = {}, sampleRow
                 key: metricKey,
                 sourceHeader,
                 metricType,
-                denominatorLabel: denominatorHeader
+                denominatorLabel: denominatorHeader,
+                ...(canExpandPerUnit ? { perUnit: true } : {})
             });
             columnKeyBySource[sourceHeader] = metricKey;
             return;
@@ -753,16 +795,70 @@ function analyzeUploadHeaders(sourceHeaders, metricRolesByHeader = {}, sampleRow
             : sourceHeader;
     });
 
+    // 总额和单车值同时上传时只用总额，避免出现两个同名指标
+    const usableMetrics = metricColumns.filter(metric => !metric.perUnit || !metricColumns.some(other => (
+        !other.perUnit && stripPerUnitPrefix(metric.sourceHeader) === other.metricType
+    )));
+    metricColumns.filter(metric => !usableMetrics.includes(metric)).forEach((metric) => {
+        delete columnKeyBySource[metric.sourceHeader];
+        ignoredRateColumns.push(metric.sourceHeader);
+    });
+
     return {
         columnKeyBySource,
         dimCols,
         dimNames,
-        metricColumns,
+        metricColumns: usableMetrics,
+        ignoredRateColumns,
         ambiguousColumns,
         hasMonth,
         hasSalesVolume,
         denominatorLabel: denominatorHeader
     };
+}
+
+function pickHeaderByAliases(sourceHeaders, aliases) {
+    for (const alias of aliases) {
+        const match = sourceHeaders.find(header => normalizeHeaderAlias(header) === normalizeHeaderAlias(alias));
+        if (match) return match;
+    }
+    return '';
+}
+
+function stripHeaderUnit(sourceHeader) {
+    return normalizeHeaderAlias(sourceHeader).replace(/[（(][^）)]*[）)]$/u, '');
+}
+
+function isCategoricalHeader(sourceHeader) {
+    return /(中心|类型|类别|分类|项|项目|科目|编码|代码|编号|名称|等级|级别|年份|年度|季度|区间|价格带|type|category|code|id|name|center)$/i.test(stripHeaderUnit(sourceHeader));
+}
+
+function isPlainAmountHeader(sourceHeader) {
+    return /^(销量|数量|净?收入|营业收入|成本|费用|边际|毛利|净?利润|金额)(总?额|金额|合计)?$/u.test(stripHeaderUnit(sourceHeader));
+}
+
+function isRateHeader(sourceHeader) {
+    const header = stripHeaderUnit(sourceHeader);
+    return /(率|占比|比例|比重|[%％]|ratio|nps|评分|满意度|score)$/i.test(header) || /[\s_-]rate$/i.test(String(sourceHeader).trim());
+}
+
+function isPerUnitHeader(sourceHeader) {
+    return /^单(车|台|辆|件|位)|单价$|均价$|^平均|perunit$/i.test(stripHeaderUnit(sourceHeader));
+}
+
+function stripPerUnitPrefix(sourceHeader) {
+    return deriveMetricTypeFromHeader(String(sourceHeader).trim().replace(/^单(车|台|辆|件|位)/u, ''));
+}
+
+// 已经是单车值的列先乘回销量，后面才能按“总额 / 总销量”正确加权
+function expandPerUnitMetrics(rows, metricColumns) {
+    const perUnitKeys = (metricColumns || []).filter(metric => metric.perUnit).map(metric => metric.key);
+    if (perUnitKeys.length === 0) return rows;
+    return rows.map((row) => {
+        const next = { ...row };
+        perUnitKeys.forEach((key) => { next[key] = row[key] * row['Sales Volume']; });
+        return next;
+    });
 }
 
 function isKnownMarginDimensionHeader(sourceHeader) {
@@ -780,7 +876,23 @@ function closeMarginFieldGovernance() {
     host.hidden = true;
 }
 
-function showMarginFieldGovernance(rows, sourceName, columns, currentOverrides = {}) {
+function initFieldRoleButton() {
+    document.getElementById('btn-field-roles')?.addEventListener('click', () => {
+        const upload = AppState.upload;
+        if (!upload) return;
+        const { sourceHeaders, columnKeyBySource } = upload.normalizedInput;
+        const currentRoles = {};
+        sourceHeaders.forEach((header) => {
+            const key = columnKeyBySource[header];
+            if (key === 'Month' || key === 'Sales Volume') return;
+            currentRoles[header] = key?.startsWith('Dim_') ? 'dimension' : key?.startsWith('Metric_') ? 'metric' : 'ignore';
+        });
+        showMarginFieldGovernance(upload.rows, upload.sourceName, Object.keys(currentRoles), upload.overrides, currentRoles);
+        document.getElementById('margin-field-governance')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    });
+}
+
+function showMarginFieldGovernance(rows, sourceName, columns, currentOverrides = {}, currentRoles = null) {
     const host = document.getElementById('margin-field-governance');
     if (!host) return;
     closeMarginFieldGovernance();
@@ -789,7 +901,9 @@ function showMarginFieldGovernance(rows, sourceName, columns, currentOverrides =
     const title = document.createElement('h3');
     title.textContent = '确认字段用途';
     const copy = document.createElement('p');
-    copy.textContent = '这些字段缺少样本值，暂时无法判断用途。确认后再开始计算。';
+    copy.textContent = currentRoles
+        ? '识别不对时可以在这里改。确认后按新用途重新计算。'
+        : '这些字段缺少样本值，暂时无法判断用途。确认后再开始计算。';
     const fields = document.createElement('div');
     fields.className = 'margin-field-governance-fields';
     const selects = new Map();
@@ -804,6 +918,7 @@ function showMarginFieldGovernance(rows, sourceName, columns, currentOverrides =
         [['dimension', '维度'], ['metric', '数值指标'], ['ignore', '忽略']].forEach(([value, text]) => {
             select.add(new Option(text, value));
         });
+        if (currentRoles?.[column]) select.value = currentRoles[column];
         label.append(name, select);
         fields.append(label);
         selects.set(column, select);
@@ -825,7 +940,10 @@ function showMarginFieldGovernance(rows, sourceName, columns, currentOverrides =
     cancel.addEventListener('click', closeMarginFieldGovernance, { once: true });
     confirm.addEventListener('click', () => {
         const overrides = { ...currentOverrides };
-        selects.forEach((select, column) => { overrides[column] = select.value; });
+        selects.forEach((select, column) => {
+            if (currentRoles && select.value === currentRoles[column]) return;
+            overrides[column] = select.value;
+        });
         closeMarginFieldGovernance();
         processLoadedData(rows, sourceName, overrides);
     }, { once: true });
@@ -870,8 +988,8 @@ function applySelectedMetricToRows(rows, metricKey) {
 
 function buildColumnMapping() {
     const map = {};
-    addColumnAliases(map, 'Month', ['月份', '年月', '期间', 'month', 'Month']);
-    addColumnAliases(map, 'Sales Volume', ['销量', '机器销量', '销售数量', 'sales volume', 'salesvolume', 'Sales Volume', 'SalesVolume', 'sales_volume']);
+    addColumnAliases(map, 'Month', MONTH_ALIASES);
+    addColumnAliases(map, 'Sales Volume', VOLUME_ALIASES);
     addColumnAliases(map, 'Total Margin', [
         '边际总额', '指标总额', '指标金额', '指标总量', '单车指标总额',
         '净收入总额', '收入总额',
@@ -929,11 +1047,25 @@ function selectDefaultComparisonPeriods(periodValues) {
     const months = Array.from(periodsByKey.values())
         .sort((left, right) => left.sort - right.sort)
         .map((period) => period.key);
-    return {
-        months,
-        baseMonth: months.length >= 2 ? months[months.length - 2] : (months[0] || null),
-        currMonth: months.length ? months[months.length - 1] : null
-    };
+
+    // 当期默认取最近的实际；基期优先取上一期实际，没有时取同月的预算、目标等口径
+    const isActual = key => !key.includes('__') || key.endsWith('__actual');
+    const actuals = months.filter(isActual);
+    const currMonth = actuals[actuals.length - 1] || months[months.length - 1] || null;
+    const others = months.filter(key => key !== currMonth);
+    const sameMonth = others.filter(key => key.split('__')[0] === String(currMonth).split('__')[0]);
+    const previousActuals = actuals.filter(key => key !== currMonth && !sameMonth.includes(key));
+    const baseMonth = (isActual(String(currMonth)) && (previousActuals[previousActuals.length - 1] || sameMonth[0]))
+        || others[others.length - 1]
+        || currMonth;
+    return { months, baseMonth, currMonth };
+}
+
+function formatPeriodLabel(key) {
+    const [period, qualifier] = String(key ?? '').split('__');
+    const label = /^M\d{2}$/.test(period) ? `${Number(period.slice(1))}月` : period;
+    const names = { actual: '实际', target: '目标', budget: '预算', forecast: '预测', plan: '计划' };
+    return qualifier ? `${label} ${names[qualifier] || qualifier}` : label;
 }
 
 function validateMarginNumericRows(rows, metricColumns, dimCols, source = {}) {
@@ -1177,7 +1309,7 @@ function populateMonthSelectors() {
         AppState.months.forEach(m => {
             const opt = document.createElement('option');
             opt.value = m;
-            opt.textContent = m;
+            opt.textContent = formatPeriodLabel(m);
             sel.appendChild(opt);
         });
     });
@@ -2123,6 +2255,47 @@ function addRowToPVMBucket(bucket, row) {
 }
 
 
+// ==================== 单个项目的结构 / 费率拆分 ====================
+/**
+ * 所有项目的 Mix + Rate 之和恒等于整体单车指标变动。
+ * 某一期没有销量但仍有金额（返利、分摊等）时，这笔金额没有销量占比，
+ * 直接按“金额 / 当期总销量”计入费率效应，否则归因合计会对不上。
+ */
+function splitPVMEffects(baseData, currData, totalVolCurr, totalVolBase, avgMarginBase) {
+    const average = Number.isFinite(avgMarginBase) ? avgMarginBase : 0;
+    const weightBase = totalVolBase ? baseData.vol / totalVolBase : 0;
+    const weightCurr = totalVolCurr ? currData.vol / totalVolCurr : 0;
+    const unitBase = baseData.vol !== 0 ? baseData.margin / baseData.vol : 0;
+    const unitCurr = currData.vol !== 0 ? currData.margin / currData.vol : 0;
+    const spreadBase = totalVolBase ? baseData.margin / totalVolBase : 0;
+    const spreadCurr = totalVolCurr ? currData.margin / totalVolCurr : 0;
+
+    let mix = 0;
+    let rate = 0;
+    if (baseData.vol !== 0 && currData.vol !== 0) {
+        mix = (weightCurr - weightBase) * (unitBase - average);
+        rate = weightCurr * (unitCurr - unitBase);
+    } else {
+        if (currData.vol !== 0) mix += weightCurr * (unitCurr - average);
+        else rate += spreadCurr;
+        if (baseData.vol !== 0) mix -= weightBase * (unitBase - average);
+        else rate -= spreadBase;
+    }
+
+    return {
+        Vol_Base: baseData.vol,
+        Vol_Curr: currData.vol,
+        Total_Margin_Base: baseData.margin,
+        Total_Margin_Curr: currData.margin,
+        Margin_Unit_Base: unitBase,
+        Margin_Unit_Curr: unitCurr,
+        Mix_Effect: mix,
+        Rate_Effect: rate,
+        Total_Contribution: mix + rate
+    };
+}
+
+
 // ==================== 当前维度 PVM 效应计算 ====================
 /**
  * 在当前展示维度上计算 Mix 和 Rate 效应。
@@ -2158,40 +2331,15 @@ function calculateDimensionPVMEffects(data, baseMonth, currMonth, groupDim, tota
     });
 
     const allKeys = new Set([...baseAgg.keys(), ...currAgg.keys()]);
-    const safeAvgMarginBase = Number.isFinite(avgMarginBase) ? avgMarginBase : 0;
 
-    return [...allKeys].map(key => {
-        const baseData = baseAgg.get(key) || createPVMBucket();
-        const currData = currAgg.get(key) || createPVMBucket();
-        const weightBase = totalVolBase > 0 ? baseData.vol / totalVolBase : 0;
-        const weightCurr = totalVolCurr > 0 ? currData.vol / totalVolCurr : 0;
-        const marginUnitBase = baseData.vol !== 0 ? baseData.margin / baseData.vol : 0;
-        const marginUnitCurr = currData.vol !== 0 ? currData.margin / currData.vol : 0;
-
-        const row = {
-            [groupDim]: key,
-            Vol_Base: baseData.vol,
-            Vol_Curr: currData.vol,
-            Total_Margin_Base: baseData.margin,
-            Total_Margin_Curr: currData.margin,
-            Margin_Unit_Base: marginUnitBase,
-            Margin_Unit_Curr: marginUnitCurr
-        };
-
-        if (baseData.vol === 0 && currData.vol !== 0) {
-            row.Mix_Effect = weightCurr * (marginUnitCurr - safeAvgMarginBase);
-            row.Rate_Effect = 0;
-        } else if (currData.vol === 0 && baseData.vol !== 0) {
-            row.Mix_Effect = -weightBase * (marginUnitBase - safeAvgMarginBase);
-            row.Rate_Effect = 0;
-        } else {
-            row.Mix_Effect = (weightCurr - weightBase) * (marginUnitBase - safeAvgMarginBase);
-            row.Rate_Effect = weightCurr * (marginUnitCurr - marginUnitBase);
-        }
-
-        row.Total_Contribution = row.Mix_Effect + row.Rate_Effect;
-        return row;
-    });
+    return [...allKeys].map(key => ({
+        [groupDim]: key,
+        ...splitPVMEffects(
+            baseAgg.get(key) || createPVMBucket(),
+            currAgg.get(key) || createPVMBucket(),
+            totalVolCurr, totalVolBase, avgMarginBase
+        )
+    }));
 }
 
 function normalizeBottomUpLeafDims(groupDim, leafDims) {
@@ -2228,37 +2376,14 @@ function createBottomUpDisplayBucket(groupDim, groupValue) {
 }
 
 function calculateLeafPVMRow(leaf, groupDim, totalVolCurr, totalVolBase, avgMarginBase) {
-    const baseData = leaf.base || createPVMBucket();
-    const currData = leaf.curr || createPVMBucket();
-    const weightBase = totalVolBase > 0 ? baseData.vol / totalVolBase : 0;
-    const weightCurr = totalVolCurr > 0 ? currData.vol / totalVolCurr : 0;
-    const marginUnitBase = baseData.vol !== 0 ? baseData.margin / baseData.vol : 0;
-    const marginUnitCurr = currData.vol !== 0 ? currData.margin / currData.vol : 0;
-    const safeAvgMarginBase = Number.isFinite(avgMarginBase) ? avgMarginBase : 0;
-
-    const row = {
+    return {
         [groupDim]: leaf.groupValue,
-        Vol_Base: baseData.vol,
-        Vol_Curr: currData.vol,
-        Total_Margin_Base: baseData.margin,
-        Total_Margin_Curr: currData.margin,
-        Margin_Unit_Base: marginUnitBase,
-        Margin_Unit_Curr: marginUnitCurr
+        ...splitPVMEffects(
+            leaf.base || createPVMBucket(),
+            leaf.curr || createPVMBucket(),
+            totalVolCurr, totalVolBase, avgMarginBase
+        )
     };
-
-    if (baseData.vol === 0 && currData.vol !== 0) {
-        row.Mix_Effect = weightCurr * (marginUnitCurr - safeAvgMarginBase);
-        row.Rate_Effect = 0;
-    } else if (currData.vol === 0 && baseData.vol !== 0) {
-        row.Mix_Effect = -weightBase * (marginUnitBase - safeAvgMarginBase);
-        row.Rate_Effect = 0;
-    } else {
-        row.Mix_Effect = (weightCurr - weightBase) * (marginUnitBase - safeAvgMarginBase);
-        row.Rate_Effect = weightCurr * (marginUnitCurr - marginUnitBase);
-    }
-
-    row.Total_Contribution = row.Mix_Effect + row.Rate_Effect;
-    return row;
 }
 
 function addLeafPVMRowToDisplayBucket(bucket, leafRow) {
@@ -2345,8 +2470,8 @@ function prepareDisplayData(effectsData, dimCol, totalVolBase, totalVolCurr, tot
 
     // 计算销量占比
     data.forEach(row => {
-        row.Weight_Base_Pct = totalVolBase > 0 ? (row.Vol_Base / totalVolBase * 100) : 0;
-        row.Weight_Curr_Pct = totalVolCurr > 0 ? (row.Vol_Curr / totalVolCurr * 100) : 0;
+        row.Weight_Base_Pct = totalVolBase !== 0 ? (row.Vol_Base / totalVolBase * 100) : 0;
+        row.Weight_Curr_Pct = totalVolCurr !== 0 ? (row.Vol_Curr / totalVolCurr * 100) : 0;
     });
 
     // 按当期销量从高到低排序
@@ -2372,21 +2497,21 @@ function prepareDisplayData(effectsData, dimCol, totalVolBase, totalVolCurr, tot
 
     // 总计行的单车指标
     if (totalMarginBase != null && totalMarginCurr != null) {
-        totalRow.Margin_Unit_Base = sumVolBase > 0 ? totalMarginBase / sumVolBase : 0;
-        totalRow.Margin_Unit_Curr = sumVolCurr > 0 ? totalMarginCurr / sumVolCurr : 0;
+        totalRow.Margin_Unit_Base = sumVolBase !== 0 ? totalMarginBase / sumVolBase : 0;
+        totalRow.Margin_Unit_Curr = sumVolCurr !== 0 ? totalMarginCurr / sumVolCurr : 0;
     } else {
         // 下钻“对整体影响”视角没有传入总额时，优先用行级总金额汇总，避免零销量金额行在加权平均里被漏掉。
         const marginBase = data.reduce((s, r) => s + (Number(r.Total_Margin_Base) || 0), 0);
         const marginCurr = data.reduce((s, r) => s + (Number(r.Total_Margin_Curr) || 0), 0);
         if (marginBase || marginCurr) {
-            totalRow.Margin_Unit_Base = sumVolBase > 0 ? marginBase / sumVolBase : 0;
-            totalRow.Margin_Unit_Curr = sumVolCurr > 0 ? marginCurr / sumVolCurr : 0;
+            totalRow.Margin_Unit_Base = sumVolBase !== 0 ? marginBase / sumVolBase : 0;
+            totalRow.Margin_Unit_Curr = sumVolCurr !== 0 ? marginCurr / sumVolCurr : 0;
         } else {
             // 加权平均
             const wmBase = data.reduce((s, r) => s + r.Vol_Base * r.Margin_Unit_Base, 0);
             const wmCurr = data.reduce((s, r) => s + r.Vol_Curr * r.Margin_Unit_Curr, 0);
-            totalRow.Margin_Unit_Base = sumVolBase > 0 ? wmBase / sumVolBase : 0;
-            totalRow.Margin_Unit_Curr = sumVolCurr > 0 ? wmCurr / sumVolCurr : 0;
+            totalRow.Margin_Unit_Base = sumVolBase !== 0 ? wmBase / sumVolBase : 0;
+            totalRow.Margin_Unit_Curr = sumVolCurr !== 0 ? wmCurr / sumVolCurr : 0;
         }
     }
 
@@ -2445,6 +2570,16 @@ function matchesDimensionFilter(row, dim, selectedDims = AppState.selectedDims, 
 }
 
 
+function getSelfUndefinedReason(base, curr) {
+    const baseMissing = base?.avgMargin === null;
+    const currMissing = curr?.avgMargin === null;
+    if (baseMissing && currMissing) return `两期都没有${getDenominatorLabel()}`;
+    if (baseMissing) return `基期没有${getDenominatorLabel()}`;
+    if (currMissing) return `当期没有${getDenominatorLabel()}`;
+    return '';
+}
+
+
 // ==================== 触发完整 PVM 计算和渲染 ====================
 function triggerUpdate() {
     if (!AppState.dataLoaded || !AppState.df) return;
@@ -2470,7 +2605,7 @@ function triggerUpdate() {
         const dim = drillOrder[level];
         const dfLevel = filterDataForLevel(level);
 
-        if (dfLevel.length === 0) {
+        if (!dfLevel.some(row => row['Month'] === baseMonth || row['Month'] === currMonth)) {
             levelResults.push({ dim, effects: null, displayData: null, globalEffects: null, globalDisplayData: null, drillInfo: [] });
             continue;
         }
@@ -2500,17 +2635,22 @@ function triggerUpdate() {
         const isDrilled = level > 0 && drillOrder.slice(0, level).some(prevDim => hasDimensionFilter(prevDim));
 
         if (isDrilled) {
-            impactBaselineContext = getImpactBaselineContext(
+            const readContext = (baselineDim) => getImpactBaselineContext(
                 AppState.df,
                 drillOrder,
                 level,
-                AppState.impactBaselineDim,
+                baselineDim,
                 baseMonth,
                 currMonth,
                 AppState.selectedDims,
                 AppState.excludedDims,
                 AppState.customDimNames
             );
+            impactBaselineContext = readContext(AppState.impactBaselineDim);
+            // 影响基准自身有一期没有销量时，改用全局作为基准，否则影响没有意义
+            if (impactBaselineContext.base.avgMargin === null || impactBaselineContext.curr.avgMargin === null) {
+                impactBaselineContext = readContext(IMPACT_BASELINE_GLOBAL);
+            }
             globalEffects = calculateAttributionEffects(
                 dfLevel, baseMonth, currMonth, dim,
                 impactBaselineContext.curr.totalVol,
@@ -2553,6 +2693,7 @@ function triggerUpdate() {
             globalDisplayData,
             impactBaselineContext,
             isDrilled,
+            selfUndefinedReason: getSelfUndefinedReason(levelBase, levelCurr),
             drillInfo,
             levelAvgMarginBase: levelBase.avgMargin,
             levelAvgMarginCurr: levelCurr.avgMargin
@@ -2619,7 +2760,7 @@ function renderCharts() {
         if (lr.isDrilled && lr.drillInfo && lr.drillInfo.length > 0) {
             const info = document.createElement('div');
             info.className = 'drill-info-badge';
-            info.innerHTML = `📍 已筛选 ${lr.drillInfo.join(' → ')}`;
+            info.innerHTML = `📍 已筛选 ${escapeHTML(lr.drillInfo.join(' → '))}`;
             section.appendChild(info);
         }
 
@@ -2679,7 +2820,7 @@ function renderCharts() {
 
 // ==================== 归因总览 ====================
 function getLevelTotals(levelResult) {
-    const rows = levelResult?.displayData || [];
+    const rows = (levelResult?.selfUndefinedReason && levelResult.globalDisplayData) || levelResult?.displayData || [];
     const totalRow = rows[rows.length - 1];
     if (!totalRow || totalRow.Mix_Effect == null) return null;
     const items = rows.slice(0, -1);
@@ -2724,7 +2865,7 @@ function buildAttributionOverview(levelResults, dimNames = AppState.customDimNam
         const dimName = dimNames[lr.dim] || lr.dim;
         return `
             <tr data-overview-level="${level}" tabindex="0" role="link" aria-label="查看${escapeHTML(dimName)}维度贡献分析">
-                <th scope="row">${escapeHTML(dimName)}${lr.isDrilled ? '<span class="overview-filter-tag">已筛选</span>' : ''}</th>
+                <th scope="row">${escapeHTML(dimName)}${lr.isDrilled ? '<span class="overview-filter-tag">已筛选</span>' : ''}${lr.selfUndefinedReason && lr.globalDisplayData ? `<span class="overview-filter-tag">对${escapeHTML(lr.impactBaselineContext?.targetLabel || '全局')}影响</span>` : ''}</th>
                 <td class="${toneClass(totals.mix)}">${escapeHTML(formatContributionLabel(totals.mix, format))}</td>
                 <td class="${toneClass(totals.rate)}">${escapeHTML(formatContributionLabel(totals.rate, format))}</td>
                 <td><span class="overview-top-name">${escapeHTML(totals.topName || '—')}</span> <span class="${toneClass(totals.topValue)}">${escapeHTML(formatContributionLabel(totals.topValue, format))}</span></td>
@@ -2737,7 +2878,7 @@ function buildAttributionOverview(levelResults, dimNames = AppState.customDimNam
     section.innerHTML = `
         <div class="attribution-overview-head">
             <h2 id="attribution-overview-title">归因总览</h2>
-            <p>${escapeHTML(AppState.baseMonth || '基期')} → ${escapeHTML(AppState.currMonth || '当期')} · 按「${escapeHTML(firstDimName)}」拆分结构效应与费率效应</p>
+            <p>${escapeHTML(formatPeriodLabel(AppState.baseMonth) || '基期')} → ${escapeHTML(formatPeriodLabel(AppState.currMonth) || '当期')} · 按「${escapeHTML(firstDimName)}」拆分结构效应与费率效应</p>
         </div>
         <div class="attribution-bridge">
             <div class="bridge-step is-total">
@@ -2799,6 +2940,7 @@ function canUseGlobalImpactView(levelResult) {
 
 function getAttributionViewMode(level, levelResult) {
     if (!canUseGlobalImpactView(levelResult)) return ATTRIBUTION_VIEW_SELF;
+    if (levelResult.selfUndefinedReason) return ATTRIBUTION_VIEW_GLOBAL;
     return AppState.attributionViewModes[level] === ATTRIBUTION_VIEW_GLOBAL
         ? ATTRIBUTION_VIEW_GLOBAL
         : ATTRIBUTION_VIEW_SELF;
@@ -2810,7 +2952,7 @@ function buildChartLevelHeader(dimIcon, dimName, levelResult, level, activeMode)
 
     const title = document.createElement('h2');
     title.className = 'chart-level-title';
-    title.innerHTML = `${dimIcon} ${dimName}维度贡献分析`;
+    title.textContent = `${dimIcon} ${dimName}维度贡献分析`;
     header.appendChild(title);
 
     if (!canUseGlobalImpactView(levelResult)) return header;
@@ -2823,7 +2965,9 @@ function buildChartLevelHeader(dimIcon, dimName, levelResult, level, activeMode)
 
     const hint = document.createElement('div');
     hint.className = 'attribution-view-hint';
-    hint.textContent = '可切换两个分析视角';
+    hint.textContent = levelResult.selfUndefinedReason
+        ? `${levelResult.selfUndefinedReason}，无法拆分自身变动，已改看对${impactTargetLabel}的影响`
+        : '可切换两个分析视角';
     switcher.appendChild(hint);
 
     const options = document.createElement('div');
@@ -2854,6 +2998,7 @@ function buildChartLevelHeader(dimIcon, dimName, levelResult, level, activeMode)
         button.appendChild(buttonLabel);
         button.appendChild(buttonDescription);
         button.setAttribute('aria-pressed', activeMode === mode ? 'true' : 'false');
+        button.disabled = mode === ATTRIBUTION_VIEW_SELF && Boolean(levelResult.selfUndefinedReason);
         button.addEventListener('mousedown', (event) => {
             event.preventDefault();
         });
@@ -3068,7 +3213,7 @@ function renderWaterfallChart(containerId, effectsData, dimCol, title, baseMargi
         // 先负后正排序
         top10.sort((a, b) => a.Total_Contribution - b.Total_Contribution);
 
-        labels = [startLabel, ...top10.map(r => r[dimCol]), '其他', endLabel];
+        labels = [startLabel, ...top10.map(r => r[dimCol]), `其他（${otherRows.length} 项）`, endLabel];
         values = [baseMargin, ...top10.map(r => r.Total_Contribution), othersSum, 0];
         measures = ['absolute', ...Array(11).fill('relative'), 'total'];
         barMetas = [
@@ -3125,7 +3270,7 @@ function renderWaterfallChart(containerId, effectsData, dimCol, title, baseMargi
 
     // 变动金额注释
     const deltaVal = currMargin - baseMargin;
-    const pctChange = baseMargin !== 0 ? (deltaVal / baseMargin * 100) : 0;
+    const pctChange = baseMargin !== 0 ? (deltaVal / Math.abs(baseMargin) * 100) : 0;
     const deltaColor = deltaVal >= 0 ? '#788c5d' : '#d97757';
 
     const trace = {
@@ -3161,6 +3306,8 @@ function renderWaterfallChart(containerId, effectsData, dimCol, title, baseMargi
         plot_bgcolor: 'rgba(250, 249, 245, 0)',
         paper_bgcolor: 'rgba(250, 249, 245, 0)',
         xaxis: {
+            // 车型编码等纯数字名称也必须按分类排列，不能变成数值刻度
+            type: 'category',
             tickangle: labels.length <= 8 ? 0 : -25,
             automargin: true,
             tickfont: { size: 12, color: '#8a887f', family: PLOT_FONT_FAMILY },
@@ -3278,8 +3425,8 @@ function createWaterfallItemMeta(row, dimCol, dimName, unitMetricLabel, level, t
         weightBasePct,
         weightCurrPct,
         weightChangePct: weightCurrPct - weightBasePct,
-        unitBase: row.Margin_Unit_Base || 0,
-        unitCurr: row.Margin_Unit_Curr || 0,
+        unitBase: volBase ? row.Margin_Unit_Base : null,
+        unitCurr: volCurr ? row.Margin_Unit_Curr : null,
         drillable: level < AppState.drillOrder.length - 1
     };
 }
@@ -3312,8 +3459,8 @@ function createWaterfallOtherMeta(rows, dimCol, dimName, unitMetricLabel, totalV
         weightBasePct,
         weightCurrPct,
         weightChangePct: weightCurrPct - weightBasePct,
-        unitBase: volBase > 0 ? marginBase / volBase : 0,
-        unitCurr: volCurr > 0 ? marginCurr / volCurr : 0,
+        unitBase: volBase !== 0 ? marginBase / volBase : null,
+        unitCurr: volCurr !== 0 ? marginCurr / volCurr : null,
         drillable: false
     };
 }
@@ -3709,8 +3856,8 @@ function buildDetailTable(displayData, dimCol, dimName, isGlobal) {
         { label: '基期占比%', type: 'number', getValue: row => row.Weight_Base_Pct, format: formatPercent },
         { label: `当期${denominatorLabel}`, type: 'number', getValue: row => row.Vol_Curr, format: formatDenominator },
         { label: '当期占比%', type: 'number', getValue: row => row.Weight_Curr_Pct, format: formatPercent },
-        { label: `基期${unitMetricLabel}`, type: 'number', getValue: row => row.Margin_Unit_Base, format: formatDetailMetric },
-        { label: `当期${unitMetricLabel}`, type: 'number', getValue: row => row.Margin_Unit_Curr, format: formatDetailMetric },
+        { label: `基期${unitMetricLabel}`, type: 'number', getValue: row => row.Vol_Base ? row.Margin_Unit_Base : null, format: formatDetailMetric },
+        { label: `当期${unitMetricLabel}`, type: 'number', getValue: row => row.Vol_Curr ? row.Margin_Unit_Curr : null, format: formatDetailMetric },
         { label: isGlobal ? '结构效应（整体）' : '结构效应', type: 'number', effectKey: 'Mix_Effect', getValue: row => row.Mix_Effect, format: formatDetailSignedMetric },
         { label: isGlobal ? '费率效应（整体）' : '费率效应', type: 'number', effectKey: 'Rate_Effect', getValue: row => row.Rate_Effect, format: formatDetailSignedMetric },
         { label: isGlobal ? `对整体${unitMetricLabel}贡献` : '总贡献', type: 'number', effectKey: 'Total_Contribution', getValue: row => row.Total_Contribution, format: formatDetailSignedMetric }
@@ -4389,7 +4536,7 @@ function matchesDetailFilter(value, filter) {
         return filter.values.includes(getDetailTextValue(value));
     }
 
-    const numericValue = Number(value);
+    const numericValue = value == null ? NaN : Number(value);
     if (!Number.isFinite(numericValue)) return false;
 
     switch (filter.operator) {
@@ -4447,8 +4594,8 @@ function sortDetailRows(rowMetas, state) {
 
 function compareDetailValues(a, b, type) {
     if (type === 'number') {
-        const numA = Number(a);
-        const numB = Number(b);
+        const numA = a == null ? NaN : Number(a);
+        const numB = b == null ? NaN : Number(b);
         const validA = Number.isFinite(numA);
         const validB = Number.isFinite(numB);
         if (!validA && !validB) return 0;
@@ -4638,6 +4785,9 @@ function formatSignedMetricNumber(num) {
 
 if (typeof module !== 'undefined' && module.exports) {
     module.exports = {
+        decodeCsvText,
+        expandPerUnitMetrics,
+        formatPeriodLabel,
         getLevelTotals,
         formatContributionLabel,
         calculateGlobalMetrics,
