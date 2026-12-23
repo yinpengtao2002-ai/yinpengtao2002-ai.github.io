@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { createHash } from "node:crypto";
+import { withoutModelNav } from "../scripts/add-model-nav.mjs";
 import config from "../next.config.ts";
 import sitemap from "../src/app/sitemap.ts";
 import { financeModels } from "../src/lib/finance/modelRegistry.ts";
@@ -36,7 +37,9 @@ test("checkmi release contains matching assets, downloadable template and busine
   assert.equal(release.basePath, "/checkmi/");
   assert.match(release.sourceCommit, /^[a-f0-9]{40}$/);
   for (const file of release.files) {
-    const data = await readFile(new URL(`../public/checkmi/${file.file}`, import.meta.url));
+    const published = await readFile(new URL(`../public/checkmi/${file.file}`, import.meta.url));
+    // The site adds its model navigation to the upstream page.
+    const data = file.file === "index.html" ? Buffer.from(withoutModelNav(published.toString("utf8"))) : published;
     assert.equal(data.length, file.bytes);
     assert.equal(createHash("sha256").update(data).digest("hex"), file.sha256, file.file);
   }

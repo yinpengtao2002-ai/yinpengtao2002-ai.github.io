@@ -11,7 +11,9 @@ const playwright = require('playwright');
 async function openTarget(input) {
   if (/^https?:/.test(input)) return { url: input, close: async () => {} };
   const html = await fs.readFile(input.startsWith('file:') ? fileURLToPath(input) : resolve(input));
-  const server = http.createServer((_req, res) => {
+  const server = http.createServer((req, res) => {
+    // 网站的模型导航不在这里测，给它一个空脚本
+    if (req.url === '/model-nav.js') return void res.writeHead(200, { 'Content-Type': 'text/javascript' }).end();
     res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
     res.end(html);
   });

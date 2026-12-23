@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
+import { withoutModelNav } from "./add-model-nav.mjs";
 
 const origin = new URL(process.argv[2]);
 const release = JSON.parse(await readFile(new URL("../docs/checkmi-release.json", import.meta.url), "utf8"));
@@ -14,14 +15,15 @@ assert.equal(page.status, 200);
 assert.match(page.headers.get("content-type"), /text\/html/);
 assert.match(page.headers.get("x-robots-tag"), /noindex/);
 assert.match(page.headers.get("content-security-policy"), /connect-src 'self' https:/);
-const html = await page.text();
+const html = withoutModelNav(await page.text());
 assert.equal(createHash("sha256").update(html).digest("hex"), release.files.find((file) => file.file === "index.html").sha256);
 console.log("PASS /checkmi -> /checkmi/; standalone HTML and scoped headers match");
 
 for (const file of release.files) {
   const response = await request(`/checkmi/${file.file}`);
   assert.equal(response.status, 200, file.file);
-  const bytes = Buffer.from(await response.arrayBuffer());
+  const body = Buffer.from(await response.arrayBuffer());
+  const bytes = file.file === "index.html" ? Buffer.from(withoutModelNav(body.toString("utf8"))) : body;
   assert.equal(createHash("sha256").update(bytes).digest("hex"), file.sha256, file.file);
   console.log(`PASS /checkmi/${file.file} (${bytes.length} bytes)`);
 }

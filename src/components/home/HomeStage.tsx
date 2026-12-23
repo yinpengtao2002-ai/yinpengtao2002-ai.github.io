@@ -2,12 +2,13 @@
 
 import dynamic from "next/dynamic";
 import Link from "next/link";
-import { useEffect, useRef, type CSSProperties, type MouseEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode } from "react";
 import { siteConfig } from "@/lib/config/site";
 import { scrollToSection } from "@/lib/scroll";
 import { SITE_NAME_WITH_ZH } from "@/lib/site/config";
 import heroBall from "./stage/hero-ball.json";
 import heroPreview from "./stage/hero-preview.json";
+import StageNotice, { type StageNoticeReason } from "./StageNotice";
 import styles from "./HomeStage.module.css";
 
 const StagePreload = dynamic(() => import("./stage/Loader.js"));
@@ -69,6 +70,7 @@ function Scene({ id, poster, title, children }: { id?: string; poster: string; t
 
 export default function HomeStage() {
   const rootRef = useRef<HTMLDivElement>(null);
+  const [notice, setNotice] = useState<{ reason: StageNoticeReason; film: boolean }>();
 
   useEffect(() => {
     const root = rootRef.current;
@@ -77,13 +79,16 @@ export default function HomeStage() {
     let dispose: (() => void) | undefined;
     let retry = 0;
     let retriesLeft = 2;
+    let reason: StageNoticeReason = "slow";
     const stop = () => {
       dispose?.();
       dispose = undefined;
     };
     const showPosters = () => {
       stop();
-      if (!cancelled) root.dataset.stage = "failed";
+      if (cancelled) return;
+      root.dataset.stage = "failed";
+      setNotice({ reason, film: false });
     };
 
     // 没有显卡加速时放录好的动画；连视频也放不了就留在静态画面。
@@ -91,16 +96,17 @@ export default function HomeStage() {
       stop();
       const { canPlayFilm, mountHomeFilm } = await import("./stage/film.js");
       if (cancelled) return;
-      if (canPlayFilm()) dispose = mountHomeFilm(root, showPosters);
-      else showPosters();
+      if (!canPlayFilm()) return showPosters();
+      dispose = mountHomeFilm(root, showPosters);
+      setNotice({ reason, film: true });
     };
     // three.js 随 HTML 预加载（StagePreload），首屏文字出来之后才启动。
     const startScene = async () => {
       const { mountHomeStage } = await import("./stage/Loader.js");
       if (cancelled) return;
-      dispose = mountHomeStage(root, (reason: unknown) => {
+      dispose = mountHomeStage(root, (problem: unknown) => {
         stop();
-        if (reason !== "slow" && retriesLeft-- > 0) retry = window.setTimeout(() => startScene().catch(startFilm), 1200);
+        if (problem !== "slow" && retriesLeft-- > 0) retry = window.setTimeout(() => startScene().catch(startFilm), 1200);
         else startFilm().catch(showPosters);
       });
     };
@@ -110,7 +116,10 @@ export default function HomeStage() {
       // ?stage=3d 或 ?stage=film 可以指定版本，测试和录制用
       const forced = new URLSearchParams(window.location.search).get("stage");
       if (forced === "3d" || (forced !== "film" && hasGraphicsAcceleration())) await startScene().catch(startFilm);
-      else await startFilm();
+      else {
+        reason = "off";
+        await startFilm();
+      }
     };
     start().catch(showPosters);
 
@@ -137,6 +146,7 @@ export default function HomeStage() {
             <a key={item.id} href={`#${item.id}`} onClick={(event) => jumpTo(event, item.id)}>{item.label}</a>
           ))}
         </nav>
+        {notice && <StageNotice {...notice} />}
       </header>
       <div className={styles.tip} data-stage-tip aria-hidden="true" />
 

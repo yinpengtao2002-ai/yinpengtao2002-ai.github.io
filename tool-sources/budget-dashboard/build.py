@@ -39,6 +39,8 @@ def main():
         if page.count(marker) != 1:
             raise ValueError(f"页面模板需要一个 {marker} 标记")
         page = page.replace(marker, content)
+    # 网站的模型导航，和 scripts/add-model-nav.mjs 加的是同一行
+    page = page.replace("</head>", '<script src="/model-nav.js" defer data-auto></script>\n</head>', 1)
     target = TARGET
     temp = target.with_suffix(".html.tmp")
     temp.write_bytes(page.encode("utf-8"))

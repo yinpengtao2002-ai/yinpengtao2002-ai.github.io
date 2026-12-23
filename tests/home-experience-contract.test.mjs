@@ -117,6 +117,20 @@ test("computers without graphics acceleration get a recorded clip for every scre
   assert.doesNotMatch(stageFilm + stageShared, /from "three/);
 });
 
+test("the recorded version falls back to the still of the same screen and explains itself", async () => {
+  // 动画没下载完时放同一屏的静态画面；两者同是 2:1，切换时才不会有重影
+  assert.match(stageFilm, /ready\(still\)\) show\(still\)/);
+  const { default: sharp } = await import("sharp");
+  for (const name of ["hero", "car", "bridge", "charts", "goal", "contact", "more"]) {
+    const { width, height } = await sharp(new URL(`../public/images/home/stage/${name}.webp`, import.meta.url).pathname).metadata();
+    assert.equal(width / height, 2, name);
+  }
+  assert.match(homeStage, /<StageNotice/);
+  const notice = await readFile(new URL("../src/components/home/StageNotice.tsx", import.meta.url), "utf8");
+  assert.match(notice, /没开显卡加速/);
+  assert.match(notice, /data-nosnippet/);
+});
+
 test("contact screen reads Lucas contact details from site config", () => {
   assert.match(homeStage, /siteConfig\.links\?\.email/);
   assert.match(homeStage, /linkedin\.com\/in\/lucasyin2002/);

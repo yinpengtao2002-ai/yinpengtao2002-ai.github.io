@@ -15,9 +15,10 @@ const url = process.argv[2] ?? "http://127.0.0.1:3100/?stage=3d";
 
 await mkdir(OUT, { recursive: true });
 const browser = await chromium.launch({ channel: "chrome", args: ["--use-angle=metal", "--ignore-gpu-blocklist"] });
+// 电脑版和录好的动画同是 2:1，两者切换时画面对得上，也最接近浏览器窗口的比例。
 // 手机版只按高度构图，所以截宽一些，任何手机按高度铺满都和 3D 对得上。
 // 减少动态模式会让 3D 停在第 0 秒，也就是它亮相时的样子。
-for (const [suffix, width, height, scale, quality] of [["", 1600, 1000, 1.25, 80], ["-mobile", 640, 844, 2, 76]]) {
+for (const [suffix, width, height, scale, quality] of [["", 1600, 800, 1.25, 80], ["-mobile", 640, 844, 2, 76]]) {
   const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: scale, reducedMotion: "reduce" });
   await page.goto(url);
   await page.waitForSelector('[data-stage="on"]');

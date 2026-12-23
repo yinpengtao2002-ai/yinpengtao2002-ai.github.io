@@ -39,7 +39,7 @@ export function resetStage(root, sections) {
 export function hasGraphicsAcceleration() {
     // 手机和平板都有显卡，省掉一次试探；真建不起来时 HomeStage 会退回静态画面
     if (matchMedia("(hover: none) and (pointer: coarse)").matches) return true;
-    const gl = document.createElement("canvas").getContext("webgl2");
+    const gl = document.createElement("canvas").getContext("webgl2", { failIfMajorPerformanceCaveat: true });
     if (!gl) return false;
     const info = gl.getExtension("WEBGL_debug_renderer_info");
     const name = gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER);

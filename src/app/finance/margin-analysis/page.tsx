@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import ModelNav from "@/components/finance/ModelNav";
 import ToolBackButton from "@/components/finance/ToolBackButton";
 import JsonLd from "@/components/seo/JsonLd";
 import { financeModels } from "@/lib/finance/modelRegistry";
@@ -47,7 +48,7 @@ function ProjectDescription({ className = "" }: { className?: string }) {
 
 export default function MarginAnalysisPage() {
     return (
-        <div className="finance-tool-page-shell fixed inset-0 overflow-hidden">
+        <div className="finance-tool-page-shell fixed inset-0 left-[var(--model-nav-width,0px)] overflow-hidden">
             <JsonLd data={webApplicationJsonLd({ ...model, description: model.summary }, "BusinessApplication")} />
             <ProjectDescription className="sr-only" />
 
@@ -57,6 +58,7 @@ export default function MarginAnalysisPage() {
                 </div>
             </noscript>
 
+            <ModelNav />
             <ToolBackButton />
 
             <div className="absolute inset-0">

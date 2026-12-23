@@ -32,7 +32,8 @@
   touch-action: pan-y;
 }
 
-.canvas video {
+.canvas video,
+.canvas img {
   position: absolute;
   inset: 0;
   width: 100%;
@@ -76,6 +77,89 @@
 .nav a:hover {
   text-decoration: underline;
   text-underline-offset: 5px;
+}
+
+/* 看不到实时 3D 时说明原因。夹在名字和导航中间，不挡积木 */
+.notice {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  width: max-content;
+  max-width: calc(100vw - 2 * var(--stage-gutter) - 480px);
+  padding: 9px 8px 9px 18px;
+  border-radius: 12px;
+  background: #fffaf0;
+  color: #1b1a17;
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 1.6;
+  box-shadow: 0 6px 20px rgb(40 30 10 / 16%);
+  transform: translate(-50%, -8px);
+}
+
+.noticeLine {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.noticeLine p {
+  margin: 0 6px 0 0;
+}
+
+.notice button {
+  flex: none;
+  padding: 5px 9px;
+  border: 0;
+  border-radius: 7px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.notice button:hover {
+  background: #f0e7d3;
+}
+
+.notice button:focus-visible {
+  outline: 2px solid currentColor;
+}
+
+.noticeSteps {
+  margin: 8px 10px 6px 0;
+  padding: 10px 0 0;
+  border-top: 1px solid #e6dcc6;
+}
+
+.noticeSteps ol {
+  margin: 0;
+  padding-left: 1.4em;
+  list-style: decimal;
+}
+
+.noticeSteps p {
+  margin: 6px 0 0;
+  max-width: 38em;
+  color: #5d574b;
+}
+
+.noticeSteps code {
+  padding: 2px 6px;
+  border-radius: 5px;
+  background: #f0e7d3;
+  font-family: ui-monospace, Menlo, Consolas, monospace;
+  font-size: 13px;
+  user-select: all;
+}
+
+@media (max-width: 1180px) {
+  .notice {
+    top: 44px;
+    max-width: calc(100vw - 2 * var(--stage-gutter));
+  }
 }
 
 .tip {
@@ -282,6 +366,17 @@
 
   .tip {
     font-size: 13px;
+  }
+
+  .notice {
+    padding-left: 14px;
+    width: 100%;
+    max-width: none;
+    font-size: 13px;
+  }
+
+  .noticeLine p {
+    flex: 1;
   }
 
   .nav {

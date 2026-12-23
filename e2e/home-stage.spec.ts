@@ -59,9 +59,20 @@ test("without graphics acceleration the homepage does not run live 3D", async ({
   const film = await page.evaluate(() => document.createElement("video").canPlayType('video/mp4; codecs="avc1.640020"') !== "");
   await expect(stage).toHaveAttribute("data-stage", film ? "on" : "failed", { timeout: 20_000 });
   await expect(page.locator("[data-stage-canvas] canvas")).toHaveCount(0);
+  const notice = page.getByRole("complementary", { name: "画面说明" });
+  await expect(notice).toContainText("没开显卡加速");
+  await notice.getByRole("button", { name: "怎么打开" }).click();
+  await expect(notice).toContainText("重启浏览器");
+  await notice.getByRole("button", { name: "关闭提示" }).click();
+  await expect(notice).toHaveCount(0);
   if (film) await expect(page.locator("[data-stage-canvas] video").first()).toHaveCSS("opacity", "1");
   else await expect(page.locator("#home picture")).toHaveCSS("opacity", "1");
   expect(scripts).toEqual([]);
+});
+
+test("with graphics acceleration there is no notice", async ({ page }) => {
+  await openStage(page);
+  await expect(page.locator("[data-stage-notice]")).toHaveCount(0);
 });
 
 test.describe("without scripts", () => {

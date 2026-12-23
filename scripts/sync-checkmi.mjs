@@ -2,6 +2,7 @@ import { copyFile, mkdir, readFile, readdir, stat, unlink, writeFile } from "nod
 import { createHash } from "node:crypto";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { addModelNav } from "./add-model-nav.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const [buildArg, sourceCommit] = process.argv.slice(2);
@@ -52,6 +53,8 @@ for (const name of await readdir(assetDirectory)) {
   if (!target.startsWith(assetDirectory + path.sep)) throw new Error("Obsolete asset path outside /checkmi/assets");
   if ((await stat(target)).isFile()) await unlink(target);
 }
+// The release file records the upstream page; the site adds its model navigation on top.
+await addModelNav();
 await mkdir(path.join(root, "docs"), { recursive: true });
 await writeFile(path.join(root, "docs/checkmi-release.json"), JSON.stringify({
   source: "BC economics dashboard",
