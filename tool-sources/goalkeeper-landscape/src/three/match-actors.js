@@ -233,7 +233,7 @@ export function createMatchActors(scene, { lean = false } = {}) {
       return;
     }
     arrowGroup.visible = true;
-    const key = [aim.yaw.toFixed(3), aim.loft.toFixed(3), (aim.power || 0).toFixed(2), aim.phase].join(":");
+    const key = [aim.yaw.toFixed(3), aim.loft.toFixed(3), (aim.power || 0).toFixed(2), (aim.curl || 0).toFixed(2), aim.phase].join(":");
     if (key === arrowKey) return;
     arrowKey = key;
     const intent = aimToIntent(aim);
@@ -245,10 +245,14 @@ export function createMatchActors(scene, { lean = false } = {}) {
     const start = new THREE.Vector3(SPOT.x + dirX * 0.35, 0.03, SPOT.z + dirZ * 0.35);
     const end = new THREE.Vector3(SPOT.x + dirX * length, 0.03 + rise, SPOT.z + dirZ * length);
     const ctrl = new THREE.Vector3(SPOT.x + dirX * length * 0.62, 0.03, SPOT.z + dirZ * length * 0.62);
-    const curve = new THREE.QuadraticBezierCurve3(start, ctrl, end);
+    const line = new THREE.QuadraticBezierCurve3(start, ctrl, end);
     const power = clamp(aim.power || 0, 0, 1);
     const width = 0.13 + power * 0.08;
     const side = new THREE.Vector3(dirZ, 0, -dirX);
+    // The whole flight in miniature: out to one side and back onto the line.
+    const curve = new THREE.Curve();
+    curve.getPoint = (t, target = new THREE.Vector3()) =>
+      line.getPoint(t, target).addScaledVector(side, -4 * 0.62 * (aim.curl || 0) * t * (1 - t));
     function ribbon(w, steps = 32) {
       const pos = [];
       const col = [];

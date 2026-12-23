@@ -331,6 +331,18 @@ function containScoredBallInGoal(position, velocity, radius, retainFront = true)
   };
 }
 
+// The back of the net from outside: a ball that comes back off the boards drops
+// down behind the goal instead of passing through it.
+export function stopBehindNet(previous, position, velocity, radius) {
+  const rear = GOAL_CAGE_POINTS.rearBottomLeft.z + radius;
+  if (velocity.z >= 0 || previous.z < rear - 0.004 || position.z >= rear) return null;
+  if (Math.abs(position.x) > GOAL_NET_GEOMETRY.rearHalfWidth || position.y > GOAL_NET_GEOMETRY.rearHeight) return null;
+  return {
+    position: { ...position, z: rear },
+    velocity: { x: velocity.x * 0.5, y: velocity.y * 0.6, z: -velocity.z * 0.12 },
+  };
+}
+
 export function resolveGoalNetCollision(state, dt = 1 / 60) {
   var radius = Math.max(0.01, state.radius || 0.11);
   var position = { ...state.position };

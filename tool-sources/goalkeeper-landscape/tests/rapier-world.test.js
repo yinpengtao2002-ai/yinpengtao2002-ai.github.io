@@ -126,7 +126,7 @@ describe("Rapier goalkeeper world", () => {
       world.launchShot({
         origin: { ...target, z: 2.35 },
         target: { ...target, z: 4.65 },
-        velocity: { x: 0, y: 0, z: 28.5 },
+        velocity: { x: 0, y: 0, z: 46 }, // far too hard to hold
         angularVelocity: { x: 0, y: 10, z: 0 },
         curveForce: { x: 0, y: 0, z: 0 },
         radius: 0.11,
@@ -903,5 +903,27 @@ describe("Rapier goalkeeper world", () => {
     expect(ball.lastContact?.type).toBe("wide");
 
     world.dispose();
+  });
+
+  it("keeps a ball that would only come straight back off the gloves", async () => {
+    const meet = async (dx, dy, speed, swipe = 0) => {
+      const world = await createRapierGoalkeeperWorld();
+      world.setGloveTarget({ x: 2 - swipe * 0.2, y: 1.2, z: 3.15 });
+      world.step(1 / 60);
+      world.launchShot({ origin: { x: 2 + dx, y: 1.2 + dy, z: 3.15 - speed * 0.2 }, velocity: { x: 0, y: 0.98, z: speed }, radius: 0.11 });
+      for (let i = 1; i <= 60 && !world.getBallState().lastContact; i++) {
+        world.setGloveTarget({ x: 2 + Math.min(0.1, i / 120 - 0.2) * swipe, y: 1.2, z: 3.15 });
+        world.step(1 / 120);
+      }
+      const type = world.getBallState().lastContact?.type;
+      world.dispose();
+      return type;
+    };
+    // Square behind it he holds on, also when he is a hand's width off.
+    for (const dx of [-0.1, 0, 0.1]) for (const speed of [18, 24, 27]) expect(await meet(dx, 0.02, speed)).toBe("catch");
+    // Off the fingertips, or swung at, a hard ball is still only parried.
+    expect(await meet(0.34, 0, 25)).toBe("glove");
+    expect(await meet(-0.34, 0, 25)).toBe("glove");
+    expect(await meet(0, 0, 25, 24)).toBe("glove");
   });
 });

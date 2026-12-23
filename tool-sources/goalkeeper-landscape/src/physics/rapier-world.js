@@ -4,6 +4,7 @@ import { AvatarKeeperBody } from "./avatar-keeper-body.js";
 import { holdMargin } from "../game/ball-difficulty.js";
 import { SHOT_3D } from "../game/shot-3d-director.js";
 import { getGloveColliderLayout } from "../config/glove-anatomy.js";
+import { BOARDS, BOARD_BOUNCE, BOARD_DEPTH, BOARD_HEIGHT } from "../config/boards.js";
 import { GLOVE_3D } from "../input/glove-controller.js";
 import { clamp, dot3, length3, normalize3, subtract3 } from "../math/vector.js";
 import {
@@ -11,6 +12,7 @@ import {
   GOAL_FRAME_SEGMENTS,
   GOAL_NET_GEOMETRY,
   resolveGoalNetCollision,
+  stopBehindNet,
 } from "./goal-net-geometry.js";
 
 export const RAPIER_GOAL = {
@@ -275,6 +277,7 @@ class RapierGoalkeeperWorld {
     this.createGloves();
     this.createGoalColliders();
     this.createFieldColliders();
+    this.createBoardColliders();
   }
 
   createGloves() {
@@ -347,11 +350,40 @@ class RapierGoalkeeperWorld {
   }
 
   createFieldColliders() {
-    var body = this.world.createRigidBody(this.R.RigidBodyDesc.fixed().setTranslation(0, -0.055, -8.5));
+    // All the way out past the boards and under the front rows of the stands.
+    var body = this.world.createRigidBody(this.R.RigidBodyDesc.fixed().setTranslation(0, -0.25, -40));
     this.fieldCollider = this.world.createCollider(
-      this.R.ColliderDesc.cuboid(9.5, 0.055, 18.5).setRestitution(0.16).setFriction(0.88),
+      this.R.ColliderDesc.cuboid(48, 0.25, 72).setRestitution(0.16).setFriction(0.88),
       body,
     );
+  }
+
+  createBoardColliders() {
+    this.boardColliders = new Set();
+    const fixed = (desc, x, y, z) => {
+      const body = this.world.createRigidBody(this.R.RigidBodyDesc.fixed().setTranslation(x, y, z));
+      return this.world.createCollider(desc, body);
+    };
+    for (const board of BOARDS) {
+      const desc = this.R.ColliderDesc.cuboid(board.length / 2, BOARD_HEIGHT / 2, BOARD_DEPTH / 2)
+        .setRotation({ x: 0, y: Math.sin(board.yaw / 2), z: 0, w: Math.cos(board.yaw / 2) })
+        .setRestitution(BOARD_BOUNCE)
+        .setRestitutionCombineRule(this.R.CoefficientCombineRule.Max)
+        .setFriction(0.3);
+      this.boardColliders.add(fixed(desc, board.x, BOARD_HEIGHT / 2, board.z).handle);
+    }
+    // The lower tier behind the goal (stadium.js): a ball blazed over the boards
+    // ends up among the crowd, not underneath it.
+    const front = 17.5, depth = 14, low = 1.2, rise = 9.2; // up to the seats
+    const slope = Math.atan2(rise, depth);
+    const half = 0.5;
+    const tier = this.R.ColliderDesc.cuboid(43, half, Math.hypot(depth, rise) / 2)
+      .setRotation({ x: Math.sin(-slope / 2), y: 0, z: 0, w: Math.cos(-slope / 2) })
+      .setRestitution(0.1)
+      .setRestitutionCombineRule(this.R.CoefficientCombineRule.Min)
+      .setFriction(1);
+    fixed(tier, 0, low + rise / 2 - half * Math.cos(slope), front + depth / 2 + half * Math.sin(slope));
+    fixed(this.R.ColliderDesc.cuboid(43, low / 2, 0.2).setRestitution(0.2), 0, low / 2, front + 0.2);
   }
 
   dispose() {
@@ -362,6 +394,7 @@ class RapierGoalkeeperWorld {
     this.stepRemainder = 0;
     this.goalEntry = null;
     this.lastFrameTime = -Infinity;
+    this.boardContact = null;
     this.stoppedFor = 0;
     if (this.ballBody) {
       this.world.removeRigidBody(this.ballBody);
@@ -578,7 +611,25 @@ class RapierGoalkeeperWorld {
       this.ballBody.setSoftCcdPrediction(this.ballRadius * .8);
     }
     this.resolveNetContact(previousPosition || this.previousBallPosition, dt);
+    this.resolveBoardContact(previousPosition || this.previousBallPosition, previousVelocity);
     this.previousBallPosition = vector(this.ballBody.translation());
+  }
+
+  resolveBoardContact(previousPosition, previousVelocity) {
+    if (!previousPosition || this.outcome === "goal") return;
+    const position = vector(this.ballBody.translation());
+    if (position.z < 5 && position.z > -90 && Math.abs(position.x) < 20) return;
+    const net = stopBehindNet(previousPosition, position, this.ballBody.linvel(), this.ballRadius);
+    if (net) {
+      this.ballBody.setTranslation(net.position, true);
+      this.ballBody.setLinvel(net.velocity, true);
+    }
+    this.world.contactPairsWith(this.ballCollider, (other) => {
+      if (!this.boardColliders.has(other.handle)) return;
+      const speed = length3(subtract3(previousVelocity, vector(this.ballBody.linvel())));
+      if (speed < 1.5 || this.time - (this.boardContact?.time ?? -1) < 0.15) return;
+      this.boardContact = { eventId: this.nextContactEventId(), time: this.time, speed };
+    });
   }
 
   resolveNetContact(previousPosition, dt) {
@@ -683,7 +734,14 @@ class RapierGoalkeeperWorld {
     var catchQuality = clamp(1 - pocketPlanarDistance / Math.max(0.01, catchWindow), 0, 1) * clamp(1 - gloveSwipeSpeed / 18, 0.35, 1);
     if (easy) catchQuality = Math.max(catchQuality, clamp(1 - pocketPlanarDistance / 0.6, 0.4, 1));
 
-    if ((easy || (!best.assisted && catchQuality > 0.58)) && Math.abs(pocketDelta.z) <= this.ballRadius + (easy ? 0.2 : 0.13)) {
+    // Square behind the ball: it would only come straight back off the palms, so
+    // he keeps it. The harder the shot, the squarer the gloves have to be.
+    var parry = this.getParry(best, normal, ballVelocity, incomingSpeed, gloveSwipeSpeed, rawGloveSpeed, pocketDelta);
+    var square = gloveSwipeSpeed < 16 && Math.abs(pocketDelta.y) < 0.24 && parry.nextVelocity.z < 0 &&
+      Math.abs(parry.nextVelocity.x) < -parry.nextVelocity.z * clamp(1 + margin * 0.06, 0.3, 1.1);
+    if (square) catchQuality = Math.max(catchQuality, 0.6);
+
+    if ((easy || square || (!best.assisted && catchQuality > 0.58)) && Math.abs(pocketDelta.z) <= this.ballRadius + (easy || square ? 0.2 : 0.13)) {
       var catchPosition = {
         x: pocketClosest.point.x,
         y: pocketClosest.point.y,
@@ -716,49 +774,7 @@ class RapierGoalkeeperWorld {
       return;
     }
 
-    var useCurrentGloveVelocity = rawGloveSpeed > 1;
-    var sourceGloveVelocity = useCurrentGloveVelocity ? this.gloveVelocity : this.gloveSwipeVelocity;
-    var sourceGloveSpeed = Math.hypot(sourceGloveVelocity.x, sourceGloveVelocity.y);
-    var gloveVelocityScale = sourceGloveSpeed > gloveSwipeSpeed && sourceGloveSpeed > 0
-      ? gloveSwipeSpeed / sourceGloveSpeed
-      : 1;
-    var effectiveGloveVelocity = {
-      x: sourceGloveVelocity.x * gloveVelocityScale,
-      y: sourceGloveVelocity.y * gloveVelocityScale,
-      z: sourceGloveVelocity.z,
-    };
-    var swipeFactor = clamp((gloveSwipeSpeed - 6) / 18, 0, 1);
-    var softBlockSpeed = clamp(incomingSpeed * 0.25 + 0.9, 5.6, 9.8);
-    var slapSpeed = Math.min(14, gloveSwipeSpeed * 0.62) * swipeFactor;
-    var lateralPush = 0.75 + gloveSwipeSpeed * (0.035 + swipeFactor * 0.045);
-    var pocketOffsetFactor = clamp(Math.abs(pocketDelta.x) / 0.32, 0, 1);
-    var brushThroughFactor = best.assisted
-      ? 0
-      : clamp((Math.abs(pocketDelta.x) - 0.29) / 0.16, 0, 1) * (1 - swipeFactor * 0.72);
-    var sideDirection =
-      swipeFactor > 0.25 && Math.abs(effectiveGloveVelocity.x) > 1
-        ? Math.sign(effectiveGloveVelocity.x)
-        : Math.sign(pocketDelta.x || normal.x || 1);
-    var sideParry =
-      sideDirection * (pocketOffsetFactor * (3.6 + incomingSpeed * 0.05) + swipeFactor * Math.min(2.6, gloveSwipeSpeed * 0.075));
-    var awaySpeed = clamp(softBlockSpeed * (0.5 - pocketOffsetFactor * 0.24) + slapSpeed * (0.24 + swipeFactor * 0.06), 1.2, 7.6);
-    var throughSpeed = incomingSpeed * (0.22 + brushThroughFactor * 0.34);
-    var nextZ = best.assisted ? -Math.max(4.8, awaySpeed) : brushThroughFactor > 0.34 ? throughSpeed : -awaySpeed;
-    var downwardPunch = 0.08 + incomingSpeed * 0.004 + slapSpeed * 0.006;
-    var cushionedLift = incomingSpeed * 0.035 + slapSpeed * 0.055;
-    var riseSpeed = Math.min(34, Math.max(Math.max(0, effectiveGloveVelocity.y), this.gloveRiseMemory));
-    var upwardPalm = riseSpeed * (0.08 + swipeFactor * 0.09);
-    var nextVelocity = {
-      x: ballVelocity.x * 0.18 + normal.x * lateralPush + effectiveGloveVelocity.x * (0.04 + swipeFactor * 0.1) + sideParry,
-      y:
-        ballVelocity.y * 0.12 +
-        normal.y * lateralPush * 0.35 +
-        effectiveGloveVelocity.y * (0.04 + swipeFactor * 0.08) +
-        cushionedLift +
-        upwardPalm -
-        downwardPunch,
-      z: nextZ,
-    };
+    var { nextVelocity, nextZ, softBlockSpeed, slapSpeed, sideParry, swipeFactor, effectiveGloveVelocity, useCurrentGloveVelocity } = parry;
     var contactStrength = softBlockSpeed + slapSpeed + Math.abs(sideParry) * 0.6 + gloveSwipeSpeed * (0.18 + swipeFactor * 1.25);
 
     var correctionZ = nextZ > 0 ? Math.abs(normal.z) * (best.limit + 0.012) : normal.z * (best.limit + 0.01);
@@ -834,6 +850,54 @@ class RapierGoalkeeperWorld {
       slapSpeed: slapSpeed,
       assisted: Boolean(best.assisted),
     };
+  }
+
+  // How the ball leaves the gloves when it is not held.
+  getParry(best, normal, ballVelocity, incomingSpeed, gloveSwipeSpeed, rawGloveSpeed, pocketDelta) {
+    var useCurrentGloveVelocity = rawGloveSpeed > 1;
+    var sourceGloveVelocity = useCurrentGloveVelocity ? this.gloveVelocity : this.gloveSwipeVelocity;
+    var sourceGloveSpeed = Math.hypot(sourceGloveVelocity.x, sourceGloveVelocity.y);
+    var gloveVelocityScale = sourceGloveSpeed > gloveSwipeSpeed && sourceGloveSpeed > 0
+      ? gloveSwipeSpeed / sourceGloveSpeed
+      : 1;
+    var effectiveGloveVelocity = {
+      x: sourceGloveVelocity.x * gloveVelocityScale,
+      y: sourceGloveVelocity.y * gloveVelocityScale,
+      z: sourceGloveVelocity.z,
+    };
+    var swipeFactor = clamp((gloveSwipeSpeed - 6) / 18, 0, 1);
+    var softBlockSpeed = clamp(incomingSpeed * 0.25 + 0.9, 5.6, 9.8);
+    var slapSpeed = Math.min(14, gloveSwipeSpeed * 0.62) * swipeFactor;
+    var lateralPush = 0.75 + gloveSwipeSpeed * (0.035 + swipeFactor * 0.045);
+    var pocketOffsetFactor = clamp(Math.abs(pocketDelta.x) / 0.32, 0, 1);
+    var brushThroughFactor = best.assisted
+      ? 0
+      : clamp((Math.abs(pocketDelta.x) - 0.29) / 0.16, 0, 1) * (1 - swipeFactor * 0.72);
+    var sideDirection =
+      swipeFactor > 0.25 && Math.abs(effectiveGloveVelocity.x) > 1
+        ? Math.sign(effectiveGloveVelocity.x)
+        : Math.sign(pocketDelta.x || normal.x || 1);
+    var sideParry =
+      sideDirection * (pocketOffsetFactor * (3.6 + incomingSpeed * 0.05) + swipeFactor * Math.min(2.6, gloveSwipeSpeed * 0.075));
+    var awaySpeed = clamp(softBlockSpeed * (0.5 - pocketOffsetFactor * 0.24) + slapSpeed * (0.24 + swipeFactor * 0.06), 1.2, 7.6);
+    var throughSpeed = incomingSpeed * (0.22 + brushThroughFactor * 0.34);
+    var nextZ = best.assisted ? -Math.max(4.8, awaySpeed) : brushThroughFactor > 0.34 ? throughSpeed : -awaySpeed;
+    var downwardPunch = 0.08 + incomingSpeed * 0.004 + slapSpeed * 0.006;
+    var cushionedLift = incomingSpeed * 0.035 + slapSpeed * 0.055;
+    var riseSpeed = Math.min(34, Math.max(Math.max(0, effectiveGloveVelocity.y), this.gloveRiseMemory));
+    var upwardPalm = riseSpeed * (0.08 + swipeFactor * 0.09);
+    var nextVelocity = {
+      x: ballVelocity.x * 0.18 + normal.x * lateralPush + effectiveGloveVelocity.x * (0.04 + swipeFactor * 0.1) + sideParry,
+      y:
+        ballVelocity.y * 0.12 +
+        normal.y * lateralPush * 0.35 +
+        effectiveGloveVelocity.y * (0.04 + swipeFactor * 0.08) +
+        cushionedLift +
+        upwardPalm -
+        downwardPunch,
+      z: nextZ,
+    };
+    return { nextVelocity, nextZ, softBlockSpeed, slapSpeed, sideParry, swipeFactor, effectiveGloveVelocity, useCurrentGloveVelocity };
   }
 
   resolveGoalOrSave(previousPosition) {
@@ -998,6 +1062,7 @@ class RapierGoalkeeperWorld {
       radius: this.ballRadius,
       lastContact: this.lastContact,
       netContact: this.netContact,
+      boardContact: this.boardContact,
     };
   }
 

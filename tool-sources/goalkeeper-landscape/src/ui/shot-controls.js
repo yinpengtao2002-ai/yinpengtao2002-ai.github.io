@@ -1,10 +1,15 @@
 // FIFA / eFootball style penalty controls: a direction stick (or arrow keys),
 // a hold-to-charge power meter and a timing ring for the strike. There is no
 // way to pick a point on the goal: the stick sets direction and loft only.
+// Once the power is charging, left and right bend the shot instead: arrow keys
+// on a keyboard, sliding the thumb on the strike button on a touch screen.
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
-export const DEFAULT_AIM = Object.freeze({ yaw: 0, loft: 0.32 });
+export const DEFAULT_AIM = Object.freeze({ yaw: 0, loft: 0.32, curl: 0 });
+
+const CURL_SLIDE = 78; // px of thumb travel for a full bend
+const CURL_SLACK = 7;
 
 function createDetachedShotControls() {
   const aim = { ...DEFAULT_AIM };
@@ -13,9 +18,10 @@ function createDetachedShotControls() {
     root: null,
     onPress: noop,
     onRelease: noop,
-    getAim: () => ({ yaw: -aim.yaw, loft: aim.loft }),
+    getAim: () => ({ yaw: -aim.yaw, loft: aim.loft, curl: -aim.curl }),
     resetAim: noop,
     setPhase: noop,
+    setCharging: noop,
     setPower: noop,
     setTiming: noop,
     flash: noop,
@@ -40,6 +46,7 @@ export function createShotControls(stage, documentRef = globalThis.document, win
       <span class="shot-stick-label">方向</span>
     </div>
     <div class="shot-power">
+      <div class="shot-curl" aria-hidden="true"><i>弧线</i><span class="shot-curl-track"><span class="shot-curl-fill"></span></span></div>
       <div class="shot-power-meter" aria-hidden="true">
         <span class="shot-power-zone is-weak">弱</span>
         <span class="shot-power-zone is-sweet"></span>
@@ -53,7 +60,7 @@ export function createShotControls(stage, documentRef = globalThis.document, win
         <small>按住蓄力</small>
       </button>
     </div>
-    <div class="shot-keys" aria-hidden="true"><kbd>←</kbd><kbd>→</kbd> 方向 · <kbd>↑</kbd><kbd>↓</kbd> 高度 · <kbd>空格</kbd> 蓄力</div>
+    <div class="shot-keys" aria-hidden="true"><kbd>←</kbd><kbd>→</kbd> <b class="shot-keys-aim">方向</b><b class="shot-keys-curl">弧线</b> · <kbd>↑</kbd><kbd>↓</kbd> 高度 · <kbd>空格</kbd> <b class="shot-keys-space">蓄力</b></div>
     <div class="shot-callout" aria-live="polite"></div>
   `;
   stage.appendChild(root);
@@ -66,9 +73,14 @@ export function createShotControls(stage, documentRef = globalThis.document, win
   const timingRing = root.querySelector(".shot-timing-ring");
   const callout = root.querySelector(".shot-callout");
   const smallLabel = button.querySelector("small");
+  const curlFill = root.querySelector(".shot-curl-fill");
+  const spaceLabel = root.querySelector(".shot-keys-space");
 
   const aim = { ...DEFAULT_AIM };
   const keys = new Set();
+  const curlKeys = new Set();
+  let curling = false;
+  let slide = null;
   let stickPointer = null;
   let powerPointer = null;
   let enabled = false;
@@ -83,13 +95,31 @@ export function createShotControls(stage, documentRef = globalThis.document, win
     stick.setAttribute("aria-valuetext", `左右 ${Math.round(aim.yaw * 100)}，高度 ${Math.round(aim.loft * 100)}`);
   }
 
+  function renderCurl() {
+    curlFill.style.transform = `scaleX(${aim.curl.toFixed(3)})`;
+    root.classList.toggle("is-curled", Math.abs(aim.curl) > 0.02);
+  }
+
+  // From here on left and right bend the ball; a key still held keeps aiming.
+  function setCurling(on) {
+    curling = on;
+    curlKeys.clear();
+    root.classList.toggle("is-curling", on);
+    spaceLabel.textContent = on ? "松开起跑" : "蓄力";
+  }
+
+  // Screen-right and screen-down as the player sees them, also when the page
+  // is turned on its side for a phone held upright.
+  function onScreen(dx, dy) {
+    return stage.dataset?.mobileLandscape === "forced" ? [dy, -dx] : [dx, dy];
+  }
+
   function setFromStick(event) {
     const rect = ring.getBoundingClientRect();
     const cx = rect.left + rect.width / 2;
     const cy = rect.top + rect.height / 2;
     const r = rect.width * 0.34;
-    let dx = (event.clientX - cx) / r;
-    let dy = (event.clientY - cy) / r;
+    let [dx, dy] = onScreen((event.clientX - cx) / r, (event.clientY - cy) / r);
     const m = Math.hypot(dx, dy);
     if (m > 1) {
       dx /= m;
@@ -126,7 +156,16 @@ export function createShotControls(stage, documentRef = globalThis.document, win
     powerPointer = event.pointerId;
     button.setPointerCapture?.(event.pointerId);
     button.classList.add("is-pressed");
+    slide = { x: event.clientX, y: event.clientY, curl: aim.curl, moved: false };
     handlers.press?.("pointer");
+  }
+  function onPowerMove(event) {
+    if (event.pointerId !== powerPointer || !slide || !curling || !enabled) return;
+    const [dx] = onScreen(event.clientX - slide.x, event.clientY - slide.y);
+    if (!slide.moved && Math.abs(dx) < CURL_SLACK) return;
+    slide.moved = true;
+    aim.curl = clamp(slide.curl + (dx - Math.sign(dx) * CURL_SLACK) / CURL_SLIDE, -1, 1);
+    renderCurl();
   }
   function onPowerUp(event) {
     if (event.pointerId !== powerPointer) return;
@@ -150,7 +189,8 @@ export function createShotControls(stage, documentRef = globalThis.document, win
       }
       return;
     }
-    keys.add(code);
+    if (keys.has(code)) return;
+    (curling && (KEY_LEFT.includes(code) || KEY_RIGHT.includes(code)) ? curlKeys : keys).add(code);
   }
   function onKeyUp(event) {
     const code = event.code;
@@ -160,6 +200,7 @@ export function createShotControls(stage, documentRef = globalThis.document, win
       return;
     }
     keys.delete(code);
+    curlKeys.delete(code);
   }
 
   stick.addEventListener("pointerdown", onStickDown);
@@ -167,6 +208,7 @@ export function createShotControls(stage, documentRef = globalThis.document, win
   stick.addEventListener("pointerup", onStickUp);
   stick.addEventListener("pointercancel", onStickUp);
   button.addEventListener("pointerdown", onPowerDown);
+  button.addEventListener("pointermove", onPowerMove);
   button.addEventListener("pointerup", onPowerUp);
   button.addEventListener("pointercancel", onPowerUp);
   button.addEventListener("contextmenu", (e) => e.preventDefault());
@@ -176,6 +218,11 @@ export function createShotControls(stage, documentRef = globalThis.document, win
   function tick(dt) {
     calloutTimer = Math.max(0, calloutTimer - dt);
     if (!calloutTimer) callout.classList.remove("is-visible");
+    if (enabled && curlKeys.size) {
+      const turn = (KEY_RIGHT.some((k) => curlKeys.has(k)) ? 1 : 0) - (KEY_LEFT.some((k) => curlKeys.has(k)) ? 1 : 0);
+      aim.curl = clamp(aim.curl + turn * 2.2 * dt, -1, 1);
+      renderCurl();
+    }
     if (!enabled || !keys.size) return;
     const rate = 1.25 * dt;
     if (KEY_LEFT.some((k) => keys.has(k))) aim.yaw = clamp(aim.yaw - rate, -1, 1);
@@ -196,23 +243,34 @@ export function createShotControls(stage, documentRef = globalThis.document, win
     getAim() {
       // The stick is drawn from the player's view behind the ball: screen-right
       // is the goal's right side, which is world -X.
-      return { yaw: -aim.yaw, loft: aim.loft };
+      return { yaw: -aim.yaw, loft: aim.loft, curl: -aim.curl };
     },
     resetAim() {
       aim.yaw = DEFAULT_AIM.yaw;
       aim.loft = DEFAULT_AIM.loft;
+      aim.curl = DEFAULT_AIM.curl;
+      setCurling(false);
       renderKnob();
+      renderCurl();
+    },
+    setCharging(on) {
+      setCurling(on);
+      if (!on) aim.curl = 0;
+      smallLabel.textContent = on ? "左右滑加弧线" : "按住蓄力";
+      renderCurl();
     },
     setPhase(phase) {
       enabled = phase === "aim" || phase === "runup";
       root.dataset.phase = phase;
       if (!enabled) {
         keys.clear();
+        setCurling(false);
         stickPointer = null;
         powerPointer = null;
         button.classList.remove("is-pressed");
         stick.classList.remove("is-active");
       }
+      if (phase === "runup") spaceLabel.textContent = "触球时再按";
       smallLabel.textContent = phase === "runup" ? "看准时机再按" : "按住蓄力";
       renderKnob();
     },

@@ -4,7 +4,7 @@ import { goalkeeperLandscapeContent } from "@/lib/data/thinkingLabContent";
 import { dateUpdateMeta, webApplicationJsonLd } from "@/lib/site/structuredData";
 import GoalkeeperLandscapeRuntime, { GOALKEEPER_SCRIPT_SRC } from "./GoalkeeperLandscapeRuntime";
 
-const GOALKEEPER_STYLESHEET_HREF = "/tools/goalkeeper-landscape/assets/index-hl15NJzY.css";
+const GOALKEEPER_STYLESHEET_HREF = "/tools/goalkeeper-landscape/assets/index-BW7Th9dj.css";
 
 export const metadata: Metadata = {
   title: "守门挑战",
@@ -164,7 +164,7 @@ export default function GoalkeeperLandscapePage() {
                 <h1 id="startTitle">点球大战</h1>
                 <div className="start-rules" aria-label="比赛规则">
                   <span id="startRuleA">五轮对决</span>
-                  <span id="startRuleB">方向+力度射门</span>
+                  <span id="startRuleB">方向+力度+弧线</span>
                   <span id="startRuleC">多机位回放</span>
                 </div>
                 <button className="start-disc" id="startButton" type="button" aria-label="开始比赛">

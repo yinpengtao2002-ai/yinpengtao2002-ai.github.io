@@ -3118,6 +3118,58 @@ button {
   white-space: nowrap;
   transition: opacity 0.25s ease;
 }
+.shot-keys b { font-weight: 600; }
+.shot-keys .shot-keys-curl,
+.is-curling .shot-keys .shot-keys-aim { display: none; }
+.is-curling .shot-keys .shot-keys-curl { display: inline; color: #6ff7d4; }
+.shot-curl {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: clamp(190px, 22vw, 280px);
+  margin-bottom: -4px;
+  opacity: 0;
+  transform: translateY(4px);
+  transition: opacity 0.18s ease, transform 0.18s ease;
+}
+.is-curling .shot-curl { opacity: 1; transform: none; }
+.shot-curl i {
+  font-size: 11px;
+  font-style: normal;
+  letter-spacing: 0.1em;
+  color: rgba(255, 255, 255, 0.82);
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.7);
+}
+.shot-curl-track {
+  position: relative;
+  flex: 1;
+  height: 6px;
+  border-radius: 999px;
+  background: rgba(10, 14, 22, 0.5);
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.24);
+}
+.shot-curl-track::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: -3px;
+  bottom: -3px;
+  width: 2px;
+  margin-left: -1px;
+  border-radius: 2px;
+  background: rgba(255, 255, 255, 0.85);
+}
+.shot-curl-fill {
+  position: absolute;
+  left: 50%;
+  top: 0;
+  bottom: 0;
+  width: 50%;
+  border-radius: 999px;
+  transform-origin: left center;
+  transform: scaleX(0);
+  background: #6ff7d4;
+}
 .shot-keys kbd {
   display: inline-block;
   min-width: 20px;

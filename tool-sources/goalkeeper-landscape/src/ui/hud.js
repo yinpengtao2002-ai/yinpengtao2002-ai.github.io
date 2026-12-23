@@ -19,9 +19,9 @@ export const HUD_STATE_SKIN_MARKER = "match-state-scorebug-skin";
 const LOW_TIME_SECONDS = 10;
 
 const START_COPY = {
-  penalty: { kicker: "点球模式", title: "点球大战", rules: ["五轮对决", "方向+力度射门", "多机位回放"], button: "开始比赛" },
+  penalty: { kicker: "点球模式", title: "点球大战", rules: ["五轮对决", "方向+力度+弧线", "多机位回放"], button: "开始比赛" },
   timed: { kicker: "训练场", title: "守门训练", rules: ["限时 60 秒", "失 5 球结束", "连扑加分"], button: "开始训练" },
-  shooting: { kicker: "训练场", title: "射门训练", rules: ["连踢 10 脚", "方向+力度射门", "连进加分"], button: "开始训练" },
+  shooting: { kicker: "训练场", title: "射门训练", rules: ["连踢 10 脚", "方向+力度+弧线", "连进加分"], button: "开始训练" },
 };
 
 // The 60-second goalkeeping round: the only mode with a clock and a goal limit.

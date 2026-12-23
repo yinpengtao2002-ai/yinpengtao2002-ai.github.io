@@ -3,6 +3,7 @@ import {
   AIM,
   GOAL_HALF_WIDTH,
   aimToIntent,
+  chargePower,
   chooseAiDive,
   createAiPenalty,
   makeRandom,
@@ -123,5 +124,43 @@ describe("AI keeper and AI taker", () => {
       expect(p.strike.origin.z).toBeCloseTo(-6.35, 6);
       expect(p.kicker.runDistance).toBeGreaterThan(2.3);
     }
+  });
+
+  it("swings the power up to too much, back down to nothing and up again", () => {
+    expect(chargePower(0)).toBe(0);
+    const samples = Array.from({ length: 421 }, (_, i) => chargePower(i / 100));
+    expect(Math.max(...samples)).toBeGreaterThan(0.98);
+    expect(Math.min(...samples)).toBeGreaterThanOrEqual(0);
+    const turns = samples.slice(1, -1).filter((p, i) => (p - samples[i]) * (samples[i + 2] - p) < 0).length;
+    expect(turns).toBeGreaterThanOrEqual(3);
+    for (let i = 1; i < samples.length; i++) expect(Math.abs(samples[i] - samples[i - 1])).toBeLessThan(0.02);
+  });
+
+  it("bends a curled ball out and back to where it was aimed, at a price", () => {
+    const at = (curl, power = 0.7) => playerStrike({ yaw: 0.5, loft: 0.4, curl }, power, 0, fixed([0.5, 0.25]));
+    const straight = at(0);
+    for (const power of [0.3, 0.7, 0.8]) {
+      for (const curl of [-1, 1]) {
+        const { strike, target } = at(curl, power);
+        const drag = 0.035;
+        const pathX = (t) => strike.velocity.x * (-Math.expm1(-drag * t) / drag) + 0.5 * strike.curveForce.x * t * t;
+        const T = strike.flightTime;
+        expect(pathX(T)).toBeCloseTo(target.x, 1);
+        const swing = pathX(T / 2) - target.x / 2;
+        expect(Math.sign(swing)).toBe(-curl); // out the other way first
+        expect(Math.abs(swing)).toBeGreaterThan(0.45);
+        expect(Math.abs(swing)).toBeLessThan(0.75);
+      }
+    }
+    expect(at(1).speed).toBeLessThan(straight.speed);
+    expect(at(1).sigma).toBeGreaterThan(straight.sigma);
+    const read = (curl) => {
+      const random = makeRandom(9);
+      let n = 0;
+      for (let i = 0; i < 600; i++) if (chooseAiDive(playerStrike({ yaw: random() < 0.5 ? -0.6 : 0.6, loft: 0.3, curl }, 0.75, 0, random), "hard", random).guessRight) n++;
+      return n;
+    };
+    expect(read(1)).toBeLessThan(read(0) - 20);
+    expect(read(1)).toBeGreaterThan(150);
   });
 });

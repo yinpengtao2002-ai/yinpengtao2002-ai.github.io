@@ -196,7 +196,16 @@ export const AIM = Object.freeze({
   minHeight: 0.12,
   maxHeight: 2.3,
   sweetPower: [0.55, 0.82],
+  bow: 0.6, // metres a fully curled ball swings out of the straight line
 });
+
+const CHARGE_TIME = 1.05; // seconds from nothing to full power
+
+/** Power after holding for `seconds`: up to too much, back down to nothing, and up again. */
+export function chargePower(seconds) {
+  const phase = (Math.max(0, seconds) / CHARGE_TIME) % 2;
+  return phase <= 1 ? phase : 2 - phase;
+}
 
 export function aimToIntent(aim) {
   const yaw = clamp(aim.yaw, -1, 1) * AIM.maxYaw;
@@ -222,10 +231,13 @@ export function playerStrike(aim, power, timingOffset, random = Math.random) {
   const timing = timingGrade(timingOffset);
   // Power sets the pace (a weak strike gives the keeper time to react);
   // past the sweet spot the strike gets wild and climbs.
-  const speed = 11.5 + 16 * p;
+  // Curl costs a little of the pace and the accuracy.
+  const curl = clamp(aim.curl || 0, -1, 1);
+  const bend = Math.abs(curl);
+  const speed = (11.5 + 16 * p) * (1 - 0.1 * bend);
   const over = clamp((p - AIM.sweetPower[1]) / (1 - AIM.sweetPower[1]), 0, 1);
   const edge = clamp((Math.abs(intent.x) - 2.4) / 1.6, 0, 1);
-  const sigma = (0.11 + 0.2 * edge + 1.4 * over + 0.06 * Math.abs(aim.loft - 0.35)) * timing.factor;
+  const sigma = (0.11 + 0.2 * edge + 1.4 * over + 0.06 * Math.abs(aim.loft - 0.35)) * timing.factor * (1 + 0.45 * bend);
   const errX = gaussian(random) * sigma;
   const errY = gaussian(random) * sigma * 0.7;
   // Too much power lifts the ball; a weak strike sits up for the keeper.
@@ -235,13 +247,15 @@ export function playerStrike(aim, power, timingOffset, random = Math.random) {
     y: Math.max(0.1, intent.y + lift + errY),
   };
   const side = Math.sign(target.x) || 1;
-  const curl = side * clamp(Math.abs(intent.x) / 3.5, 0, 1) * 0.5;
+  // It starts out to one side and swings back onto the line he aimed along.
+  const flight = Math.hypot(target.x - SPOT.x, GOAL_LINE_Z - SPOT.z) / speed;
+  const curve = side * clamp(Math.abs(intent.x) / 3.5, 0, 1) * 0.5 * (1 - bend) + (8 * AIM.bow * curl) / (flight * flight);
   const strike = planStrike(target, speed, {
-    curve: curl,
+    curve,
     dip: aim.loft > 0.7 ? -0.6 : -0.2,
-    spin: { x: -9 - speed * 0.32, y: side * 8, z: side * 3 },
+    spin: { x: -9 - speed * 0.32, y: side * 8 * (1 - bend) + 42 * curl, z: side * 3 },
   });
-  return { intent, target, speed, power: p, sigma, timing, strike };
+  return { intent, target, speed, power: p, curl, sigma, timing, strike };
 }
 
 // ---------------------------------------------------------------------------
@@ -262,6 +276,8 @@ const KEEPER_PROFILE = {
 export function chooseAiDive(strikeResult, difficulty, random = Math.random, tells = {}) {
   const { read, error, patience } = KEEPER_PROFILE[difficulty] || KEEPER_PROFILE.medium;
   const gamble = random();
+  // A ball that starts one way and bends the other is harder to read and to meet.
+  const bend = Math.abs(strikeResult.curl || 0);
   // Where the ball will cross the keeper's line.
   const v = strikeResult.strike.velocity;
   const a = strikeResult.strike.curveForce;
@@ -277,7 +293,7 @@ export function chooseAiDive(strikeResult, difficulty, random = Math.random, tel
   const easy = margin >= -0.5;
   // A slow ball gives the keeper time to react rather than guess.
   const slowBonus = clamp((20.5 - strikeResult.speed) / 5, 0, 1) * 0.68;
-  let guessRight = random() < read + slowBonus + 0.2 * clamp(margin / 6, 0, 1) + (tells.obvious ? 0.15 : 0);
+  let guessRight = random() < read + slowBonus + 0.2 * clamp(margin / 6, 0, 1) + (tells.obvious ? 0.15 : 0) - 0.16 * bend;
   // Straight down the middle there is no corner to read: either he holds his
   // ground, or he has gone, and a keeper who has gone has gone all the way.
   const central = Math.abs(atKeeper.x) < CENTRAL_BALL;
@@ -288,7 +304,7 @@ export function chooseAiDive(strikeResult, difficulty, random = Math.random, tel
     dive = { x: central ? atKeeper.x : clamp(atKeeper.x, -0.6, 0.6) * (guessRight ? 1 : 0.2), y: clamp(atKeeper.y, 0.12, 2.35) };
   } else if (guessRight) {
     // The slower the ball, the more precisely the keeper can adjust his dive.
-    const miss = easy ? 0 : (0.1 + 0.3 * clamp((strikeResult.speed - 15) / 11, 0, 1)) * error;
+    const miss = easy ? 0 : (0.1 + 0.3 * clamp((strikeResult.speed - 15) / 11, 0, 1)) * error * (1 + 0.6 * bend);
     dive = {
       x: atKeeper.x + gaussian(random) * miss,
       y: clamp(atKeeper.y + gaussian(random) * miss * 0.8, 0.15, 2.35),

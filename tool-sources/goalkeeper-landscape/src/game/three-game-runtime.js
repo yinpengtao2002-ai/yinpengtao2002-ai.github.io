@@ -1,7 +1,7 @@
 import { Quaternion, Vector3 } from "three";
 import { setDatasetValue } from "../ui/dataset.js";
 import { createAudioEngine } from "../audio/audio-engine.js";
-import { KEEPER_Z, SPOT, chooseAiDive, playerStrike, timingGrade, aimToIntent } from "./penalty-kick.js";
+import { AIM, KEEPER_Z, SPOT, chargePower, chooseAiDive, playerStrike, timingGrade, aimToIntent } from "./penalty-kick.js";
 import { buildKickerPlan } from "./athlete-motion.js";
 import { createShotControls } from "../ui/shot-controls.js";
 import { createReplayOverlay } from "../ui/replay-overlay.js";
@@ -42,7 +42,8 @@ import {
   updateGloveController,
 } from "../input/glove-controller.js";
 import { createRapierGoalkeeperWorld } from "../physics/rapier-world.js";
-import { resolveGoalNetCollision } from "../physics/goal-net-geometry.js";
+import { resolveGoalNetCollision, stopBehindNet } from "../physics/goal-net-geometry.js";
+import { bounceOffBoard } from "../config/boards.js";
 import { createGoalkeeperScene } from "../three/goalkeeper-scene.js";
 import {
   createContextRecoveryReloadFallback,
@@ -452,6 +453,11 @@ function initializeSaveReplay(ball) {
 }
 
 const spinAxis = new Vector3(), spinStep = new Quaternion();
+// What stands behind the goal: the back of the net, and the boards.
+function stopByObstacle(previous, position, velocity, radius) {
+  return stopBehindNet(previous, position, velocity, radius) || bounceOffBoard(previous, position, velocity, radius);
+}
+
 function advanceLingeringBall(ball, dt) {
   ball = initializeSaveReplay(ball);
   var radius = ball.radius || 0.11;
@@ -522,6 +528,8 @@ function advanceLingeringBall(ball, dt) {
       velocity = rollingNetResult.velocity;
       angularVelocity = rollingNetResult.angularVelocity;
       netContact = rollingNetResult.netContact;
+      var rollingStop = stopByObstacle(previousPosition, position, velocity, radius);
+      if (rollingStop) ({ position, velocity } = rollingStop);
       remaining -= h;
       continue;
     }
@@ -579,6 +587,8 @@ function advanceLingeringBall(ball, dt) {
     velocity = netResult.velocity;
     angularVelocity = netResult.angularVelocity;
     netContact = netResult.netContact;
+    var stop = stopByObstacle(previousPosition, position, velocity, radius);
+    if (stop) ({ position, velocity } = stop);
 
     remaining -= h;
   }
@@ -878,6 +888,14 @@ export async function createThreeGameRuntime(options) {
     ].slice(-6);
   }
 
+  var boardThud = null;
+  function playBoardContactAudio() {
+    var contact = physics.getBallState().boardContact;
+    if (!contact || contact.eventId === boardThud) return;
+    boardThud = contact.eventId;
+    audio.play("frame", { gainScale: Math.min(0.5, contact.speed / 30), playbackRateOffset: -0.42, haptic: false });
+  }
+
   function updateLingeringBalls(dt) {
     if (!lingeringBalls.length) return;
     lingeringBalls = advanceLingeringBalls(lingeringBalls, dt);
@@ -961,8 +979,14 @@ export async function createThreeGameRuntime(options) {
     playerKick=null;
   }
 
+  // A curled ball is struck out to one side of where it ends up.
+  function curlLead(aim) {
+    return 3 * AIM.bow * (aim.curl || 0);
+  }
+
   function buildUserKickerPlan(aim, power, setTime) {
     var intent = aimToIntent(aim);
+    intent.x -= curlLead(aim);
     var dir = { x: intent.x - SPOT.x, y: (intent.y - SPOT.y) * 0.25, z: 11 };
     var l = Math.hypot(dir.x, dir.y, dir.z);
     var yaw = Math.atan2(intent.x - SPOT.x, 11);
@@ -971,7 +995,7 @@ export async function createThreeGameRuntime(options) {
       foot: 1,
       shotDir: new Vector3(dir.x / l, dir.y / l, dir.z / l),
       power,
-      shotType: power < 0.3 && aim.loft > 0.55 ? "chip" : power < 0.6 ? "side-foot" : "drive",
+      shotType: power < 0.3 && aim.loft > 0.55 ? "chip" : power < 0.6 || Math.abs(aim.curl || 0) > 0.4 ? "side-foot" : "drive",
       plantYaw: yaw * 0.9,
       hipYaw: yaw * 0.7,
       lean: aim.loft > 0.7 ? -0.08 : 0.06,
@@ -1016,7 +1040,9 @@ export async function createThreeGameRuntime(options) {
     if (!kick || state.paused || state.ended || replay.active) return;
     if (kick.phase === "aim" && !kick.charging) {
       kick.charging = true;
+      kick.charge = 0;
       kick.power = 0;
+      shotControls.setCharging(true);
       audio.prime?.();
     } else if (kick.phase === "runup" && !kick.timingTapped) {
       kick.timingTapped = true;
@@ -1030,11 +1056,14 @@ export async function createThreeGameRuntime(options) {
     var kick = playerKick;
     if (!kick || kick.phase !== "aim" || !kick.charging) return;
     kick.charging = false;
-    if (kick.power < 0.04) {
+    if (kick.charge < 0.045) {
       kick.power = 0;
+      shotControls.setCharging(false);
       shotControls.setPower(0, false);
       return;
     }
+    // The meter swings back down as well: let go at the bottom and it is a tap.
+    kick.power = Math.max(0.05, kick.power);
     kick.phase = "runup";
     physics.setPenaltyKeeperTaunt?.(false);
     kick.aim = shotControls.getAim();
@@ -1103,6 +1132,7 @@ export async function createThreeGameRuntime(options) {
     kick.kickTime+=dt;
     shotControls.tick(dt);
     physics.step(dt);
+    playBoardContactAudio();
     if (kick.phase === "setup") {
       if (kick.elapsed >= 1.15) {
         kick.phase = "aim";
@@ -1113,7 +1143,7 @@ export async function createThreeGameRuntime(options) {
     }
     if (kick.phase === "aim") {
       kick.aim = shotControls.getAim();
-      if (kick.charging) kick.power = Math.min(1, kick.power + dt / 1.05);
+      if (kick.charging) kick.power = chargePower(kick.charge += dt);
       shotControls.setPower(kick.power, false);
       kick.plan.shotDir = shotDirFromAim(kick.aim);
       return;
@@ -1197,7 +1227,7 @@ export async function createThreeGameRuntime(options) {
 
   function shotDirFromAim(aim) {
     var intent = aimToIntent(aim);
-    var v = new Vector3(intent.x - SPOT.x, (intent.y - SPOT.y) * 0.25, 11);
+    var v = new Vector3(intent.x - curlLead(aim) - SPOT.x, (intent.y - SPOT.y) * 0.25, 11);
     return v.normalize();
   }
 
@@ -1346,6 +1376,7 @@ export async function createThreeGameRuntime(options) {
       updateGloveFromPointer(dt);
       physics.setGloveTarget(gloveController.center);
       physics.step(dt);
+      playBoardContactAudio();
       if (endReplay.timer >= 1.35) {
         endReplay.started = true;
         startReplay(false, true, null);
@@ -1448,7 +1479,7 @@ export async function createThreeGameRuntime(options) {
         outcome: playerKick.recordOutcome || null,
         aiKeeper: physics.getPenaltyPose(),
         aim: aimVisible
-          ? { yaw: playerKick.aim.yaw, loft: playerKick.aim.loft, power: playerKick.power, phase: playerKick.phase }
+          ? { yaw: playerKick.aim.yaw, loft: playerKick.aim.loft, curl: playerKick.aim.curl, power: playerKick.power, phase: playerKick.phase }
           : null,
       };
     }
@@ -1529,7 +1560,7 @@ export async function createThreeGameRuntime(options) {
         : state.mode === "penalty"
         ? getPenaltyCountdownCue(roundIntroTimer, state)
         : getRoundIntroCue(roundIntroTimer),
-      penaltyAnnouncement: replay.active ? "" : getTakerCaption() || (!state.paused && playerKick?.phase==="aim" ? (playerKick.charging ? "松开起跑 · 跑动中再按一次把握时机" : "拨方向定角度 · 按住射门键蓄力") : penaltyAnnouncement),
+      penaltyAnnouncement: replay.active ? "" : getTakerCaption() || (!state.paused && playerKick?.phase==="aim" ? (playerKick.charging ? "左右加弧线 · 松开起跑" : "拨方向定角度 · 按住射门键蓄力") : penaltyAnnouncement),
       penaltyRoundBreak: penaltyRoundBreak && !replay.active
         ? { ...penaltyRoundBreak, visible: penaltyRoundBreak.visible && penaltyRoundBreakTimer > 0 && !state.ended }
         : { visible: false },

@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
+import { BOARDS, BOARD_DEPTH, BOARD_HEIGHT } from "../config/boards.js";
 
 // A floodlit match-night stadium: striped natural grass with regulation
 // markings, two-tier stands with an animated crowd, LED perimeter boards, roof
@@ -610,8 +611,8 @@ function createRibbon(nearFront, farFront) {
     ctx.fillRect(0, h - 10, w, 10);
     ctx.font = "900 44px 'Arial Black', 'PingFang SC', sans-serif";
     ctx.textBaseline = "middle";
-    const first = "点球之夜  PENALTY NIGHT";
-    const second = "守门挑战  GK";
+    const first = "LUCAS YIN  ·  yinpengtao.cn";
+    const second = "财务模型 & AI";
     const gap = (w - ctx.measureText(first).width - ctx.measureText(second).width) / 2;
     ctx.fillStyle = "#e8f1ff";
     ctx.fillText(first, gap / 2, h / 2 + 2);
@@ -791,121 +792,130 @@ function createStands(group) {
 // ---------------------------------------------------------------------------
 // LED boards
 
-// Four pages of six panels. Every brand here is invented for the game.
+// The boards carry the site this game lives on, in the colours of its home page:
+// its name, its models and its tools. Four pages of five panels.
+const INK = "#1b1a17", CREAM = "#fff6e6", YELLOW = "#f2b62c", RED = "#df3f2a", NAVY = "#1d2c66", GREEN = "#23895a", SKY = "#86ade2";
+const NAME = ["LUCAS YIN", "FINANCIAL MODELING & AI", "blocks"];
+const SITE = ["yinpengtao.cn", "LUCAS YIN 的个人网站", "blocks"];
+const BC = ["BC 经济性分析", "净收入 · 毛利 · EBIT", "bars"];
+const UNIT = ["单车归因", "结构效应 · 费率效应", "steps"];
+const CHARTS = ["图表制作工具", "柱状图 · 条形排名 · 气泡图", "bubbles"];
+const BUDGET = ["部门预算看板", "验收预算 · 实绩", "ring"];
+const CARDS = ["AI 单词卡", "STUDY CARDS", "cards"];
+const SUBTITLES = ["字幕工作台", "SUBTITLE WORKBENCH", "lines"];
+const MODELS = ["财务模型", "FINANCE MODELS", "steps"];
+const GAME = ["守门小游戏", "PENALTY SHOOTOUT", "glove"];
 const BOARD_PAGES = [
-  [
-    ["#06122e", "#33c7ff", "NOVA·SPORT", "wave", "#ffffff"],
-    ["#101010", "#ffd53d", "点球之夜  PENALTY NIGHT", "bars", "#ffffff"],
-    ["#c8202b", "#ffffff", "极光能量饮  AURORA", "sun", "#ffe2a8"],
-    ["#0d3b2a", "#c9f03b", "SAVE · READ · REACT", "chev", "#ffffff"],
-    ["#1b1240", "#b38cff", "星河银行  GALAXY BANK", "ring", "#ffffff"],
-    ["#f2f2f2", "#d4142a", "FLEETRUN", "swoosh", "#1a1a1a"],
-  ],
-  [
-    ["#0a0a0a", "#6ff7d4", "守门挑战  GK CHALLENGE", "glove", "#ffffff"],
-    ["#ff7a1a", "#ffffff", "橙子出行  ORANGO", "dot", "#3a1600"],
-    ["#002e6d", "#ffffff", "HELIX MOBILE  5G", "wave", "#7fd6ff"],
-    ["#ffd53d", "#121212", "金麦啤酒  GOLDEN WHEAT", "bars", "#7a4a00"],
-    ["#1d1d1d", "#ff4f8b", "PULSE  耳机", "ring", "#ffffff"],
-    ["#14532d", "#ffffff", "绿野保险  GREENFIELD", "chev", "#b7f7c9"],
-  ],
-  [
-    ["#3b0d0d", "#ffcc66", "主场 HOME  ·  客场 AWAY", "bars", "#ffffff"],
-    ["#0e1a33", "#ffffff", "VERTEX TYRES", "chev", "#33c7ff"],
-    ["#ececec", "#0b4fd6", "蓝湾航空  BLUEBAY AIR", "swoosh", "#0b1a33"],
-    ["#101820", "#28e0b8", "KINETIC  智能手表", "dot", "#ffffff"],
-    ["#c8202b", "#ffd53d", "火焰炸鸡  BLAZE", "sun", "#ffffff"],
-    ["#06122e", "#ffffff", "FAIR PLAY  公平竞赛", "ring", "#33c7ff"],
-  ],
-  [
-    ["#000000", "#ffffff", "GOAL?  进还是扑", "bars", "#6ff7d4"],
-    ["#2a0d4a", "#ffd53d", "梦幻游戏  DREAMPLAY", "ring", "#ffffff"],
-    ["#0b3d91", "#ffffff", "OCEANIC WATER", "wave", "#9be7ff"],
-    ["#1a1a1a", "#c9f03b", "极速物流  SWIFT", "chev", "#ffffff"],
-    ["#e9e4d8", "#7a1020", "老城咖啡  OLD TOWN", "dot", "#3a2a1a"],
-    ["#0d2b1d", "#ffffff", "RESPECT  尊重", "glove", "#c9f03b"],
-  ],
+  // [background, text, mark, panel]
+  [[NAVY, CREAM, YELLOW, NAME], [CREAM, INK, RED, BC], [RED, CREAM, YELLOW, SITE], [YELLOW, INK, NAVY, UNIT], [GREEN, CREAM, YELLOW, CHARTS]],
+  [[CREAM, INK, GREEN, BUDGET], [RED, CREAM, YELLOW, CARDS], [INK, CREAM, YELLOW, SITE], [SKY, INK, NAVY, SUBTITLES], [NAVY, CREAM, SKY, MODELS]],
+  [[YELLOW, INK, RED, BC], [NAVY, CREAM, YELLOW, GAME], [CREAM, INK, NAVY, NAME], [GREEN, CREAM, YELLOW, UNIT], [RED, CREAM, CREAM, CHARTS]],
+  [[INK, CREAM, RED, SITE], [SKY, INK, NAVY, BC], [YELLOW, INK, GREEN, BUDGET], [NAVY, CREAM, RED, UNIT], [CREAM, INK, RED, NAME]],
 ];
+
+const BOARD_MARKS = {
+  // Drawn round (0, 0) in a 56 px square.
+  blocks(ctx) {
+    ctx.fillRect(-25, 2, 24, 24);
+    ctx.beginPath();
+    ctx.arc(14, 14, 12, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(-25, -2);
+    ctx.lineTo(0, -27);
+    ctx.lineTo(25, -2);
+    ctx.fill();
+  },
+  bars(ctx) {
+    [16, 28, 22, 46].forEach((h, i) => ctx.fillRect(-27 + i * 14.5, 24 - h, 10.5, h));
+  },
+  steps(ctx) {
+    ctx.fillRect(-27, -8, 10.5, 32);
+    ctx.fillRect(-12.5, -20, 10.5, 14);
+    ctx.fillRect(2, -24, 10.5, 10);
+    ctx.fillRect(16.5, -24, 10.5, 48);
+  },
+  bubbles(ctx) {
+    for (const [x, y, r] of [[-14, 8, 14], [13, -10, 11], [15, 16, 7]]) {
+      ctx.beginPath();
+      ctx.arc(x, y, r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  },
+  ring(ctx) {
+    ctx.lineWidth = 11;
+    ctx.beginPath();
+    ctx.arc(0, 0, 19, -Math.PI / 2, Math.PI * 1.05);
+    ctx.stroke();
+  },
+  cards(ctx) {
+    ctx.lineWidth = 5;
+    ctx.strokeRect(-24, -20, 32, 38);
+    ctx.fillRect(-10, -10, 34, 36);
+  },
+  lines(ctx) {
+    ctx.fillRect(-26, -18, 52, 9);
+    ctx.fillRect(-26, -2, 34, 9);
+    ctx.fillRect(-26, 14, 44, 9);
+  },
+  glove(ctx) {
+    ctx.fillRect(-16, -4, 32, 28);
+    for (let f = 0; f < 4; f++) ctx.fillRect(-16 + f * 8.5, -26, 6.5, 24);
+    ctx.fillRect(-26, 2, 8, 14);
+  },
+};
+
+const BOARD_SPAN = 26.5; // metres of board one page covers
+const BOARD_FONT = "'PingFang SC', 'Microsoft YaHei', 'Noto Sans SC', sans-serif";
 
 function boardTexture() {
   const pageH = 128;
-  return canvasTex(2048, pageH * BOARD_PAGES.length, (ctx, w) => {
+  return canvasTex(3072, pageH * BOARD_PAGES.length, (ctx, pixels) => {
+    // Drawn in the board's own proportions, so nothing comes out stretched.
+    const w = (BOARD_SPAN / BOARD_HEIGHT) * pageH;
+    ctx.save();
+    ctx.scale(pixels / w, 1);
+    ctx.textBaseline = "alphabetic";
+    ctx.textAlign = "left";
     BOARD_PAGES.forEach((page, p) => {
       const y0 = p * pageH;
       const segW = w / page.length;
-      page.forEach(([bg, fg, text, mark, accent], i) => {
+      page.forEach(([bg, fg, accent, [title, note, mark]], i) => {
         const x0 = i * segW;
-        const grd = ctx.createLinearGradient(x0, y0, x0 + segW, y0 + pageH);
-        grd.addColorStop(0, bg);
-        grd.addColorStop(1, shadeHex(bg, 0.1));
-        ctx.fillStyle = grd;
-        ctx.fillRect(x0, y0, segW, pageH);
-        // Brand mark.
-        const mx = x0 + 48;
-        const my = y0 + pageH / 2;
+        ctx.fillStyle = bg;
+        ctx.fillRect(x0, y0, segW + 1, pageH);
+        const font = (size, weight) => `${weight} ${size}px ${/[^\x00-\x7f]/.test(title) ? "" : "'Arial Black', "}${BOARD_FONT}`;
+        const room = segW - 140;
+        const fit = (text, size, weight) => {
+          ctx.font = font(size, weight);
+          const s = Math.min(size, (size * room) / ctx.measureText(text).width);
+          ctx.font = font(s, weight);
+          return ctx.measureText(text).width;
+        };
+        // Mark and words centred on the panel as one.
+        const wide = Math.max(fit(title, 66, 900), fit(note, 25, 600));
+        const left = x0 + (segW - wide - 84) / 2;
+        ctx.save();
+        ctx.translate(left + 28, y0 + pageH / 2);
         ctx.fillStyle = accent;
         ctx.strokeStyle = accent;
-        ctx.lineWidth = 7;
-        ctx.beginPath();
-        if (mark === "wave") {
-          ctx.moveTo(mx - 26, my + 6);
-          ctx.bezierCurveTo(mx - 12, my - 22, mx + 2, my + 26, mx + 26, my - 8);
-          ctx.stroke();
-        } else if (mark === "bars") {
-          for (let b = 0; b < 4; b++) ctx.fillRect(mx - 24 + b * 13, my + 18 - b * 10, 9, b * 10 + 8);
-        } else if (mark === "sun") {
-          ctx.arc(mx, my, 16, 0, Math.PI * 2);
-          ctx.fill();
-        } else if (mark === "chev") {
-          ctx.moveTo(mx - 24, my - 18);
-          ctx.lineTo(mx, my + 2);
-          ctx.lineTo(mx + 24, my - 18);
-          ctx.moveTo(mx - 24, my);
-          ctx.lineTo(mx, my + 20);
-          ctx.lineTo(mx + 24, my);
-          ctx.stroke();
-        } else if (mark === "ring") {
-          ctx.arc(mx, my, 20, 0, Math.PI * 2);
-          ctx.stroke();
-          ctx.beginPath();
-          ctx.arc(mx + 8, my - 8, 6, 0, Math.PI * 2);
-          ctx.fill();
-        } else if (mark === "swoosh") {
-          ctx.moveTo(mx - 28, my + 10);
-          ctx.quadraticCurveTo(mx + 4, my + 22, mx + 30, my - 20);
-          ctx.quadraticCurveTo(mx + 2, my + 6, mx - 28, my + 10);
-          ctx.fill();
-        } else if (mark === "glove") {
-          ctx.fillRect(mx - 16, my - 4, 32, 26);
-          for (let f = 0; f < 4; f++) ctx.fillRect(mx - 16 + f * 8.5, my - 24, 6.5, 22);
-        } else {
-          ctx.arc(mx, my, 11, 0, Math.PI * 2);
-          ctx.fill();
-        }
-        ctx.fillStyle = fg;
-        ctx.font = "900 50px 'Arial Black', 'PingFang SC', 'Microsoft YaHei', sans-serif";
-        ctx.textBaseline = "middle";
-        ctx.textAlign = "left";
-        const maxW = segW - 110;
-        const textW = ctx.measureText(text).width;
-        ctx.save();
-        ctx.translate(x0 + 92, my + 2);
-        ctx.scale(Math.min(1, maxW / textW), 1);
-        ctx.fillText(text, 0, 0);
+        BOARD_MARKS[mark](ctx);
         ctx.restore();
+        ctx.fillStyle = fg;
+        fit(title, 66, 900);
+        ctx.fillText(title, left + 84, y0 + 74);
+        fit(note, 25, 600);
+        ctx.globalAlpha = 0.82;
+        ctx.fillText(note, left + 86, y0 + 108);
+        ctx.globalAlpha = 1;
       });
     });
+    ctx.restore();
     // LED pixel grid.
-    ctx.fillStyle = "rgba(0,0,0,0.28)";
-    for (let x = 0; x < w; x += 4) ctx.fillRect(x, 0, 1, pageH * BOARD_PAGES.length);
-    for (let y = 0; y < pageH * BOARD_PAGES.length; y += 4) ctx.fillRect(0, y, w, 1);
+    ctx.fillStyle = "rgba(0,0,0,0.2)";
+    for (let x = 0; x < pixels; x += 4) ctx.fillRect(x, 0, 1, pageH * BOARD_PAGES.length);
+    for (let y = 0; y < pageH * BOARD_PAGES.length; y += 4) ctx.fillRect(0, y, pixels, 1);
   }, { repeat: true });
-}
-
-function shadeHex(hex, amount) {
-  const c = new THREE.Color(hex);
-  c.offsetHSL(0, 0, amount);
-  return "#" + c.getHexString();
 }
 
 function createBoards(group) {
@@ -922,31 +932,23 @@ function createBoards(group) {
   const random = rand(23);
   const pages = BOARD_PAGES.length;
   function board(x, z, length, rotY) {
-    const geo = new THREE.BoxGeometry(length, 0.92, 0.16);
+    const geo = new THREE.BoxGeometry(length, BOARD_HEIGHT, BOARD_DEPTH);
     const t = tex.clone();
     t.needsUpdate = true;
-    // One 6-panel page spans ~ 6 x 8.5 m of board.
-    t.repeat.set(length / 51, 1 / pages);
+    t.repeat.set(length / BOARD_SPAN, 1 / pages);
     const m = mat.clone();
     m.emissiveMap = t;
     const mesh = new THREE.Mesh(geo, [backMat, backMat, backMat, backMat, m, backMat]);
-    mesh.position.set(x, 0.46, z);
+    mesh.position.set(x, BOARD_HEIGHT / 2, z);
     mesh.rotation.y = rotY;
     mesh.castShadow = true;
     mesh.receiveShadow = true;
     group.add(mesh);
-    t.userData = { phase: random() * 40, shift: Math.floor(random() * 6) / 6, material: m };
+    t.userData = { phase: random() * 40, shift: Math.floor(random() * 5) / 5, material: m };
     t.offset.x = t.userData.shift;
     boards.push(t);
   }
-  board(0, GOAL_LINE_Z + 7.4, 44, Math.PI);
-  board(-30, GOAL_LINE_Z + 6.4, 16, Math.PI - 0.25);
-  board(30, GOAL_LINE_Z + 6.4, 16, Math.PI + 0.25);
-  board(0, FAR_LINE_Z - 4.5, 60, 0);
-  for (const s of [-1, 1]) {
-    // The long sides run as separate boards so their pages flip out of step.
-    for (let k = 0; k < 4; k++) board(s * 37.5, GOAL_LINE_Z - 13.5 - k * 27, 26.6, -s * Math.PI / 2);
-  }
+  for (const b of BOARDS) board(b.x, b.z, b.length, b.yaw);
   return boards;
 }
 
