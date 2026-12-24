@@ -42,6 +42,8 @@ test("leaving the homepage and coming back starts the stage once", async ({ page
 });
 
 test("losing the graphics context shows the still picture, then rebuilds the stage", async ({ page }) => {
+  // 测试机没有显卡，跑不动会先换成录好的动画。页面在后台时不判断快慢，借这一点让 3D 留着
+  await page.addInitScript(() => Object.defineProperty(document, "hidden", { get: () => true }));
   await openStage(page);
   const stage = page.locator("[data-stage-canvas]").locator("..");
   const poster = page.locator("#home picture");

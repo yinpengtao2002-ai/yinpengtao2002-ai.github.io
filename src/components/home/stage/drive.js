@@ -1,9 +1,9 @@
 import * as THREE from "three";
-import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
-import { mergeGeometries, toCreasedNormals } from "three/examples/jsm/utils/BufferGeometryUtils.js";
+import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { COLORS } from "./blocks.js";
 import { DRIVE } from "./poses.js";
 import { clamp, ease } from "./shared.js";
+import { arch, box, dome, paint, rod, roof } from "./toys.js";
 
 /**
  * 积木车那屏的公路两旁：护栏、路灯、积木小城和擦着车身过去的风。车停在画面里，这些东西往后退。
@@ -11,30 +11,6 @@ import { clamp, ease } from "./shared.js";
  * 路面和远处的山在 floor.js 里，直接画在墙地那张纸上，所以能有倒影和影子。
  */
 const PI = Math.PI, FRONT = 16, BACK = FRONT - DRIVE.belt;
-const paint = (geometry, color) => {
-    const tint = new THREE.Color(color), count = geometry.attributes.position.count, colors = new Float32Array(count * 3);
-    for (let i = 0; i < count; i++) tint.toArray(colors, i * 3);
-    geometry.setAttribute("color", new THREE.BufferAttribute(colors, 3));
-    geometry.deleteAttribute("uv");
-    return geometry.index ? geometry.toNonIndexed() : geometry;
-};
-const box = (w, h, d, color, x = 0, y = 0, z = 0) => paint(new RoundedBoxGeometry(w, h, d, 2, 0.06).translate(x, y + h / 2, z), color);
-const rod = (r, h, color, x = 0, y = 0, z = 0) => paint(new THREE.CylinderGeometry(r, r, h, 12).translate(x, y + h / 2, z), color);
-const extrude = (shape, depth, color, x, y) => paint(toCreasedNormals(new THREE.ExtrudeGeometry(shape, { depth: depth - 0.1, bevelSize: 0.05, bevelThickness: 0.05, bevelOffset: -0.05, bevelSegments: 2, curveSegments: 16 }).translate(x, y, 0.05 - depth / 2), 0.5), color);
-function dome(r, color, x, y) {
-    const shape = new THREE.Shape();
-    shape.absarc(0, 0, r, 0, PI, false);
-    return extrude(shape, 1, color, x, y);
-}
-function roof(w, h, color, x, y) {
-    return extrude(new THREE.Shape([new THREE.Vector2(-w / 2, 0), new THREE.Vector2(w / 2, 0), new THREE.Vector2(0, h)]), 1, color, x, y);
-}
-function arch(w, h, color, x) {
-    const r = w * 0.28, inside = Array.from({ length: 15 }, (_, i) => [-Math.cos((i / 14) * PI) * r, h * 0.42 + Math.sin((i / 14) * PI) * r]);
-    const outline = [[-w / 2, 0], [-r, 0], ...inside, [r, 0], [w / 2, 0], [w / 2, h], [-w / 2, h]];
-    return extrude(new THREE.Shape(outline.map(([a, b]) => new THREE.Vector2(a, b))), 1, color, x, 0);
-}
-
 /** 几种路边的东西，每种是一整块拼好的积木。 */
 const createKinds = () => {
     const { cream, pink, orange, red, plum, green, yellow, sky } = COLORS;

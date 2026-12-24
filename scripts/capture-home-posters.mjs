@@ -36,7 +36,8 @@ for (const [suffix, width, height, scale, quality] of [["", 1600, 800, 1.25, 80]
       await page.evaluate(() => { document.querySelector("[data-stage]").stageHideBall = true; });
       await page.waitForTimeout(300);
     }
-    const { size } = await sharp(await page.screenshot()).webp({ quality }).toFile(new URL(`${name}${suffix}.webp`, OUT).pathname);
+    // 看台上全是小人，细节多，压狠一点才不会太大
+    const { size } = await sharp(await page.screenshot()).webp({ quality: name === "goal" ? quality - 14 : quality }).toFile(new URL(`${name}${suffix}.webp`, OUT).pathname);
     console.log(`${name}${suffix}`, `${Math.round(size / 1024)} KB`);
   }
   await page.close();

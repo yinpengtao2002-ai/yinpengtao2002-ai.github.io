@@ -2,12 +2,13 @@ import * as THREE from "three";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { COLORS, createBackdropGeometry, createBlockGeometries, createTray } from "./blocks.js";
 import { createCaliperGeometry, createCarDetails, createRimGeometry } from "./car.js";
+import { createWorlds } from "./worlds.js";
 import { createDrive, createWheelBlur } from "./drive.js";
 import { createFloor } from "./floor.js";
 import { createLightPattern } from "./light.js";
 import { blendHop, flyBlock, HOP_FADE, parkSpread, resolvePose, trayX } from "./motion.js";
 import {
-    BRIDGE_HOPS, BRIDGE_LABELS, CAMERAS, CHART_KINDS, chartPose, DRIVE, FLOORS, heroHops, INK, LETTERS, LIGHTS, MOBILE_DISTANCE, MOBILE_SHIFT_Y, SCENE, scenePoses, SHIFT_X, SHIFT_Y, WALL,
+    BRIDGE_HOPS, BRIDGE_LABELS, CAMERAS, CHART_KINDS, chartPose, DRIVE, FLOORS, heroHops, INK, LETTERS, LIGHTS, MOBILE_DISTANCE, MOBILE_SHIFT_Y, SCENE, scenePoses, SHIFT_X, SHIFT_Y, SKIES, WALL,
 } from "./poses.js";
 import ROUTES from "./routes.json" with { type: "json" };
 import { clamp, ease, fadeSections, lerp, MOBILE_WIDTH, resetStage, scrollTarget, wallProgress } from "./shared.js";
@@ -182,7 +183,8 @@ export function mountHomeStage(root, onCrash) {
         return blur;
     });
     const drive = createDrive();
-    scene.add(drive.group);
+    const worlds = createWorlds();
+    scene.add(drive.group, worlds.group);
     const tray = createTray(painted);
     scene.add(tray);
     const chartFace = createChartFace();
@@ -199,7 +201,7 @@ export function mountHomeStage(root, onCrash) {
     let hops;
     let routes = {}, above = [];
     const sizes = blocks.map((mesh) => { mesh.geometry.computeBoundingBox(); return [mesh.userData.name, -mesh.geometry.boundingBox.min.y]; });
-    const chart = { from: 0, to: 0, t: 1, drawn: true };
+    const chart = { from: 0, to: 0, t: 1, drawn: true, idle: 0 };
     function buildPoses() {
         const spread = parkSpread(mobile, width / height), resolve = (definition) => resolvePose(definition, sizes, spread);
         poses = scenePoses(mobile).map(resolve);
@@ -288,6 +290,12 @@ export function mountHomeStage(root, onCrash) {
     const mouse = new THREE.Vector2(), pointer = new THREE.Vector2(), ray = new THREE.Raycaster();
     const toPointer = (e) => pointer.set((e.clientX / width) * 2 - 1, 1 - (e.clientY / canvasHeight) * 2);
     const pick = (from) => { ray.setFromCamera(from, camera); return ray.intersectObjects(blocks, false)[0]?.object || null; };
+    const atTrain = (from) => {
+        if (still || !(atScene(SCENE.hero) || atScene(SCENE.more))) return false;
+        ray.setFromCamera(from, camera);
+        const train = ray.intersectObjects(worlds.railway.cars, false)[0], block = ray.intersectObjects(blocks, false)[0];
+        return Boolean(train) && !(block?.distance < train.distance); // 开到积木后面就点不着
+    };
     const shot = { state: "idle", t: 0, x: 0, y: 0, keeper: 0, tilt: 0.06, dive: 0, saved: false, passed: false, taken: 0, scored: 0, cheer: 9, ball: new THREE.Vector3() };
     // run 开了多远，t 开了多久，boost 是油门踩下去之后还剩多少劲，push 是因此往前冲了多少
     const driving = { run: 0, t: 0, boost: 0, push: 0, spin: 0 }, pivot = new THREE.Vector3(0, 0.45, 0);
@@ -297,6 +305,7 @@ export function mountHomeStage(root, onCrash) {
     canvas.addEventListener("click", (e) => {
         toPointer(e);
         const block = pick(pointer);
+        if (atTrain(pointer)) { worlds.railway.toot(); return; }
         if (atScene(SCENE.goal)) {
             if (shot.state !== "idle" || !ray.ray.intersectPlane(goalPlane, hit)) return;
             // 球不会从门柱和横梁中间穿过去：擦边的算到里侧或外侧
@@ -312,10 +321,7 @@ export function mountHomeStage(root, onCrash) {
         }
         if (atScene(SCENE.charts)) {
             if (!block || chart.t < 1) return;
-            chart.from = chart.to;
-            chart.to = (chart.to + 1) % CHART_KINDS.length;
-            chart.t = 0;
-            chart.drawn = false;
+            nextChart();
             return;
         }
         if (atScene(SCENE.car)) {
@@ -334,8 +340,20 @@ export function mountHomeStage(root, onCrash) {
 
     // ---------- 每帧 ----------
     const v1 = new THREE.Vector3(), v2 = new THREE.Vector3(), lean = new THREE.Quaternion(), color = new THREE.Color();
+    function nextChart() {
+        chart.from = chart.to;
+        chart.to = (chart.to + 1) % CHART_KINDS.length;
+        chart.t = 0;
+        chart.drawn = false;
+        chart.idle = 0;
+    }
     function advanceChart(dt) {
-        if (chart.t >= 1) return;
+        if (chart.t >= 1) {
+            // 没人点也自己换着看
+            chart.idle = atScene(SCENE.charts) && !still ? chart.idle + dt : 0;
+            if (chart.idle < 2.6) return;
+            nextChart();
+        }
         chart.t = still ? 1 : Math.min(1, chart.t + dt / 1.15);
         if (!chart.drawn && chart.t > 0.4) { chart.drawn = true; chartFace.draw(CHART_KINDS[chart.to]); }
         const route = routes[`c${chart.from}`];
@@ -373,7 +391,7 @@ export function mountHomeStage(root, onCrash) {
             } else {
                 const u = shot.t;
                 if (shot.saved) shot.ball.set(shot.x + (shot.x - shot.keeper + 0.3) * 2.2 * u, Math.max(0.42, shot.y + 1.6 * u - 5 * u * u), 0.15 + 3.2 * u);
-                else shot.ball.set(shot.x, Math.max(0.42, shot.y - 5 * u * u), Math.max(-3, -1.6 - 6 * u));
+                else shot.ball.set(shot.x, Math.max(0.42, shot.y - 5 * u * u), Math.max(Math.abs(shot.x) < 2 && shot.y < 2.6 ? -2.4 : -3, -1.6 - 6 * u)); // 进了就被网兜住
                 if (u > 1.35) {
                     shot.state = "idle";
                     shot.saved = false;
@@ -430,6 +448,15 @@ export function mountHomeStage(root, onCrash) {
             part[name].position.z += z;
         }
         return on;
+    }
+    /** 远景从第 i 屏变到第 j 屏，走到 f。镜头斜着看墙，太阳要横向拉宽才圆。 */
+    function skyBetween(i, j, f) {
+        const from = SKIES[i], to = SKIES[j], mix = (a, b) => a.map((value, n) => lerp(value, b[n], f));
+        const sun = mix(mobile ? from.phone : from.sun, mobile ? to.phone : to.sun);
+        return {
+            sun: [...sun, Math.cos((lerp(CAMERAS[i][0], CAMERAS[j][0], f) * PI) / 180)],
+            light: mix(from.light, to.light), far: mix(from.far, to.far), near: mix(from.near, to.near), paint: mix(from.paint, to.paint),
+        };
     }
     function updateTip(weight, hovered, time) {
         if (weight <= 0.8) { tip.style.opacity = "0"; return; }
@@ -546,6 +573,7 @@ export function mountHomeStage(root, onCrash) {
         chartFace.mesh.visible = board > 0.01;
         chartFace.mesh.material.opacity = board;
         updateShot(dt, near(SCENE.goal, 0.3), time);
+        worlds.update({ current, time, dt, mobile, cheer: shot.cheer });
         const lamp = near(SCENE.contact);
         part.ball.material.emissiveIntensity = lamp * 2.2;
         bulb.intensity = 85 * lamp;
@@ -555,8 +583,9 @@ export function mountHomeStage(root, onCrash) {
         // 指到就轻轻抬起
         const at = Math.round(current), resting = Math.abs(current - at) < 0.12;
         const hovered = resting && !mobile ? pick(mouse) : null;
+        const onTrain = !mobile && atTrain(mouse);
         const onMail = at === SCENE.contact && hovered && ENVELOPE.includes(hovered.userData.name);
-        canvas.style.cursor = onMail || (resting && (at === SCENE.goal || (at === SCENE.charts && hovered) || (at === SCENE.car && CAR_PARTS.includes(hovered?.userData.name)))) ? "pointer" : "";
+        canvas.style.cursor = onMail || (resting && (at === SCENE.goal || onTrain || (at === SCENE.charts && hovered) || (at === SCENE.car && CAR_PARTS.includes(hovered?.userData.name)))) ? "pointer" : "";
         for (const m of blocks) {
             const u = m.userData, lifted = at !== SCENE.car && at !== SCENE.goal && at !== SCENE.charts && (onMail ? ENVELOPE.includes(u.name) : m === hovered && !(hop && m === part.ball));
             u.speed += (((lifted ? 0.16 : 0) - u.lift) * 95 - u.speed * 13) * dt;
@@ -585,7 +614,7 @@ export function mountHomeStage(root, onCrash) {
 
         // 地面：倒影和水
         const ground1 = FLOORS[i], ground2 = FLOORS[j], blend = (key) => lerp(ground1[key], ground2[key], f);
-        floor.update({ gloss: blend("gloss"), blur: blend("blur"), water: blend("water"), calm: blend("calm"), road: near(SCENE.car, 0.75), run: driving.run, sun: DRIVE.sun[mobile ? 1 : 0], time, dt });
+        floor.update({ gloss: blend("gloss"), blur: blend("blur"), water: blend("water"), calm: blend("calm"), road: near(SCENE.car, 0.75), run: driving.run, sky: skyBetween(i, j, f), time, dt });
         const wetSpots = FLOORS[at].ripples;
         if (wetSpots && resting && time > nextRipple) {
             const [x, z] = wetSpots[rippleCount++ % wetSpots.length];

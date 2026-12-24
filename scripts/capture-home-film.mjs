@@ -12,23 +12,22 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { chromium } from "@playwright/test";
 import sharp from "sharp";
-import { BRIDGE_HOPS, DRIVE, heroHops } from "../src/components/home/stage/poses.js";
+import { LOOP_SECONDS } from "../src/components/home/stage/poses.js";
 
 const OUT = new URL("../public/videos/home/", import.meta.url).pathname;
 const url = `${process.argv[2] ?? "http://127.0.0.1:3100"}/?stage=3d`;
 const only = process.argv[3]?.split(",").map(Number);
 const FPS = 30, WIDTH = 1440, HEIGHT = 720, BLEND = 15, MOVE_FRAMES = 36;
 
-// 每屏循环多久（秒）。有小球在跳的两屏、车在开的那屏，都正好录一圈；整个画面都在动的那屏压得狠一点，不然文件太大
-const CHART_SECONDS = 1.8;
+// 每屏录多久在 poses.js 的 LOOP_SECONDS 里，布景正好走完一圈；画面动得多的压得狠一点，不然文件太大
 const LOOPS = [
-  { seconds: heroHops(false).seconds },
-  { seconds: DRIVE.belt / DRIVE.speed, crf: 29 },
-  { seconds: BRIDGE_HOPS.seconds },
-  { seconds: 4 * CHART_SECONDS, clicks: [0, 1, 2, 3].map((n) => ({ at: 0.6 + n * CHART_SECONDS, x: 0.62, y: 0.35 })) },
-  { seconds: 7, clicks: [{ at: 0.8, x: 0.76, y: 0.42 }, { at: 4.1, x: 0.6, y: 0.5 }] },
-  { seconds: 2 },
-  { seconds: 5 },
+  { crf: 27 },
+  { crf: 29 },
+  { crf: 27 },
+  { crf: 27, clicks: [0, 1, 2, 3].map((n) => ({ at: 0.6 + (n * LOOP_SECONDS[3]) / 4, x: 0.62, y: 0.35 })) },
+  { crf: 31, clicks: [{ at: 0.8, x: 0.76, y: 0.42 }, { at: 4.1, x: 0.6, y: 0.5 }] },
+  { crf: 27 },
+  { crf: 27 },
 ];
 
 await mkdir(OUT, { recursive: true });
@@ -82,12 +81,12 @@ async function seamless(frames, length) {
   return loop;
 }
 
-for (const [scene, { seconds, clicks = [], crf = 24 }] of LOOPS.entries()) {
+for (const [scene, { clicks = [], crf }] of LOOPS.entries()) {
   if (only && !only.includes(scene)) continue;
   // 先停稳，再把时钟拨回 0：小球从静态画面里的位置起跳
   await step(scene, 120);
   await page.evaluate(() => { document.querySelector("[data-stage-canvas]").parentElement.stageRestart = true; });
-  const length = Math.round(seconds * FPS), frames = [];
+  const length = Math.round(LOOP_SECONDS[scene] * FPS), frames = [];
   for (let i = 0; i < length + BLEND; i++) {
     for (const { at, x, y } of clicks) if (Math.round(at * FPS) === i) {
       await page.evaluate(([clientX, clientY]) => document.querySelector("[data-stage-canvas] canvas")
