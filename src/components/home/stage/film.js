@@ -1,3 +1,4 @@
+import media from "./media-version.json";
 import { INK, WALL } from "./poses.js";
 import { fadeSections, lerp, MOBILE_WIDTH, resetStage, scrollTarget, wallProgress } from "./shared.js";
 
@@ -53,7 +54,7 @@ export function mountHomeFilm(root, onCrash) {
         if (!name || downloading || performance.now() < retryAt) return;
         downloading = true;
         try {
-            const response = await fetch(`${FILES}/${name}.mp4`, { signal: listeners.signal });
+            const response = await fetch(`${FILES}/${name}.mp4?v=${media.version}`, { signal: listeners.signal });
             if (!response.ok) throw new Error(`${name}: ${response.status}`);
             const url = URL.createObjectURL(await response.blob());
             urls.push(url);

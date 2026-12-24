@@ -8,6 +8,7 @@ import { scrollToSection } from "@/lib/scroll";
 import { SITE_NAME_WITH_ZH } from "@/lib/site/config";
 import heroBall from "./stage/hero-ball.json";
 import heroPreview from "./stage/hero-preview.json";
+import media from "./stage/media-version.json";
 import StageNotice, { type StageNoticeReason } from "./StageNotice";
 import styles from "./HomeStage.module.css";
 
@@ -39,8 +40,8 @@ function Poster({ name, eager }: { name: string; eager?: boolean }) {
       className={`${styles.poster} ${eager ? styles.preview : ""}`}
       style={eager ? { "--wide": `url(${heroPreview.wide})`, "--tall": `url(${heroPreview.tall})` } as CSSProperties : undefined}
     >
-      <source media="(max-width: 768px)" srcSet={`${POSTERS}/${name}-mobile.webp`} />
-      <img src={`${POSTERS}/${name}.webp`} alt="" loading={eager ? "eager" : "lazy"} fetchPriority={eager ? "high" : "low"} />
+      <source media="(max-width: 768px)" srcSet={`${POSTERS}/${name}-mobile.webp?v=${media.version}`} />
+      <img src={`${POSTERS}/${name}.webp?v=${media.version}`} alt="" loading={eager ? "eager" : "lazy"} fetchPriority={eager ? "high" : "low"} />
     </picture>
   );
 }

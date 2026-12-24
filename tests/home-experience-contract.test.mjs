@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
+import { createHash } from "node:crypto";
+import { readdir, readFile } from "node:fs/promises";
 
 const read = (path) => readFile(new URL(path, import.meta.url), "utf8");
 const homePage = await read("../src/app/page.tsx");
@@ -115,6 +116,18 @@ test("computers without graphics acceleration get a recorded clip for every scre
     assert.ok(file.length > 20_000 && file.length < 700_000, `${name} is ${file.length} bytes`);
   }
   assert.doesNotMatch(stageFilm + stageShared, /from "three/);
+});
+
+test("new homepage recordings get a new address, so returning visitors do not see cached old ones", async () => {
+  const hash = createHash("sha256");
+  for (const folder of ["../public/images/home/stage/", "../public/videos/home/"]) {
+    const url = new URL(folder, import.meta.url);
+    for (const name of (await readdir(url)).filter((file) => /^[a-z].*\.(webp|mp4)$/.test(file)).sort()) hash.update(name).update(await readFile(new URL(name, url)));
+  }
+  const { version } = JSON.parse(await read("../src/components/home/stage/media-version.json"));
+  assert.equal(version, hash.digest("hex").slice(0, 8), "重录之后，把 media-version.json 改成这里算出来的值");
+  assert.match(homeStage, /\.webp\?v=\$\{media\.version\}/);
+  assert.match(stageFilm, /\.mp4\?v=\$\{media\.version\}/);
 });
 
 test("the recorded version falls back to the still of the same screen and explains itself", async () => {

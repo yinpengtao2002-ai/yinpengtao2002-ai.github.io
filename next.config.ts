@@ -144,7 +144,7 @@ const nextConfig: NextConfig = {
         headers: denyFramingHeaders,
       },
       {
-        // 文件名不带版本号，所以只存一天，过期后先用旧的再到后台更新
+        // 地址后面带版本号（stage/media-version.json），重录后浏览器会直接取新的
         source: "/:kind(images|videos)/home/:path*",
         headers: [{ key: "Cache-Control", value: "public, max-age=86400, stale-while-revalidate=604800" }],
       },
