@@ -160,6 +160,11 @@ const nextConfig: NextConfig = {
         source: "/checkmi/:path*",
         headers: checkmiHeaders,
       },
+      {
+        // 操作视频只凭链接访问，不进导航、站点地图和搜索引擎
+        source: "/vedio/:path*",
+        headers: [{ key: "X-Robots-Tag", value: "noindex, nofollow, noarchive" }],
+      },
     ];
   },
 
@@ -168,6 +173,7 @@ const nextConfig: NextConfig = {
       { source: "/checkmi/", destination: "/checkmi/index.html" },
       { source: "/design/", destination: "/design/index.html" },
       { source: "/charts/", destination: "/charts/index.html" },
+      { source: "/vedio/", destination: "/vedio/index.html" },
     ];
   },
 
@@ -194,6 +200,7 @@ const nextConfig: NextConfig = {
         permanent: true,
       },
       ...RETIRED_FINANCE_PATHS.map((source) => ({ source, destination: "/finance/", permanent: true })),
+      { source: "/video", destination: "/vedio/", permanent: false },
       {
         source: "/tools/goalkeeper-landscape-lab",
         destination: "/tools/goalkeeper-landscape",
