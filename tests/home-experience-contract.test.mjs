@@ -185,18 +185,41 @@ test("thinking lab separates tools from source-backed reading categories", () =>
   assert.doesNotMatch(thinkingLabContent, /category:\s*"AI 工作流",\s*\n\s*href:\s*"\/tools\/subtitle-workbench"/);
 });
 
-test("the phone's opening ball follows the 3D route and stays clear of the letters", async () => {
+test("the phone's opening ball follows the 3D route", async () => {
   const ball = JSON.parse(await read("../src/components/home/stage/hero-ball.json"));
   const hops = poses.heroHops(true);
-  assert.equal(ball.duration, `${(hops.length / poses.HERO_HOP.speed).toFixed(4)}s`);
+  assert.equal(ball.duration, `${hops.seconds.toFixed(4)}s`);
   assert.match(ball.image, /^data:image\/webp;base64,/);
-  assert.equal(ball.keyframes.match(/translate\(/g).length, 76);
-  // 小球落下时停在落脚点正上方一个半径（0.42）的地方
-  hops.forEach(([x, y], i) => {
-    const [bx, by] = poses.hopAlong(hops, (i + 0.9) / poses.HERO_HOP.speed, poses.HERO_HOP);
-    const [nx, ny] = hops[(i + 1) % hops.length];
-    assert.ok(Math.hypot(bx - nx, by - ny - 0.42) < 0.01, `hop ${i} from ${x},${y}`);
-  });
+  assert.equal(ball.keyframes.match(/translate\(/g).length, hops.moments.length);
+});
+
+test("the bouncing ball lands on top of the blocks and never sinks into them", async () => {
+  const { Matrix4, Triangle, Vector3 } = await import("three");
+  const { BLOCKS } = await import("../scripts/home-stage-collision.mjs");
+  const { createBlockGeometries } = await import("../src/components/home/stage/blocks.js");
+  const { resolvePose } = await import("../src/components/home/stage/motion.js");
+  const geometries = createBlockGeometries(), nearest = new Vector3();
+  for (const [label, hops, pose] of [
+    ["desktop", poses.heroHops(false), poses.scenePoses(false)[poses.SCENE.hero]],
+    ["phone", poses.heroHops(true), poses.scenePoses(true)[poses.SCENE.hero]],
+    ["bridge", poses.BRIDGE_HOPS, poses.scenePoses(false)[poses.SCENE.bridge]],
+  ]) {
+    const placed = resolvePose(pose, BLOCKS, 1), used = new Set();
+    for (let t = 0; t < hops.seconds; t += 0.02) used.add(hops.at(t).from);
+    const triangles = geometries.flatMap(([name, geometry], n) => {
+      if (!used.has(name)) return [];
+      const flat = (geometry.index ? geometry.toNonIndexed() : geometry).clone().applyMatrix4(new Matrix4().compose(placed[n].p, placed[n].q, new Vector3(1, 1, 1)));
+      const p = flat.attributes.position.array;
+      return Array.from({ length: p.length / 9 }, (_, i) => new Triangle(...[0, 3, 6].map((o) => new Vector3().fromArray(p, i * 9 + o))));
+    });
+    const gap = (hop) => {
+      const centre = new Vector3(hop.x, hop.y + hop.sink, 0);
+      return Math.min(...triangles.map((triangle) => triangle.closestPointToPoint(centre, nearest).distanceTo(centre))) - 0.42;
+    };
+    for (let t = 0; t < hops.seconds; t += 0.03) assert.ok(gap(hops.at(t)) > -0.015, `${label} sinks in at ${t.toFixed(2)}s`);
+    // 每次落地都真的碰到顶面，不会停在半空
+    hops.moments.slice(0, -1).filter((_, i) => i % 12 === 0).forEach((t) => assert.ok(Math.abs(gap(hops.at(t))) < 0.015, `${label} floats at ${t.toFixed(2)}s`));
+  }
 });
 
 test("blocks never pass through each other, the floor or the wall on the way between screens", async () => {

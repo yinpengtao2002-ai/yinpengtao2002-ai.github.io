@@ -2,7 +2,7 @@
  * 每一屏的摆法。格式：[x, y, z, 绕x, 绕y, 绕z, 缩放]，没写到的积木退到画面外。
  * 屏的顺序和 HomeStage.tsx 里的 section 一一对应。
  */
-import { ease, lerp } from "./shared.js";
+import { createHops } from "./hops.js";
 
 const H = Math.PI / 2;
 
@@ -96,19 +96,13 @@ export const scenePoses = (mobile) => [
     goalPose(mobile), mobile ? without(CONTACT_POSE, ["B", "A", "d3"]) : CONTACT_POSE, TRAY_POSE,
 ];
 
-/** 开场小球依次踩过的落脚点；手机上字母叠成两行，落点都选在够得着、不会穿进字母的地方。 */
-export const HERO_HOP = { speed: 1.05, high: 1.1, back: 2.2 };
-export const heroHops = (mobile) => mobile
-    ? [[-2.02, 6], [-0.82, 3.18], [0.32, 5], [2, 5], [3.2, 2.5]]
-    : [[-5.6, 3.5], [-2.52, 1.95], [0, 2.5], [2.5, 2.5], [4.95, 2.5]];
-/** 小球沿着一串点一格一格跳，返回它在 time 秒时的 [x, y]。 */
-export function hopAlong(points, time, { speed, high, back }) {
-    const at = (time * speed) % points.length, i = Math.floor(at), next = (i + 1) % points.length, u = ease((at - i) * 1.4);
-    const [ax, ay] = points[i], [bx, by] = points[next];
-    return [lerp(ax, bx, u), lerp(ay, by, u) + 0.42 + Math.sin(Math.PI * u) * (next ? high : back)];
-}
-export const BRIDGE_HOP = { speed: 0.95, high: 1, back: 2.3 };
-export const BRIDGE_HOPS = [[-3.25, 2.6], [-1.95, 3.5], [-0.65, 3.5], [0.65, 4.1], [1.95, 4.1], [3.25, 3.4]];
+/** 开场小球来回踩过的字母顶。U 中间是空的，所以踩它的左边和右边；手机上字母叠成两行，只踩够得着的。 */
+const HERO_STOPS = {
+    desktop: [[-5.62, 3.5, "L"], [-3.25, 2.5, "u"], [-1.72, 2.5, "u"], [0.05, 2.5, "c"], [2.6, 2.5, "a"], [4.95, 2.5, "s"]],
+    phone: [[-2.02, 6, "L"], [0.32, 5, "u"], [1.88, 5, "u"], [3.1, 2.5, "s"]],
+};
+export const heroHops = (mobile) => createHops(HERO_STOPS[mobile ? "phone" : "desktop"], 0.05);
+export const BRIDGE_HOPS = createHops([[-3.25, 2.6, "A"], [-1.95, 3.5, "d1"], [-0.65, 3.5, "d2"], [0.65, 4.1, "d3"], [1.95, 4.1, "d4"], [3.25, 3.4, "B"]]);
 
 /** 单车归因那屏的示意数字：2.6 + 0.9 − 0.5 + 1.1 − 0.7 = 3.4，不是真实经营数据。 */
 export const BRIDGE_LABELS = {

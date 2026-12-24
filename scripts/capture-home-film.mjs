@@ -3,6 +3,7 @@
  * 改了 src/components/home/stage/ 之后，和静态画面一起重新生成：
  *   npm run build && npm run start -- -p 3100
  *   node scripts/capture-home-posters.mjs && node scripts/capture-home-film.mjs
+ * 只有几屏变了时，后面加上屏的序号，可以分几个窗口同时录：node scripts/capture-home-film.mjs http://127.0.0.1:3100 0,2
  * 需要本机有 Google Chrome 和 ffmpeg。网页时钟由脚本控制，每一帧走固定的 1/60 秒。
  */
 import { execFileSync } from "node:child_process";
@@ -11,17 +12,19 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { chromium } from "@playwright/test";
 import sharp from "sharp";
+import { BRIDGE_HOPS, heroHops } from "../src/components/home/stage/poses.js";
 
 const OUT = new URL("../public/videos/home/", import.meta.url).pathname;
 const url = `${process.argv[2] ?? "http://127.0.0.1:3100"}/?stage=3d`;
+const only = process.argv[3]?.split(",").map(Number);
 const FPS = 30, WIDTH = 1440, HEIGHT = 720, BLEND = 15, MOVE_FRAMES = 36;
 
-// 每屏循环多久（秒）。球跳一圈的时间要对得上，见 scene.js 里的 hopAlong
+// 每屏循环多久（秒）。有小球在跳的两屏正好录一圈
 const CHART_SECONDS = 1.8;
 const LOOPS = [
-  { seconds: 5 / 1.05 },
+  { seconds: heroHops(false).seconds },
   { seconds: 4.7 },
-  { seconds: 6 / 0.95 },
+  { seconds: BRIDGE_HOPS.seconds },
   { seconds: 4 * CHART_SECONDS, clicks: [0, 1, 2, 3].map((n) => ({ at: 0.6 + n * CHART_SECONDS, x: 0.62, y: 0.35 })) },
   { seconds: 7, clicks: [{ at: 0.8, x: 0.76, y: 0.42 }, { at: 4.1, x: 0.6, y: 0.5 }] },
   { seconds: 2 },
@@ -49,7 +52,7 @@ await page.addInitScript(() => {
 await page.goto(url);
 await page.waitForSelector("[data-stage-canvas] canvas", { state: "attached" });
 // 着色器在后台编译，画出第一帧才算准备好
-await page.waitForFunction(() => { window.advance(1); return Boolean(document.querySelector('[data-stage="on"]')); });
+await page.waitForFunction(() => { window.advance(1); return Boolean(document.querySelector('[data-stage="on"]')); }, null, { polling: 50 });
 await page.addStyleTag({ content: "body * { visibility: hidden } [data-stage-canvas], [data-stage-canvas] canvas, [data-stage-tip], [data-stage-tip] * { visibility: visible } [data-stage-canvas] { opacity: 1 !important; transition: none !important }" });
 
 const step = (at, frames = 2) => page.evaluate(([position, count]) => {
@@ -79,8 +82,11 @@ async function seamless(frames, length) {
   return loop;
 }
 
-await step(0, 120);
 for (const [scene, { seconds, clicks = [] }] of LOOPS.entries()) {
+  if (only && !only.includes(scene)) continue;
+  // 先停稳，再把时钟拨回 0：小球从静态画面里的位置起跳
+  await step(scene, 120);
+  await page.evaluate(() => { document.querySelector("[data-stage-canvas]").parentElement.stageRestart = true; });
   const length = Math.round(seconds * FPS), frames = [];
   for (let i = 0; i < length + BLEND; i++) {
     for (const { at, x, y } of clicks) if (Math.round(at * FPS) === i) {

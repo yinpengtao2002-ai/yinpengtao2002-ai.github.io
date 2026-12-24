@@ -5,7 +5,7 @@ import { createFloor } from "./floor.js";
 import { createLightPattern } from "./light.js";
 import { blendHop, flyBlock, HOP_FADE, parkSpread, resolvePose, trayX } from "./motion.js";
 import {
-    BRIDGE_HOP, BRIDGE_HOPS, BRIDGE_LABELS, CAMERAS, CHART_KINDS, chartPose, FLOORS, HERO_HOP, heroHops, hopAlong, INK, LETTERS, LIGHTS, MOBILE_DISTANCE, MOBILE_SHIFT_Y, SCENE, scenePoses, SHIFT_X, SHIFT_Y, WALL,
+    BRIDGE_HOPS, BRIDGE_LABELS, CAMERAS, CHART_KINDS, chartPose, FLOORS, heroHops, INK, LETTERS, LIGHTS, MOBILE_DISTANCE, MOBILE_SHIFT_Y, SCENE, scenePoses, SHIFT_X, SHIFT_Y, WALL,
 } from "./poses.js";
 import ROUTES from "./routes.json" with { type: "json" };
 import { clamp, ease, fadeSections, lerp, MOBILE_WIDTH, resetStage, scrollTarget, wallProgress } from "./shared.js";
@@ -169,7 +169,7 @@ export function mountHomeStage(root, onCrash) {
     let mobile = false;
     let poses = [];
     let chartPoses = [];
-    let hops = [];
+    let hops;
     let routes = {}, above = [];
     const sizes = blocks.map((mesh) => { mesh.geometry.computeBoundingBox(); return [mesh.userData.name, -mesh.geometry.boundingBox.min.y]; });
     const chart = { from: 0, to: 0, t: 1, drawn: true };
@@ -406,6 +406,8 @@ export function mountHomeStage(root, onCrash) {
         }
     }
     function drawFrame(now) {
+        // stageRestart 也只给录动画用：时钟拨回 0，小球从静态画面里的位置起跳
+        if (root.stageRestart) { root.stageRestart = false; clock = -1 / 60; last = 0; }
         const ms = last ? now - last : 16, dt = Math.min(0.05, ms / 1000);
         if (last && !still) clock += dt;
         const time = Math.max(0, clock);
@@ -449,16 +451,13 @@ export function mountHomeStage(root, onCrash) {
         blocks.forEach((m, n) => flyBlock(m, n, poses[i][n], poses[j][n], progress, route[n]));
 
         // 开场：球踩过字母，被踩的字母压扁一点
-        const hero = Math.max(0, 1 - current / HOP_FADE);
+        const hero = Math.max(0, 1 - current / HOP_FADE), fromBridge = Math.abs(current - SCENE.bridge);
+        let hop = null;
         if (hero > 0) {
-            blendHop(part.ball.position, hopAlong(hops, hopTime, HERO_HOP), current);
-            if (!mobile) LETTERS.forEach((name, n) => {
-                const phase = (time * HERO_HOP.speed - n + 5) % 5;
-                if (phase > 0.35) return;
-                const press = Math.sin((phase / 0.35) * PI) * 0.03 * hero;
-                part[name].scale.y = 1 - press;
-                part[name].position.y -= press * sizes[part[name].userData.index][1];
-            });
+            hop = hops.at(hopTime);
+            const letter = part[hop.from], half = sizes[letter.userData.index][1], press = hop.press * hero;
+            letter.scale.y = 1 - press / (2 * half);
+            letter.position.y -= press / 2;
         }
         // 车：颠簸，跟着鼠标前后开
         const car = near(SCENE.car, 0.35);
@@ -468,7 +467,12 @@ export function mountHomeStage(root, onCrash) {
             for (const name of CAR_PARTS) part[name].position.x += mouse.x * 0.35 * car;
         }
         const bridge = near(SCENE.bridge, 0.35);
-        if (Math.abs(current - SCENE.bridge) < HOP_FADE) blendHop(part.ball.position, hopAlong(BRIDGE_HOPS, time, BRIDGE_HOP), Math.abs(current - SCENE.bridge));
+        if (fromBridge < HOP_FADE) hop = BRIDGE_HOPS.at(time);
+        if (hop) {
+            const away = hero > 0 ? current : fromBridge, squash = lerp(hop.squash, 1, away / HOP_FADE);
+            blendHop(part.ball.position, hop, away);
+            part.ball.scale.set(1 / Math.sqrt(squash), squash, 1 / Math.sqrt(squash));
+        }
         const board = near(SCENE.charts, 0.5);
         chartFace.mesh.visible = board > 0.01;
         chartFace.mesh.material.opacity = board;
@@ -485,13 +489,15 @@ export function mountHomeStage(root, onCrash) {
         const onMail = at === SCENE.contact && hovered && ENVELOPE.includes(hovered.userData.name);
         canvas.style.cursor = onMail || (resting && (at === SCENE.goal || (at === SCENE.charts && hovered))) ? "pointer" : "";
         for (const m of blocks) {
-            const u = m.userData, lifted = at !== SCENE.goal && at !== SCENE.charts && (onMail ? ENVELOPE.includes(u.name) : m === hovered);
+            const u = m.userData, lifted = at !== SCENE.goal && at !== SCENE.charts && (onMail ? ENVELOPE.includes(u.name) : m === hovered && !(hop && m === part.ball));
             u.speed += (((lifted ? 0.16 : 0) - u.lift) * 95 - u.speed * 13) * dt;
             u.lift += u.speed * dt;
             u.raised = Math.max(0, u.lift);
         }
         // 上面压着别的积木时一起抬，不会顶进去
         if (resting) for (const [lower, upper] of above[at]) blocks[upper].userData.raised = Math.max(blocks[upper].userData.raised, blocks[lower].userData.raised);
+        // 脚下的积木被抬起来时，小球跟着高一点，不会陷进去
+        if (hop) part.ball.userData.raised = lerp(part[hop.from].userData.raised, part[hop.to].userData.raised, hop.along);
         for (const m of blocks) m.position.y += m.userData.raised;
 
         // 镜头

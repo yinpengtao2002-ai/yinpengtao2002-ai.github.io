@@ -52,7 +52,7 @@ export function flyBlock(out, n, a, b, f, route) {
 /** 离开有小球在跳的那屏时，前这么多进度用来让小球从跳到一半的地方升到空中（反过来就是落下）。 */
 export const HOP_FADE = 0.18;
 /** out 是小球在空中的位置，[x, y] 是它正跳到的位置，away 是离那屏多远。先往上走再平移，不会蹭到积木。 */
-export function blendHop(out, [x, y], away) {
+export function blendHop(out, { x, y }, away) {
     const k = clamp(away / HOP_FADE, 0, 1), side = ease((k - 0.45) / 0.55);
     out.set(lerp(x, out.x, side), lerp(y, out.y, ease(k / 0.55)), out.z * side);
 }

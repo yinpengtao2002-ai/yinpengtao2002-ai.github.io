@@ -7,7 +7,7 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { chromium } from "@playwright/test";
 import sharp from "sharp";
 import { PerspectiveCamera, Vector3 } from "three";
-import { CAMERAS, HERO_HOP, heroHops, hopAlong, MOBILE_DISTANCE, MOBILE_SHIFT_Y } from "../src/components/home/stage/poses.js";
+import { CAMERAS, heroHops, MOBILE_DISTANCE, MOBILE_SHIFT_Y } from "../src/components/home/stage/poses.js";
 
 const NAMES = ["hero", "car", "bridge", "charts", "goal", "contact", "more"];
 const OUT = new URL("../public/images/home/stage/", import.meta.url);
@@ -63,16 +63,17 @@ async function saveHeroBall(screenshot, width, height, scale) {
   camera.lookAt(x, y, z);
   camera.setViewOffset(width, height, 0, height * MOBILE_SHIFT_Y[0], width, height);
   camera.updateMatrixWorld();
-  const hops = heroHops(true), seconds = hops.length / HERO_HOP.speed, FRAMES = 75;
+  const { at, moments, seconds } = heroHops(true);
   const place = (time) => {
-    const point = new Vector3(...hopAlong(hops, time, HERO_HOP), 0).project(camera);
-    return [(point.x * width) / 2, ((1 - point.y) * height) / 2];
+    const { x: ballX, y: ballY, squash } = at(time), point = new Vector3(ballX, ballY, 0).project(camera);
+    return [(point.x * width) / 2, ((1 - point.y) * height) / 2, squash];
   };
   const radius = (height / 2 / Math.tan(13 * rad)) * 0.42 / distance, size = radius * 2;
   const percent = (value) => `${((value / size) * 100).toFixed(1)}%`;
-  const steps = Array.from({ length: FRAMES + 1 }, (_, i) => {
-    const [left, top] = place((i / FRAMES) * seconds * (1 - 1e-9));
-    return `${((i / FRAMES) * 100).toFixed(2)}%{transform:translate(${percent(left - radius)},${percent(top - radius)})}`;
+  const steps = moments.map((time) => {
+    const [left, top, squash] = place(time);
+    const flat = squash < 1 ? ` scale(${(1 / Math.sqrt(squash)).toFixed(3)},${squash.toFixed(3)})` : "";
+    return `${((time / seconds) * 100).toFixed(2)}%{transform:translate(${percent(left - radius)},${percent(top - radius)})${flat}}`;
   });
   const [left, top] = place(0), pixels = Math.round(size * scale);
   const mask = Buffer.from(`<svg width="${pixels}" height="${pixels}"><circle cx="50%" cy="50%" r="${pixels / 2 - 0.6}"/></svg>`);

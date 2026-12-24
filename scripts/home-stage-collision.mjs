@@ -2,7 +2,7 @@
 import * as THREE from "three";
 import { createBlockGeometries, createTray } from "../src/components/home/stage/blocks.js";
 import { blendHop, flyBlock, HOP_FADE, parkSpread, resolvePose, trayX } from "../src/components/home/stage/motion.js";
-import { BRIDGE_HOP, BRIDGE_HOPS, CHART_KINDS, chartPose, HERO_HOP, heroHops, hopAlong, SCENE, scenePoses } from "../src/components/home/stage/poses.js";
+import { BRIDGE_HOPS, CHART_KINDS, chartPose, heroHops, SCENE, scenePoses } from "../src/components/home/stage/poses.js";
 
 /** 插进去不到这么深（方积木宽 1）算贴着，看不出来。 */
 export const TOUCHING = 0.06;
@@ -130,13 +130,14 @@ export function legs(mobile) {
 export function hopping(leg, f, mobile, resting) {
     if (leg.key.startsWith("c")) return null;
     const at = leg.scene + f;
-    for (const [scene, hops, style] of [[SCENE.hero, heroHops(mobile), HERO_HOP], [SCENE.bridge, BRIDGE_HOPS, BRIDGE_HOP]]) {
+    for (const [scene, hops] of [[SCENE.hero, heroHops(mobile)], [SCENE.bridge, BRIDGE_HOPS]]) {
         const away = Math.abs(at - scene);
         if (away >= HOP_FADE) continue;
-        return Array.from({ length: hops.length * 6 }, (_, i) => {
-            const spot = place();
+        // 每秒查 15 个位置；碰到时球会压扁，这里按没压扁的球算
+        return Array.from({ length: Math.ceil(hops.seconds * 15) }, (_, i) => {
+            const spot = place(), hop = hops.at(i / 15);
             spot.position.copy(resting.position);
-            blendHop(spot.position, hopAlong(hops, i / 6 / style.speed, style), away);
+            blendHop(spot.position, { x: hop.x, y: hop.y + hop.sink }, away);
             return spot;
         });
     }

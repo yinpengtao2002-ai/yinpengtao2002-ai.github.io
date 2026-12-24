@@ -7,8 +7,6 @@ import { fadeSections, lerp, MOBILE_WIDTH, resetStage, scrollTarget, wallProgres
  * 还没下载到的先放静态画面，画面和文字始终是同一屏。
  */
 const FILES = "/videos/home";
-/** 开场循环里，小球和静态画面在同一个位置的时刻（秒）。从静态画面接上去时从这里开始放，看不出切换。 */
-const HERO_START = 2.867;
 const mix = (from, to, t) => {
     const channel = (hex, i) => parseInt(hex.slice(1 + i * 2, 3 + i * 2), 16);
     return `rgb(${[0, 1, 2].map((i) => Math.round(lerp(channel(from, i), channel(to, i), t))).join(" ")})`;
@@ -101,7 +99,7 @@ export function mountHomeFilm(root, onCrash) {
             if (resting) {
                 if (shown !== video && next !== video) {
                     next = video;
-                    video.currentTime = current === 0 && shown === still ? HERO_START : 0;
+                    video.currentTime = 0;
                     video.play().catch(() => {});
                 }
                 if (!video.seeking) show(video);
