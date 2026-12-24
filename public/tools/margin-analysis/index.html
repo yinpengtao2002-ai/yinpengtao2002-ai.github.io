@@ -5,36 +5,43 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>单车指标变动归因模型</title>
 <link rel="icon" href="data:,">
-<link rel="stylesheet" href="styles.css?v=20261223-redesign">
-<script src="../shared/finance-core.js?v=20261223-redesign" defer></script>
-<script src="../shared/operating-detail-templates.js?v=20261223-redesign" defer></script>
-<script src="engine.js?v=20261223-redesign" defer></script>
-<script src="app.js?v=20261223-redesign" defer></script>
+<link rel="stylesheet" href="styles.css?v=20261225-clay">
+<script src="../shared/finance-core.js?v=20261225-clay" defer></script>
+<script src="../shared/operating-detail-templates.js?v=20261225-clay" defer></script>
+<script src="engine.js?v=20261225-clay" defer></script>
+<script src="app.js?v=20261225-clay" defer></script>
 </head>
 <body>
-<header class="bar">
- <b>单车归因</b>
- <label class="pick metric"><select id="metric" aria-label="指标"></select></label>
- <span class="pick"><select id="base" aria-label="基期"></select><i>到</i><select id="curr" aria-label="当期"></select></span>
- <button class="tool push" id="filterBtn" popovertarget="filter">筛选</button>
- <button class="tool" id="setBtn">数据与设置</button>
+<div class="page">
+<header class="top">
+ <p class="brand">单车归因</p>
+ <span id="stamp"></span>
+ <button class="btn" id="setBtn">数据与设置</button>
 </header>
+<div class="bar">
+ <label class="pick metric">指标<select id="metric" aria-label="指标"></select></label>
+ <span class="pick period">期间<select id="base" aria-label="基期"></select>到<select id="curr" aria-label="当期"></select></span>
+ <button class="pick" id="filterBtn" popovertarget="filter"></button>
+</div>
 <main>
  <nav class="path" id="path" aria-label="当前范围"></nav>
  <h1 id="title" aria-live="polite"></h1>
  <p class="lead" id="lead"></p>
- <div class="row"><div class="tabs" id="tabs" role="tablist" aria-label="按哪个维度看"></div><div class="view" id="view" role="group" aria-label="看什么"></div></div>
- <p class="note" id="note" hidden></p>
- <p class="note" id="notice" role="status" hidden></p>
- <div id="chart"></div>
- <div class="key"><span style="--c:var(--up)">拉高</span><span style="--c:var(--down)">拉低</span><i id="cutNote" style="font-style:normal"></i>
-  <div class="push"><button id="allBtn" aria-expanded="false">全部明细</button><button id="copyBtn">复制表格</button><button id="csvBtn">下载表格</button></div></div>
- <div class="full" id="full" hidden></div>
+ <section class="panel">
+  <div class="row"><div class="switch" id="tabs" role="tablist" aria-label="按哪个维度看"></div><div class="view" id="view" role="group" aria-label="看什么"></div></div>
+  <p class="note" id="note" hidden></p>
+  <p class="note" id="notice" role="status" hidden></p>
+  <div id="chart"></div>
+  <div class="key"><span style="--c:var(--up)">拉高</span><span style="--c:var(--down)">拉低</span><i id="cutNote"></i>
+   <div class="push acts-row"><button class="btn" id="allBtn" aria-expanded="false" aria-controls="full">全部明细</button><button class="btn" id="copyBtn">复制表格</button><button class="btn" id="csvBtn">下载表格</button></div></div>
+ </section>
+ <div class="panel full" id="full" hidden></div>
 </main>
+</div>
 <div class="tip" id="tip" hidden></div>
 <div class="pop" id="filter" popover></div>
 <dialog class="drawer" id="drawer" aria-labelledby="dt">
- <header><h2 id="dt">数据与设置</h2><button class="tool" id="closeBtn">关闭</button></header>
+ <header><h2 id="dt">数据与设置</h2><button class="btn" id="closeBtn">关闭</button></header>
  <h3>数据</h3>
  <p id="source"></p>
  <label class="drop" id="drop"><input type="file" id="file" accept=".csv,.xlsx,.xls">上传 Excel 或 CSV，也可以直接拖进页面</label>

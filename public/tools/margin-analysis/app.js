@@ -9,6 +9,8 @@ const dimName=d=>S.cols.dimNames[d]||d;
 const metricCfg=()=>S.cols.metricColumns.find(m=>m.key===S.metric);
 const metricName=(m=metricCfg())=>E.buildMetricDisplayLabel(m.metricType,S.unit,m.denominatorLabel,S.fmt);
 const den=()=>S.cols.denominatorLabel||'销量';
+// 标题是宋体，数字换成无衬线，和预算看板一致；名称里的数字不动
+const headline=s=>$('title').innerHTML=s.split(/( · |(?<![\w-])-?\d[\d,.]*%?(?![\w-]))/).map((x,i)=>i%2?`<b>${x}</b>`:esc(x)).join('');
 const tone=v=>v>1e-9?'up':v<-1e-9?'down':'flat';
 
 // 全部检查通过才替换现有数据；keep 为真时（只改字段用途）保留当前的期间、指标和格式
@@ -71,9 +73,9 @@ function render(){
   $('path').querySelectorAll('button').forEach(b=>b.onclick=()=>{const i=+b.dataset.i;S.dim=S.path[i+1].dim;S.path=S.path.slice(0,i+1);if(!S.path.length)S.view='self';S.anchor=Math.max(0,Math.min(S.anchor,i));render()});
   // 结论
   const b=m.self.base.avgMargin,c=m.self.curr.avgMargin,d=c-b,of=m.depth?spaced(anchorName(m.depth))+'的':'整体';
-  if(!m.ok) $('title').textContent=`所选期间没有${den()}，算不出${name}`;
-  else if(m.impact){const v=m.total;$('title').textContent=Math.abs(v)<1e-9?`${who.slice(0,-1)}对${of}${name}没有影响`:`${who.slice(0,-1)}把${of}${name}拉${v>0?'高':'低'}了 ${abs(v)}`}
-  else $('title').textContent=Math.abs(d)<1e-9?`${who}${name}持平，${num(c)}`:`${who}${name}从 ${num(b)} ${d>0?'升':'降'}到 ${num(c)}`;
+  if(!m.ok) headline(`所选期间没有${den()}，算不出${name}`);
+  else if(m.impact){const v=m.total;headline(Math.abs(v)<1e-9?`${who.slice(0,-1)}对${of}${name}没有影响`:`${who.slice(0,-1)}把${of}${name}拉${v>0?'高':'低'}了 ${abs(v)}`)}
+  else headline(Math.abs(d)<1e-9?`${who}${name}持平，${num(c)}`:`${who}${name}从 ${num(b)} ${d>0?'升':'降'}到 ${num(c)}`);
   const top=m.items[0],eff=(l,v)=>/^[≈0]/.test(sgn(v))?`${l}基本没有影响`:`${l}拉${v>0?'高':'低'} <strong>${abs(v)}</strong>`;
   $('lead').innerHTML=m.ok&&top?`按${esc(dimName(S.dim))}看，${eff('销量结构',m.mix).replace('销量',esc(den()))}，${eff(esc(name)+'自身变化',m.rate)}。${Math.abs(top.Total_Contribution)>1e-9&&m.items.length>1?`影响最大的是 <strong>${esc(top.name)}</strong>，${top.Total_Contribution>0?'拉高':'拉低'} <strong>${abs(top.Total_Contribution)}</strong>。`:''}`:'换一个期间或放宽筛选。';
   // 维度
@@ -82,13 +84,13 @@ function render(){
   const tabs=[...$('tabs').children];
   tabs.forEach((t,i)=>{t.onclick=()=>{S.dim=t.dataset.d;render()};t.onkeydown=e=>{const k={ArrowRight:1,ArrowLeft:-1}[e.key];if(!k)return;S.dim=tabs[(i+k+tabs.length)%tabs.length].dataset.d;render();$('tabs').querySelector('[aria-selected=true]').focus()}});
   const at=tabs.find(t=>t.dataset.d===S.dim);if(at)$('tabs').scrollLeft=Math.max(0,at.offsetLeft-$('tabs').offsetLeft-60);
-  $('view').innerHTML=S.path.length?`<button data-v="self" aria-pressed="${!m.impact}" ${m.missing?'disabled':''}>看自身变动</button><button data-v="impact" aria-pressed="${m.impact}">看对${m.depth?'基准':'整体'}的影响</button>${m.impact&&S.path.length>1?`<label>影响基准 <select id="anchor">${S.path.map((_,i)=>`<option value="${i}" ${i===m.depth?'selected':''}>${esc(anchorName(i))}</option>`).join('')}</select></label>`:''}`:'';
+  $('view').innerHTML=S.path.length?`<div class="switch"><button data-v="self" aria-pressed="${!m.impact}" ${m.missing?'disabled':''}>看自身变动</button><button data-v="impact" aria-pressed="${m.impact}">看对${m.depth?'基准':'整体'}的影响</button></div>${m.impact&&S.path.length>1?`<label class="pick">影响基准<select id="anchor">${S.path.map((_,i)=>`<option value="${i}" ${i===m.depth?'selected':''}>${esc(anchorName(i))}</option>`).join('')}</select></label>`:''}`:'';
   $('view').querySelectorAll('button').forEach(x=>x.onclick=()=>{S.view=x.dataset.v;render()});
   if($('anchor'))$('anchor').onchange=e=>{S.anchor=+e.target.value;render();$('anchor')?.focus()};
   $('note').hidden=!(m.missing&&S.path.length&&m.ok);
   $('note').textContent=`${S.path.at(-1)?.value||''}${m.missing}${den()}，没有自身变动可拆，这里看它对${anchorName(m.depth)}的影响。`;
   draw(m); table(m);
-  const n=Object.values(S.hide).filter(s=>s.size).length;$('filterBtn').textContent=n?`筛选 · ${n}`:'筛选';
+  const n=Object.values(S.hide).filter(s=>s.size).length;$('filterBtn').innerHTML=`筛选<b>${n?`${n} 个维度`:'全部'}</b>`;$('filterBtn').classList.toggle('on',n>0);
 }
 
 function draw(m){
@@ -167,9 +169,10 @@ function controls(){
   ['base','curr'].forEach(k=>$(k).innerHTML=S.months.map(x=>opt(x,E.formatPeriodLabel(x),S[k])).join(''));
   $('format').value=S.fmt;
   $('source').textContent=`正在用：${S.source}，${S.rows.length} 行，${S.months.length} 个月份`;
+  $('stamp').textContent=S.source;
   const roles=S.cols.columnKeyBySource;
   $('fields').innerHTML='';
-  S.cols.sourceHeaders.forEach(h=>{const key=roles[h]||'',fixed=key==='Month'?'月份':key==='Sales Volume'?'分母':'';const l=document.createElement('label');l.className='field';l.innerHTML=`<span>${esc(h)}</span>`+(fixed?`<span style="color:var(--ink2);padding:5px 0">${fixed}</span>`:`<select>${opt('dimension','维度',key.startsWith('Dim')?'dimension':'')}${opt('metric','指标',key.startsWith('Metric')?'metric':'')}${opt('ignore','不用',key?'':'ignore')}</select>`);
+  S.cols.sourceHeaders.forEach(h=>{const key=roles[h]||'',fixed=key==='Month'?'月份':key==='Sales Volume'?'分母':'';const l=document.createElement('label');l.className='field';l.innerHTML=`<span>${esc(h)}</span>`+(fixed?`<span style="color:var(--mut);padding:5px 0">${fixed}</span>`:`<select>${opt('dimension','维度',key.startsWith('Dim')?'dimension':'')}${opt('metric','指标',key.startsWith('Metric')?'metric':'')}${opt('ignore','不用',key?'':'ignore')}</select>`);
     const s=l.querySelector('select');if(s)s.onchange=()=>attempt(()=>load(S.raw,S.source,{...S.over,[h]:s.value},true))||controls();$('fields').append(l)});
   filters();
 }
@@ -210,7 +213,7 @@ const saveCsv=(text,name)=>save('\uFEFF'+text,name,'text/csv;charset=utf-8');
 
 $('metric').onchange=e=>{S.metric=e.target.value;render()};
 $('base').onchange=e=>{S.base=e.target.value;render()};$('curr').onchange=e=>{S.curr=e.target.value;render()};
-$('filter').addEventListener('toggle',e=>{if(e.newState!=='open')return;const r=$('filterBtn').getBoundingClientRect(),w=$('filter').offsetWidth;$('filter').style.left=Math.max(12,Math.min(r.right-w,innerWidth-w-12))+'px';$('filter').style.top=r.bottom+8+'px'});
+$('filter').addEventListener('toggle',e=>{if(e.newState!=='open')return;const r=$('filterBtn').getBoundingClientRect(),w=$('filter').offsetWidth;$('filter').style.left=Math.max(12,Math.min(r.left,innerWidth-w-12))+'px';$('filter').style.top=r.bottom+8+'px'});
 $('setBtn').onclick=()=>$('drawer').showModal();$('closeBtn').onclick=()=>$('drawer').close();
 $('drawer').onclick=e=>{if(e.target===$('drawer')&&e.clientX<$('drawer').getBoundingClientRect().left)$('drawer').close()};
 $('file').onchange=e=>{read(e.target.files[0]);e.target.value=''};
