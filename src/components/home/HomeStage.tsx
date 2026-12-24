@@ -163,7 +163,7 @@ export default function HomeStage() {
         </div>
       </section>
       <Scene id="models" poster="car" title="BC 经济性分析">
-        <p>测算一款车全周期的收入、毛利和 EBIT，<br />对比不同的经营假设。<br /><a href="/checkmi/">打开模型</a></p>
+        <p>测算一款车全周期的收入、毛利和 EBIT，<br />对比不同的经营假设。<span className={styles.play}>点一下车会加速。</span><br /><a href="/checkmi/">打开模型</a></p>
       </Scene>
       <Scene poster="bridge" title="单车归因">
         <p>对比两期数据，看单车指标的变化<br />来自销量结构，还是单车水平。<br /><Link href="/finance/margin-analysis">打开模型</Link></p>

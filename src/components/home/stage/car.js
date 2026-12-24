@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { CAR_SEATS, CAR_WHEELS } from "./poses.js";
-import { clamp, ease, lerp } from "./shared.js";
+import { clamp, lerp } from "./shared.js";
 
 /**
  * 四门溜背轿跑造型的积木车，照着实车照片量出来的：1 米约等于 1.14，轴距 3.42，车长 5.69。

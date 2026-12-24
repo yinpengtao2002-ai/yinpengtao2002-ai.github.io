@@ -6,7 +6,7 @@ import * as THREE from "three";
  */
 const FRAGMENT = `
 varying vec2 vUv;
-uniform float uT, uWind;
+uniform float uT, uWind, uDrive;
 uniform float uW[7];
 float band(float x, float w, float s) { return smoothstep(-w - s, -w + s, x) * (1. - smoothstep(w - s, w + s, x)); }
 float leaf(vec2 p, vec2 c, float a, float l, float w, float s) {
@@ -48,9 +48,10 @@ void main() {
   float vignette = 1. - smoothstep(.36, .5, length(vUv - .5));
   if (uW[0] > .001) light += uW[0] * panes(q, vec2(.55, .475), vec2(.235, .215), vec2(3., 2.), .0065, .004) * (1. - leaves(q));
   if (uW[1] > .001) {
+    // 路边的影子一道道扫过去；uDrive 转一圈正好走三道
     float c = .2;
-    float f = mod(q.x + q.y * .18 + uT * .085, c) - c * .5;
-    light += uW[1] * band(f, c * .5 - .022, .007) * band(q.y - .5, .27, .012) * vignette;
+    float f = mod(q.x + q.y * .18 + uDrive * c * 3., c) - c * .5;
+    light += uW[1] * mix(.72, 1., band(f, c * .5 - .03, .02)) * band(q.y - .5, .4, .06) * vignette;
   }
   if (uW[2] > .001) light += uW[2] * panes(q, vec2(.55, .47), vec2(.25, .31), vec2(2., 1.), .008, .007);
   if (uW[3] > .001) {
@@ -73,7 +74,7 @@ export function createLightPattern() {
     const target = new THREE.WebGLRenderTarget(1024, 1024, { type: THREE.HalfFloatType, generateMipmaps: false });
     const material = new THREE.ShaderMaterial({
         depthTest: false,
-        uniforms: { uT: { value: 0 }, uW: { value: [1, 0, 0, 0, 0, 0, 0] }, uWind: { value: 0 } },
+        uniforms: { uT: { value: 0 }, uW: { value: [1, 0, 0, 0, 0, 0, 0] }, uWind: { value: 0 }, uDrive: { value: 0 } },
         vertexShader: "varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }",
         fragmentShader: FRAGMENT,
     });

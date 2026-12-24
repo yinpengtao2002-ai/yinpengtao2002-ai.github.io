@@ -12,18 +12,18 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { chromium } from "@playwright/test";
 import sharp from "sharp";
-import { BRIDGE_HOPS, heroHops } from "../src/components/home/stage/poses.js";
+import { BRIDGE_HOPS, DRIVE, heroHops } from "../src/components/home/stage/poses.js";
 
 const OUT = new URL("../public/videos/home/", import.meta.url).pathname;
 const url = `${process.argv[2] ?? "http://127.0.0.1:3100"}/?stage=3d`;
 const only = process.argv[3]?.split(",").map(Number);
 const FPS = 30, WIDTH = 1440, HEIGHT = 720, BLEND = 15, MOVE_FRAMES = 36;
 
-// 每屏循环多久（秒）。有小球在跳的两屏正好录一圈
+// 每屏循环多久（秒）。有小球在跳的两屏、车在开的那屏，都正好录一圈；整个画面都在动的那屏压得狠一点，不然文件太大
 const CHART_SECONDS = 1.8;
 const LOOPS = [
   { seconds: heroHops(false).seconds },
-  { seconds: 4.7 },
+  { seconds: DRIVE.belt / DRIVE.speed, crf: 29 },
   { seconds: BRIDGE_HOPS.seconds },
   { seconds: 4 * CHART_SECONDS, clicks: [0, 1, 2, 3].map((n) => ({ at: 0.6 + n * CHART_SECONDS, x: 0.62, y: 0.35 })) },
   { seconds: 7, clicks: [{ at: 0.8, x: 0.76, y: 0.42 }, { at: 4.1, x: 0.6, y: 0.5 }] },
@@ -82,7 +82,7 @@ async function seamless(frames, length) {
   return loop;
 }
 
-for (const [scene, { seconds, clicks = [] }] of LOOPS.entries()) {
+for (const [scene, { seconds, clicks = [], crf = 24 }] of LOOPS.entries()) {
   if (only && !only.includes(scene)) continue;
   // 先停稳，再把时钟拨回 0：小球从静态画面里的位置起跳
   await step(scene, 120);
@@ -96,7 +96,7 @@ for (const [scene, { seconds, clicks = [] }] of LOOPS.entries()) {
     await step(scene);
     frames.push(await shoot());
   }
-  await encode(`loop-${scene}`, await seamless(frames, length), ["-crf", "24"]);
+  await encode(`loop-${scene}`, await seamless(frames, length), ["-crf", String(crf)]);
   if (scene < LOOPS.length - 1) {
     const move = [];
     for (let i = 0; i < MOVE_FRAMES; i++) {

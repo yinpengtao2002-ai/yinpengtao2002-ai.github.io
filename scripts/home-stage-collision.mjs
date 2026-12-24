@@ -1,8 +1,9 @@
 /** 首页积木的碰撞检查：把每块积木切成小格子，算两块互相插进去多深。plan-home-stage.mjs 和测试共用。 */
 import * as THREE from "three";
+import { ease } from "../src/components/home/stage/shared.js";
 import { createBlockGeometries, createTray } from "../src/components/home/stage/blocks.js";
 import { blendHop, flyBlock, HOP_FADE, parkSpread, resolvePose, trayX } from "../src/components/home/stage/motion.js";
-import { BRIDGE_HOPS, CHART_KINDS, chartPose, heroHops, SCENE, scenePoses } from "../src/components/home/stage/poses.js";
+import { BRIDGE_HOPS, CHART_KINDS, chartPose, DRIVE, heroHops, SCENE, scenePoses } from "../src/components/home/stage/poses.js";
 
 /** 插进去不到这么深（方积木宽 1）算贴着，看不出来。 */
 export const TOUCHING = 0.06;
@@ -93,6 +94,21 @@ export function buried(solid, at) {
     return worst;
 }
 
+/** 插进公路旁的护栏和小城里多深。它们一直在动，所以整条路边都算占着，越靠近那屏长得越高。 */
+export function roadside(leg, f, solid, at) {
+    if (leg.key.startsWith("c")) return 0;
+    const height = 4.4 * ease(1.5 * ease(1 - Math.abs(leg.scene + f - SCENE.car) / DRIVE.rise));
+    if (!height) return 0;
+    const { min, max } = solid.box;
+    let back = Infinity, low = Infinity;
+    for (let i = 0; i < 8; i++) {
+        v.set(i & 1 ? max.x : min.x, i & 2 ? max.y : min.y, i & 4 ? max.z : min.z).multiplyScalar(at.scale.x).applyQuaternion(at.quaternion).add(at.position);
+        back = Math.min(back, v.z);
+        low = Math.min(low, v.y);
+    }
+    return Math.max(0, Math.min(-2.15 - back, height - low));
+}
+
 const geometries = createBlockGeometries();
 export const NAMES = geometries.map(([name]) => name);
 export const BLOCKS = geometries.map(([name, geometry]) => { geometry.computeBoundingBox(); return [name, -geometry.boundingBox.min.y]; });
@@ -156,6 +172,7 @@ export function findClipping(leg, routes, mobile, steps = 60) {
             const own = n === ball && many ? many : [spots[n]];
             for (const spot of own) {
                 report(`${NAMES[n]}-地面`, buried(all[n], spot), f);
+                report(`${NAMES[n]}-路边`, roadside(leg, f, all[n], spot), f);
                 for (const m of onStage) if (m !== n && (m < n || own === many) && !(m === ball && many)) report(`${NAMES[Math.min(m, n)]}-${NAMES[Math.max(m, n)]}`, overlap(all[n], spot, all[m], spots[m]), f);
                 if (leg.scene === SCENE.contact && !leg.key.startsWith("c")) { boxSpot.position.x = trayX(f); report(`${NAMES[n]}-木盒`, overlap(all[n], spot, box, boxSpot), f); }
             }

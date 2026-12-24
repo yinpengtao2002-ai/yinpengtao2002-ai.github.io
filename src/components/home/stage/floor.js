@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { DRIVE } from "./poses.js";
 
 /**
  * 地面的倒影和水。先从地面下方把场景倒着画一遍（mirror），再由墙地那张纸的材质取用：
@@ -6,11 +7,13 @@ import * as THREE from "three";
  * 倒影贴图按成品颜色存（isXRRenderTarget），这样倒着画时每种材质不用另编一套着色器。
  */
 const RINGS = 5;
+/** 远山多长重复一次。传送带转一圈，它正好走一段，循环录像才接得上。 */
+const HILLS = 24;
 
 const HEADER = `
 uniform sampler2D uMirror, uMirrorDepth;
-uniform float uGloss, uBlur, uWater, uCalm, uTime;
-uniform vec2 uScreen, uRange;
+uniform float uGloss, uBlur, uWater, uCalm, uTime, uRoad, uRun;
+uniform vec2 uScreen, uRange, uSun;
 uniform vec4 uRings[${RINGS}];
 uniform int uTaps;
 varying vec3 vWorld;
@@ -39,6 +42,17 @@ vec2 waves(vec2 p) {
   }
   return slope;
 }
+// 公路：从远处铺过来，铺到 uRoad 那么远。x 是路在不在，y 是白线和路肩，z 是路肩的红白格
+vec3 roadAt(vec3 p) {
+  if (uRoad < .001 || p.y > .02) return vec3(0.);
+  float reach = mix(-34., 24., uRoad), soft = fwidth(p.z) + .004, along = p.x + uRun, run = fwidth(p.x) + ${(DRIVE.speed / 60 / 2).toFixed(2)};
+  float on = (1. - smoothstep(reach - .3, reach, p.x)) * smoothstep(-2. - soft, -2. + soft, p.z) * (1. - smoothstep(2.25 - soft, 2.25 + soft, p.z));
+  float dash = abs(mod(along, 4.) - 2.);
+  float line = (1. - smoothstep(.055, .055 + soft, abs(p.z + 1.72))) + (1. - smoothstep(.06, .06 + soft, abs(p.z - 1.5))) * (1. - smoothstep(.95 - run, .95 + run, dash));
+  float kerb = smoothstep(1.98 - soft, 1.98 + soft, p.z);
+  float block = smoothstep(.8 - run, .8 + run, abs(mod(along, 3.2) - 1.6));
+  return vec3(on, clamp(line + kerb, 0., 1.) * on, kerb * block * on);
+}
 vec3 mirrorColor(vec2 at) {
   vec3 c = texture2D(uMirror, clamp(at, .002, .998)).rgb;
   c = mix(c / 12.92, pow((c + .055) / 1.055, vec3(2.4)), step(.04045, c));
@@ -51,7 +65,35 @@ float mirrorGap(vec2 at, float here) {
   return clamp(uRange.x * uRange.y / (uRange.y - z * (uRange.y - uRange.x)) - here, 0., 14.);
 }`;
 
+// 路面、远山和太阳直接画在墙地的底色上，光影照常打在上面
+const PAINT = `#include <map_fragment>
+vec3 road = roadAt(vWorld);
+float sunlit = 0.;
+if (uRoad > .001) {
+  float grit = noise(vec2((vWorld.x + uRun) * .5, vWorld.z * 16.)) * .6 + noise(vec2((vWorld.x + uRun) * 2.4, vWorld.z * 40.)) * .4;
+  vec3 asphalt = vec3(.034, .036, .045) * (.75 + grit * .6);
+  vec3 mark = mix(vec3(.87, .82, .7), vec3(.72, .09, .045), road.z);
+  diffuseColor.rgb = mix(diffuseColor.rgb, mix(asphalt, mark, road.y), road.x);
+  if (vWorld.y > .5) {
+    // 镜头斜着看墙，太阳横向拉宽一点看着才圆；它从山后面升起来
+    vec3 sky = diffuseColor.rgb;
+    float hills = min(1., uRoad * 1.6);
+    float sun = 1. - smoothstep(2.06, 2.1, length((vWorld.xy - vec2(uSun.x, uSun.y + (uRoad - 1.) * 5.)) * vec2(.84, 1.)));
+    diffuseColor.rgb = mix(sky, vec3(1., .86, .56), sun * .9);
+    sunlit = sun * hills;
+    float far = vWorld.x + uRun * ${(HILLS / DRIVE.belt).toFixed(5)}, near = vWorld.x + uRun * ${((HILLS * 2) / DRIVE.belt).toFixed(5)}, turn = ${((2 * Math.PI) / HILLS).toFixed(5)};
+    float ridge = 2.3 + sin(far * turn * 2.) * .5 + sin(far * turn * 5. + 1.) * .28 + sin(far * turn * 11. + 2.) * .07;
+    float hill = 1.35 + sin(near * turn * 3. + 2.) * .38 + sin(near * turn * 7.) * .2;
+    float edge = fwidth(vWorld.y) + .01;
+    diffuseColor.rgb = mix(diffuseColor.rgb, sky * vec3(.95, .76, .64), (1. - smoothstep(ridge - edge, ridge + edge, vWorld.y)) * hills);
+    diffuseColor.rgb = mix(diffuseColor.rgb, sky * vec3(.88, .56, .44), (1. - smoothstep(hill - edge, hill + edge, vWorld.y)) * hills);
+    sunlit *= smoothstep(ridge - edge, ridge + edge, vWorld.y) * smoothstep(hill - edge, hill + edge, vWorld.y);
+  }
+}`;
+
 const SHADE = `
+// 太阳自己发光，房子的影子落不到它上面
+outgoingLight = mix(outgoingLight, vec3(1., .86, .6), sunlit * .85);
 {
   // 地面到墙是弯过去的：倒影沿弯角慢慢收掉，水只到地面为止
   float level = 1. - smoothstep(.0, 1.15, vWorld.y), even = 1. - smoothstep(.0, .1, vWorld.y);
@@ -80,7 +122,7 @@ const SHADE = `
     }
     seen /= float(taps);
     float facing = clamp(dot(toEye, normalize(vec3(-slope.x * .22, 1., -slope.y * .22))), 0., 1.);
-    float share = (.03 + .97 * pow(1. - facing, 4.)) * mix(uGloss, 1., wet) * level;
+    float share = (.03 + .97 * pow(1. - facing, 4.)) * mix(mix(uGloss, uGloss * .35, uRoad * (1. - road.x)), 1., wet) * level;
     vec3 deep = outgoingLight * mix(vec3(1.), diffuseColor.rgb * .55 + .3, wet * even);
     outgoingLight = mix(deep, seen, clamp(share, 0., .92));
   }
@@ -102,7 +144,7 @@ export function createFloor(material) {
     blank.needsUpdate = true;
     const uniforms = {
         uMirror: { value: blank }, uMirrorDepth: { value: blank }, uGloss: { value: 0 }, uBlur: { value: 0 }, uWater: { value: 0 }, uCalm: { value: 1 }, uTime: { value: 0 },
-        uScreen: { value: new THREE.Vector2(1, 1) }, uRange: { value: new THREE.Vector2(1, 260) }, uTaps: { value: 12 },
+        uScreen: { value: new THREE.Vector2(1, 1) }, uRange: { value: new THREE.Vector2(1, 260) }, uTaps: { value: 12 }, uRoad: { value: 0 }, uRun: { value: 0 }, uSun: { value: new THREE.Vector2() },
         uRings: { value: Array.from({ length: RINGS }, () => new THREE.Vector4(0, 0, 0, 0)) },
     };
     material.onBeforeCompile = (shader) => {
@@ -110,7 +152,7 @@ export function createFloor(material) {
         shader.vertexShader = shader.vertexShader
             .replace("#include <common>", "#include <common>\nvarying vec3 vWorld;")
             .replace("#include <begin_vertex>", "#include <begin_vertex>\nvWorld = (modelMatrix * vec4(position, 1.)).xyz;");
-        shader.fragmentShader = shader.fragmentShader.replace("#include <common>", `#include <common>\n${HEADER}`).replace("#include <opaque_fragment>", SHADE);
+        shader.fragmentShader = shader.fragmentShader.replace("#include <common>", `#include <common>\n${HEADER}`).replace("#include <map_fragment>", PAINT).replace("#include <opaque_fragment>", SHADE);
     };
 
     const below = new THREE.PerspectiveCamera();
@@ -128,7 +170,10 @@ export function createFloor(material) {
             strength[nextRing] = power;
             nextRing = (nextRing + 1) % RINGS;
         },
-        update({ gloss, blur, water, calm, time, dt }) {
+        update({ gloss, blur, water, calm, road, run, sun, time, dt }) {
+            uniforms.uRoad.value = road;
+            uniforms.uRun.value = run % DRIVE.belt;
+            uniforms.uSun.value.set(...sun);
             uniforms.uGloss.value = scale ? gloss : 0;
             uniforms.uBlur.value = blur;
             uniforms.uWater.value = scale ? water : 0;

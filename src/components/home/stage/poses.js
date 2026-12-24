@@ -82,8 +82,12 @@ const carAt = (x, z) => {
 const CAR_POSE = {
     park: 1.8, // 镜头侧得多，不停远一点会从左边露出来
     ...carAt(0, 0),
-    F: [-5.2, 1.35, -3.8], E: [-7.1, 0.95, -3.8], tri: [-7.1, 1.9, -3.8], d3: [2.2, 0.55, -4], d4: [2.2, 1.45, -4], rl: [3.6, 1.5, -3.8], ball: [3.6, 3.42, -3.8],
 };
+/**
+ * 车那屏在公路上开：speed 每秒开多远，belt 是两旁风景多长重复一次，sway 是车前后窜一个来回几秒，
+ * rise 是离这屏多近时风景开始长出来，sun 是太阳在墙上的位置（电脑、手机）。
+ */
+export const DRIVE = { speed: 20, belt: 80, sway: 4, rise: 0.24, sun: [[-5.6, 3.1], [-3.7, 3.7]] };
 const BRIDGE_POSE = {
     A: [-3.25, 1.3, 0], d1: [-1.95, 3.05, 0], d2: [-0.65, 3.25, 0], d3: [0.65, 3.55, 0], d4: [1.95, 3.75, 0], B: [3.25, 1.7, 0], ball: [0, 6, 0.6],
 };
@@ -102,7 +106,7 @@ const TRAY_POSE = {
 };
 
 export const scenePoses = (mobile) => [
-    heroPose(mobile), mobile ? without(CAR_POSE, ["E", "tri", "d3", "d4", "rl", "ball"]) : CAR_POSE, BRIDGE_POSE, chartPose(0, mobile),
+    heroPose(mobile), CAR_POSE, BRIDGE_POSE, chartPose(0, mobile),
     goalPose(mobile), mobile ? without(CONTACT_POSE, ["B", "A", "d3"]) : CONTACT_POSE, TRAY_POSE,
 ];
 
@@ -121,14 +125,14 @@ export const BRIDGE_LABELS = {
 
 // 镜头：方位角、俯角、距离、看向的点；手机只换距离
 export const CAMERAS = [
-    [-9, 6, 23.5, 0, 2, 0], [31, 11, 18, 0, 1.75, 0], [-11, 7, 18.5, 0, 2.2, 0], [-7, 5, 19.5, 0, 2.3, 0], [0, 8, 17, 0, 1.75, -0.6], [-13, 7, 18.5, 0.9, 2, 0], [0, 74, 32, 0, 0, 0.2],
+    [-9, 6, 23.5, 0, 2, 0], [33, 8.5, 16, 0, 1.75, 0], [-11, 7, 18.5, 0, 2.2, 0], [-7, 5, 19.5, 0, 2.3, 0], [0, 8, 17, 0, 1.75, -0.6], [-13, 7, 18.5, 0.9, 2, 0], [0, 74, 32, 0, 0, 0.2],
 ];
-export const MOBILE_DISTANCE = [39, 29, 39, 42, 29, 40, 73];
+export const MOBILE_DISTANCE = [39, 33, 39, 42, 29, 40, 73];
 export const SHIFT_X = [0, 0.19, 0.17, 0.17, 0.17, 0.13, 0];
-export const SHIFT_Y = [0.03, -0.01, 0.03, 0.01, 0, 0.02, 0.12];
+export const SHIFT_Y = [0.03, 0.07, 0.03, 0.01, 0, 0.02, 0.12];
 export const MOBILE_SHIFT_Y = [0.075, 0.1, 0.1, 0.1, 0.11, 0.1, 0.175];
 
-export const WALL = ["#ece2cf", "#f2b62c", "#f1c3ba", "#86ade2", "#23895a", "#1d2c66", "#df3f2a"];
+export const WALL = ["#ece2cf", "#f4a248", "#f1c3ba", "#86ade2", "#23895a", "#1d2c66", "#df3f2a"];
 export const INK = ["#1b1a17", "#1b1a17", "#1b1a17", "#10192e", "#f8f2e4", "#f4ecd8", "#fff6e6"];
 // 主灯强度、主灯颜色、环境光、补光
 export const LIGHTS = [
@@ -136,7 +140,7 @@ export const LIGHTS = [
 ];
 /** 每屏的地面：gloss 反光多强，blur 倒影多糊，water 有没有水，calm 水波大小，ripples 是水里会起圈的地方。 */
 export const FLOORS = [
-    { gloss: 0.8, blur: 0.07, water: 0, calm: 1 }, { gloss: 0.95, blur: 0.012, water: 0, calm: 1 },
+    { gloss: 0.8, blur: 0.07, water: 0, calm: 1 }, { gloss: 0.95, blur: 0.035, water: 0, calm: 1 },
     { gloss: 0.5, blur: 0.05, water: 1, calm: 0.32, ripples: [[-3.25, 0], [3.25, 0]] },
     { gloss: 0.45, blur: 0.1, water: 0, calm: 0.3 }, { gloss: 0.22, blur: 0.2, water: 0, calm: 0.3 },
     { gloss: 0.5, blur: 0.05, water: 1, calm: 0.42, ripples: [[4.25, -0.9], [0.2, 0]] }, { gloss: 0.6, blur: 0.1, water: 0, calm: 0.4 },

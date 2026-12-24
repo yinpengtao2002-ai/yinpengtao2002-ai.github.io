@@ -9,7 +9,7 @@ import { fork } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import { flyBlock, HOP_FADE, trayX } from "../src/components/home/stage/motion.js";
 import { SCENE } from "../src/components/home/stage/poses.js";
-import { buried, findClipping, getSolids, hopping, legs, NAMES, overlap, place, TOUCHING } from "./home-stage-collision.mjs";
+import { buried, findClipping, getSolids, hopping, legs, NAMES, overlap, place, roadside, TOUCHING } from "./home-stage-collision.mjs";
 
 const FILE = new URL("../src/components/home/stage/routes.json", import.meta.url);
 const STEPS = 240, LIMIT = TOUCHING * 0.65, BALL = NAMES.indexOf("ball");
@@ -57,7 +57,7 @@ function plan(leg, mobile, budget, first = 0) {
             const own = n === BALL && many[i] ? hopping(leg, times[i], mobile, at) : [at];
             let worst = 0;
             for (const self of own) {
-                worst = Math.max(worst, buried(solids[n], self));
+                worst = Math.max(worst, buried(solids[n], self), roadside(leg, times[i], solids[n], self));
                 if (withTray && worst <= LIMIT) worst = Math.max(worst, overlap(solids[n], self, tray, boxes[i], LIMIT));
                 for (let m = 0; m < NAMES.length && worst <= LIMIT; m++) {
                     // 还没排的积木：开头多半还在原地，结尾多半已经到位
