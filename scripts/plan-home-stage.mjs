@@ -1,6 +1,7 @@
 /**
  * 给首页的积木编排换屏路线，写进 src/components/home/stage/routes.json。
  *   node scripts/plan-home-stage.mjs          重新编排
+ *   node scripts/plan-home-stage.mjs 25 0,1,5 只重排这几条（每条最多算 25 秒），其他的沿用
  *   node scripts/plan-home-stage.mjs --check  只检查现有路线
  * 一块一块排：每块挑一条不碰到已排好积木的路线，越自然的越先试；排不开就换个顺序重来。
  */
@@ -34,7 +35,7 @@ function candidates(leg, n, distance, next, charts) {
     return list.sort((a, b) => a[0] - b[0]).map(([, route]) => route);
 }
 
-function plan(leg, mobile, budget) {
+function plan(leg, mobile, budget, first = 0) {
     const { solids, tray } = getSolids(), edge = mobile ? 7 : 15, charts = leg.key.startsWith("c"), withTray = leg.scene === SCENE.contact;
     const still = (n) => leg.a[n].p.distanceTo(leg.b[n].p) < 1e-3 && leg.a[n].q.angleTo(leg.b[n].q) < 1e-3 && Math.abs(leg.a[n].s - leg.b[n].s) < 1e-3;
     const movers = NAMES.map((_, n) => n).filter((n) => !still(n)), onStage = (at) => Math.abs(at.p.x) < edge;
@@ -42,7 +43,7 @@ function plan(leg, mobile, budget) {
     const size = (n) => solids[n].radius * (onStage(leg.a[n]) && onStage(leg.b[n]) ? 3 : 1);
     let best = null;
     const until = Date.now() + budget;
-    for (let round = 0; !best || (best.failed && Date.now() < until); round++) {
+    for (let round = first; !best || (best.failed && Date.now() < until); round++) {
         const next = random(round * 7919 + 17 + leg.key.length * 31 + leg.scene), promoted = best?.stuck || [];
         const order = movers.map((n) => [size(n) + next() * (round ? 2.5 : 0) + (promoted.includes(n) ? 5 + next() * 4 : 0), n]).sort((a, b) => b[0] - a[0]).map(([, n]) => n);
         const routes = NAMES.map(() => null), done = NAMES.map((_, n) => n).filter(still), stuck = [];
@@ -98,8 +99,8 @@ function plan(leg, mobile, budget) {
 }
 
 if (process.argv[2] === "worker") {
-    process.on("message", ({ mobile, key, budget }) => {
-        const leg = legs(mobile).find((one) => one.key === key), found = plan(leg, mobile, budget);
+    process.on("message", ({ mobile, key, budget, first }) => {
+        const leg = legs(mobile).find((one) => one.key === key), found = plan(leg, mobile, budget, first);
         process.send({ mobile, key, routes: found.routes, failed: found.failed, round: found.round, clipping: findClipping(leg, found.routes, mobile, 400) });
     });
 } else if (process.argv[2] === "--check") {
@@ -113,14 +114,23 @@ if (process.argv[2] === "worker") {
     console.log(bad ? `还有 ${bad} 处穿模` : "没有穿模");
     process.exitCode = bad ? 1 : 0;
 } else {
-    const jobs = [false, true].flatMap((mobile) => legs(mobile).map((leg) => ({ mobile, key: leg.key, budget: 1000 * Number(process.argv[2] || 25) })));
-    const result = { desktop: {}, phone: {} };
+    // 没点名的沿用原来的路线；后来新加的积木排在最后，它们在这些路线里都没出场
+    const only = process.argv[3]?.split(","), before = only && JSON.parse(readFileSync(FILE, "utf8"));
+    const jobs = [false, true].flatMap((mobile) => legs(mobile).map((leg) => ({ mobile, key: leg.key, budget: 1000 * Number(process.argv[2] || 25) }))).filter(({ key }) => !only || only.includes(key));
+    // 要排的没几条时，每条让几个进程从不同的顺序同时试，取最好的
+    for (let i = 0, count = jobs.length; jobs.length < 8 && count * 2 <= 8; i++) jobs.push({ ...jobs[i], first: 1000 * (1 + Math.floor(i / count)) });
+    const result = { desktop: {}, phone: {} }, fewest = {};
+    for (const layout of before ? Object.keys(result) : []) for (const [key, routes] of Object.entries(before[layout])) if (key !== "above") result[layout][key] = NAMES.map((_, n) => routes[n] ?? null);
     let bad = 0;
     await Promise.all(Array.from({ length: 8 }, () => new Promise((finish) => {
         const worker = fork(new URL(import.meta.url), ["worker"]), feed = () => { const job = jobs.shift(); if (job) worker.send(job); else { worker.kill(); finish(); } };
         worker.on("message", ({ mobile, key, routes, failed, round, clipping }) => {
-            result[mobile ? "phone" : "desktop"][key] = routes;
-            bad += clipping.length;
+            const id = `${mobile} ${key}`, last = fewest[id] ?? Infinity;
+            if (clipping.length < last) {
+                result[mobile ? "phone" : "desktop"][key] = routes;
+                bad += clipping.length - (last === Infinity ? 0 : last);
+                fewest[id] = clipping.length;
+            }
             console.log(mobile ? "手机" : "电脑", key, `第 ${round + 1} 轮`, failed ? `${failed} 块没排开` : "排开了", clipping.slice(0, 6).map(([pair, depth, f]) => `${pair} ${depth.toFixed(2)}@${f.toFixed(2)}`).join("  "));
             feed();
         });

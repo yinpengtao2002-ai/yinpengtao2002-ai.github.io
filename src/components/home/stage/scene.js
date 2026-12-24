@@ -1,18 +1,20 @@
 import * as THREE from "three";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
-import { createBackdropGeometry, createBlockGeometries, createTray } from "./blocks.js";
+import { COLORS, createBackdropGeometry, createBlockGeometries, createTray } from "./blocks.js";
+import { createCaliperGeometry, createCarDetails, createRimGeometry } from "./car.js";
 import { createFloor } from "./floor.js";
 import { createLightPattern } from "./light.js";
 import { blendHop, flyBlock, HOP_FADE, parkSpread, resolvePose, trayX } from "./motion.js";
 import {
-    BRIDGE_HOPS, BRIDGE_LABELS, CAMERAS, CHART_KINDS, chartPose, FLOORS, heroHops, INK, LETTERS, LIGHTS, MOBILE_DISTANCE, MOBILE_SHIFT_Y, SCENE, scenePoses, SHIFT_X, SHIFT_Y, WALL,
+    BRIDGE_HOPS, BRIDGE_LABELS, CAMERAS, CAR_WHEELS, CHART_KINDS, chartPose, FLOORS, heroHops, INK, LETTERS, LIGHTS, MOBILE_DISTANCE, MOBILE_SHIFT_Y, SCENE, scenePoses, SHIFT_X, SHIFT_Y, WALL,
 } from "./poses.js";
 import ROUTES from "./routes.json" with { type: "json" };
 import { clamp, ease, fadeSections, lerp, MOBILE_WIDTH, resetStage, scrollTarget, wallProgress } from "./shared.js";
 
 const PI = Math.PI;
-const CAR_BODY = ["slab", "B", "d2", "half", "d4"];
-const CAR_PARTS = [...CAR_BODY, "w1", "w2", "w3", "w4"];
+const CAR_BODY = ["slab", "nose", "tail", "roof"];
+const WHEELS = ["w1", "w2", "w3", "w4"];
+const CAR_PARTS = [...CAR_BODY, ...WHEELS];
 const KEEPER = ["d4", "d3", "w1", "d2", "d1"];
 const ENVELOPE = ["card", "flap", "seal"];
 const BRIDGE_ORDER = ["A", "d1", "d2", "d3", "d4", "B"];
@@ -156,6 +158,23 @@ export function mountHomeStage(root, onCrash) {
     });
     part.ball.material.emissive = new THREE.Color("#ffc766");
     part.ball.material.emissiveIntensity = 0;
+    // 车窗、车灯这些细节跟着各自那块积木走；轮毂只在拼成车时才长出来，平时轮子还是一块黑积木
+    const trim = (color, roughness, glow = 0) => new THREE.MeshStandardMaterial({ color, roughness, emissive: color, emissiveIntensity: glow });
+    const trims = { dark: trim("#0c0e10", 0.6), glass: trim("#1a2128", 0.1), chrome: trim("#9aa2a9", 0.25), light: trim("#ffffff", 0.3, 0.9), red: trim("#e8281c", 0.35, 0.7), paint: part.slab.material };
+    for (const [name, details] of Object.entries(createCarDetails())) for (const [kind, geometry] of Object.entries(details)) {
+        const mesh = new THREE.Mesh(geometry, trims[kind]);
+        mesh.receiveShadow = true;
+        mesh.castShadow = kind === "paint";
+        part[name].add(mesh);
+    }
+    const rimGeometry = createRimGeometry(0.55, 0.36), caliperGeometry = createCaliperGeometry(0.55, 0.36);
+    const rimMaterial = new THREE.MeshStandardMaterial({ color: "#41464c", roughness: 0.3, metalness: 0.4 }), caliperMaterial = trim(COLORS.yellow, 0.5);
+    const rims = WHEELS.map((name) => {
+        const rim = new THREE.Mesh(rimGeometry, rimMaterial), caliper = new THREE.Mesh(caliperGeometry, caliperMaterial);
+        if (name === "w2" || name === "w4") caliper.rotation.y = PI; // 前轮的卡钳在轴后面，后轮的在轴前面
+        part[name].add(rim, caliper);
+        return { rim, caliper };
+    });
     const tray = createTray(painted);
     scene.add(tray);
     const chartFace = createChartFace();
@@ -462,9 +481,15 @@ export function mountHomeStage(root, onCrash) {
         // 车：颠簸，跟着鼠标前后开
         const car = near(SCENE.car, 0.35);
         if (car > 0) {
-            CAR_BODY.forEach((name, n) => { part[name].position.y += (1 + Math.sin(time * 9 - n * 0.25)) * 0.012 * car * (1 + n * 0.3); });
-            part.d4.position.y += Math.abs(Math.sin(time * 4.5)) * 0.05 * car;
+            for (const name of CAR_BODY) part[name].position.y += (1 + Math.sin(time * 9)) * 0.008 * car;
             for (const name of CAR_PARTS) part[name].position.x += mouse.x * 0.35 * car;
+        }
+        const wheeled = Math.max(near(SCENE.car, 0.4), near(SCENE.more, 0.4));
+        for (const { rim, caliper } of rims) {
+            rim.visible = caliper.visible = wheeled > 0.01;
+            rim.scale.set(wheeled, 1, wheeled);
+            caliper.scale.copy(rim.scale);
+            rim.rotation.y = (-mouse.x * 0.35 * car) / CAR_WHEELS.radius;
         }
         const bridge = near(SCENE.bridge, 0.35);
         if (fromBridge < HOP_FADE) hop = BRIDGE_HOPS.at(time);

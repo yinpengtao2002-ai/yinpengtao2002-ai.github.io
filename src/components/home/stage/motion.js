@@ -12,11 +12,11 @@ const euler = new THREE.Euler(), axis = new THREE.Vector3(), spin = new THREE.Qu
 /** 没出场的积木停在画面外多远。屏幕特别宽时再往外挪。 */
 export const parkSpread = (mobile, aspect = 1.6) => (mobile ? 0.6 : 1.25 * Math.max(1, aspect / 2.4));
 
-/** 把 poses.js 里的摆法换成每块积木的位置、朝向和大小。blocks 是 [名字, 半高] 的列表。 */
+/** 把 poses.js 里的摆法换成每块积木的位置、朝向和大小。blocks 是 [名字, 半高] 的列表；摆法里的 park 让没出场的停得更远。 */
 export function resolvePose(definition, blocks, spread) {
     return blocks.map(([name, halfHeight], i) => {
         const side = i % 2 ? 1 : -1;
-        const v = definition[name] || [side * ((side < 0 ? 25 : 17) + (i % 4) * 1.6) * spread, halfHeight, -3 + (i % 5) * 1.3];
+        const v = definition[name] || [side * ((side < 0 ? 25 : 17) + (i % 4) * 1.6) * spread * (definition.park || 1), halfHeight, -3 + (i % 5) * 1.3];
         return {
             p: new THREE.Vector3(v[0], v[1], v[2]),
             q: new THREE.Quaternion().setFromEuler(euler.set(v[3] || 0, v[4] || 0, v[5] || 0)),

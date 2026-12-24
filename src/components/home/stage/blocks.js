@@ -1,12 +1,13 @@
 import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
+import { createCarGeometries } from "./car.js";
 
 const HALF = Math.PI / 2;
 const PI = Math.PI;
 
 export const COLORS = {
     blue: "#2447c6", red: "#e2412b", yellow: "#f4b41f", pink: "#f0a59c", plum: "#8c2748", green: "#1f8256",
-    cream: "#f6efe0", black: "#1d1c1a", orange: "#ee7a2c", sky: "#8fb8e8",
+    cream: "#f6efe0", black: "#1d1c1a", orange: "#ee7a2c", sky: "#8fb8e8", bay: "#1593ad",
 };
 
 const box = (w, h, d) => new RoundedBoxGeometry(w, h, d, 5, Math.min(0.075, h * 0.2));
@@ -80,11 +81,12 @@ const letters = {
 export function createBlockGeometries() {
     const wheel = () => cylinder(0.55, 0.36);
     const rod = (h) => cylinder(0.09, h, 0.03);
+    const car = createCarGeometries();
     const letter = (name, bevel) => extrude(letters[name], 0.95, bevel);
     return [
         ["A", box(1, 2.6, 1), COLORS.blue], ["B", box(1, 3.4, 1), COLORS.red], ["E", box(1, 1.9, 1), COLORS.plum], ["F", box(1, 2.7, 1), COLORS.green],
         ["d1", box(1, 0.9, 1), COLORS.yellow], ["d2", box(1, 0.5, 1), COLORS.plum], ["d3", box(1, 1.1, 1), COLORS.green], ["d4", box(1, 0.7, 1), COLORS.orange],
-        ["slab", box(4.4, 0.4, 1.5), COLORS.cream],
+        ["slab", car.slab, COLORS.bay],
         ["w1", wheel(), COLORS.black], ["w2", wheel(), COLORS.black], ["w3", wheel(), COLORS.black], ["w4", wheel(), COLORS.black],
         ["rl", rod(3), COLORS.cream], ["rr", rod(3), COLORS.cream], ["bar", rod(5), COLORS.cream],
         ["half", extrude((s) => { s.moveTo(-1.1, 0); s.lineTo(1.1, 0); s.absarc(0, 0, 1.1, 0, PI, false); }, 1), COLORS.sky],
@@ -94,6 +96,7 @@ export function createBlockGeometries() {
         ["card", box(4.6, 3, 0.35), COLORS.cream],
         ["flap", extrude(polygon([[-2.3, 0], [0, -1.8], [2.3, 0]]), 0.16, 0.05), COLORS.pink],
         ["seal", cylinder(0.36, 0.2, 0.04), COLORS.red],
+        ["nose", car.nose, COLORS.bay], ["tail", car.tail, COLORS.bay], ["roof", car.roof, COLORS.bay],
     ];
 }
 
