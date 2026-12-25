@@ -1182,8 +1182,9 @@ export async function createThreeGameRuntime(options) {
         kick.recordOutcome = ball.outcome === "goal" ? "goal" : ball.outcome === "saved" ? "save" : "miss";
         kick.phase="settle"; kick.settle=0; kick.held=held;
         shotControls.setPhase("settle");
-        shotControls.flash(ball.outcome === "goal" ? "球进了！" : held ? "被门将抱住" : ball.outcome === "saved" ? "被扑出" : ball.lastContact?.type === "frame" ? "击中门框" : "打偏了", ball.outcome === "goal" ? "great" : "bad", 1.4);
-      } else if (kick.flight > 6) {
+        shotControls.flash(ball.outcome === "goal" ? "球进了！" : held ? "被门将抱住" : ball.outcome === "saved" ? "被扑出" : ball.hitFrame ? "击中门框" : "打偏了", ball.outcome === "goal" ? "great" : "bad", 1.4);
+      } else if (kick.flight > 12.5) {
+        // The physics decides by twelve seconds: a ball may trickle in late.
         kick.result = "miss";
         kick.kickOutcome = { result: "miss", time: kick.kickTime };
         kick.recordOutcome = "miss";

@@ -406,6 +406,8 @@ class RapierGoalkeeperWorld {
     this.lastContact = null;
     this.netContact = null;
     this.deflectionAge = null;
+    this.hitFrame = false;
+    this.reboundVerdict = null;
     this.previousBallPosition = null;
     this.time = 0;
     this.gloveSwipeVelocity = { x: 0, y: 0, z: 0 };
@@ -519,7 +521,7 @@ class RapierGoalkeeperWorld {
     this.world.timestep = dt;
     this.updateGloves(dt);
 
-    if (this.ballBody && this.outcome === "live" && this.ballPlan?.curveForce) {
+    if (this.ballBody && this.outcome === "live" && !this.hitFrame && this.ballPlan?.curveForce) {
       var velocity = this.ballBody.linvel();
       this.ballBody.setLinvel(
         {
@@ -572,7 +574,8 @@ class RapierGoalkeeperWorld {
           if (!manifold.numSolverContacts() || this.outcome !== "live") return;
           const point=manifold.solverContactPoint(0);
           const pace = length3(previousVelocity || ballVelocity);
-          if (this.opponent.catches(new Vector3().copy(ballPosition), pace)) {
+          // One coming back off the frame hits him from behind.
+          if (!this.reboundVerdict && this.opponent.catches(new Vector3().copy(ballPosition), pace)) {
             this.outcome = "saved";
             this.lastContact = {type:"keeper-catch",eventId:this.nextContactEventId(),
               point:vector(point),strength:pace};
@@ -909,14 +912,16 @@ class RapierGoalkeeperWorld {
     if (position.z < RAPIER_GOAL.netPlaneZ) this.goalEntry = null;
     else this.goalEntry ||= getGoalLineCrossing(previousPosition, position);
     var crossedNet = getGoalLineCrossing(previousPosition, position, RAPIER_GOAL.netPlaneZ + this.ballRadius);
-    var goalLineCrossing = this.goalEntry || crossedNet;
+    // Off the woodwork it counts where it got in, not where it struck the post.
+    var goalLineCrossing = (this.hitFrame && crossedNet) || this.goalEntry || crossedNet;
+    var noGoal = (verdict) => this.reboundVerdict || verdict;
 
     if (this.outcome === "deflected" && crossedNet) {
       var gloveContact = this.lastContact;
       this.deflectionAge = null;
 
       if (!isWholeBallInsideGoalMouth(goalLineCrossing, this.ballRadius)) {
-        this.outcome = "saved";
+        this.outcome = noGoal("saved");
         this.lastContact = {
           ...(gloveContact || {}),
           saveResolution: "glove-deflected-outside-goal-mouth",
@@ -982,14 +987,20 @@ class RapierGoalkeeperWorld {
         position.y < -0.35;
       var travelingAwayFromGoal = velocity.z < -0.8 && position.z < RAPIER_GOAL.glovePlaneZ - 0.25;
       if (escaped && this.deflectionAge > 0.28) {
-        this.outcome = "saved";
+        this.outcome = noGoal("saved");
       } else if (travelingAwayFromGoal && this.deflectionAge > 0.32) {
-        this.outcome = "saved";
+        this.outcome = noGoal("saved");
         this.lastContact = {
           ...(this.lastContact || {}),
           saveResolution: "glove-deflected-away-from-goal",
         };
       }
+    }
+    if (this.outcome === "live" && this.hitFrame) {
+      // Back off the frame and past the keeper: nothing left to knock it in.
+      const past = velocity.z < 0 && (position.z < RAPIER_GOAL.glovePlaneZ - 0.25 || position.y > RAPIER_GOAL.height + 0.6);
+      const outside = Math.abs(position.x) > RAPIER_GOAL.halfWidth + 0.55 && position.x * velocity.x >= 0;
+      if (past || outside) this.outcome = noGoal("missed");
     }
     if (this.outcome !== "live" && this.outcome !== "deflected") return;
     const grounded = position.y <= this.ballRadius + .04 && Math.abs(velocity.y) < .38;
@@ -999,7 +1010,7 @@ class RapierGoalkeeperWorld {
     const rollingAway = grounded && velocity.z < -.18 && position.z < RAPIER_GOAL.glovePlaneZ && this.deflectionAge > .75;
     const beyondField = Math.abs(position.x) > 9.5 || position.y < -.5;
     if ((landed && this.stoppedFor > .42) || rollingAway || beyondField || this.time >= 12) {
-      this.outcome = this.outcome === "deflected" ? "saved" : "missed";
+      this.outcome = noGoal(this.outcome === "deflected" ? "saved" : "missed");
     }
   }
 
@@ -1025,6 +1036,7 @@ class RapierGoalkeeperWorld {
     });
     if (!part || (this.lastContact?.part === part && this.time - this.lastFrameTime < .13)) return;
     this.lastFrameTime = this.time;
+    this.hitFrame = true;
 
     this.lastContact = {
       type: "frame",
@@ -1036,7 +1048,10 @@ class RapierGoalkeeperWorld {
     // From the spot a shot can clip the inside of the post and still cross.
     // Keep tracking forward rebounds; the goal-line check owns that verdict.
     if (velocity.z < -.5 || (velocity.z <= 0 && Math.abs(position.x) > RAPIER_GOAL.halfWidth && position.x * velocity.x > 0)) {
-      this.outcome = this.outcome === "deflected" ? "saved" : "missed";
+      // No goal as it stands, but it may still go in off the keeper's back.
+      // (The player's own gloves let a rebound through, so there it is over.)
+      this.reboundVerdict ||= this.outcome === "deflected" ? "saved" : "missed";
+      if (!this.opponent) this.outcome = this.reboundVerdict;
     }
   }
 
@@ -1055,6 +1070,7 @@ class RapierGoalkeeperWorld {
     return {
       live: this.outcome === "live" || this.outcome === "deflected",
       outcome: this.outcome,
+      hitFrame: this.hitFrame,
       position: vector(this.ballBody.translation()),
       velocity: vector(this.ballBody.linvel()),
       rotation: this.ballBody.rotation(),
