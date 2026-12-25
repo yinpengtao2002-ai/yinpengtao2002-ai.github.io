@@ -5,7 +5,7 @@ import { prepareFace } from "./toy-paint.js";
 import { CAST } from "./athlete-cast.js";
 import { bakeGloveKeeper, keeperReady, poseGloveKeeper, poseKeeperSave, poseKicker } from "../game/athlete-motion.js";
 import { AI_KEEPER_HEIGHT } from "../physics/avatar-keeper-body.js";
-import { AIM, GOAL_LINE_Z, KEEPER_Z, SPOT, aimToIntent } from "../game/penalty-kick.js";
+import { AIM, GOAL_LINE_Z, KEEPER_Z, SPOT, aimArrow } from "../game/penalty-kick.js";
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -207,17 +207,17 @@ export function createMatchActors(scene, { lean = false } = {}) {
     })
     .catch(() => false);
 
-  // ---- aim arrow (direction + loft only; never a landing point) ----------
+  // ---- aim arrow (sets off as the ball does; its head points where it ends) --
   const arrowGroup = new THREE.Group();
   arrowGroup.name = "shot-direction-arrow";
   arrowGroup.visible = false;
   const arrowMaterial = new THREE.MeshBasicMaterial({ color: "#ffffff", transparent: true, opacity: 0.88, depthWrite: false, toneMapped: false, vertexColors: true, side: THREE.DoubleSide });
   const arrowGlow = new THREE.MeshBasicMaterial({ color: "#7cf7ff", transparent: true, opacity: 0.25, depthWrite: false, toneMapped: false, blending: THREE.AdditiveBlending, vertexColors: true, side: THREE.DoubleSide });
-  const arrowHeadMaterial = new THREE.MeshBasicMaterial({ color: "#ffffff", transparent: true, opacity: 0.92, depthWrite: false, toneMapped: false });
+  const arrowHeadMaterial = new THREE.MeshBasicMaterial({ color: "#ffffff", transparent: true, opacity: 0.92, depthWrite: false, toneMapped: false, side: THREE.DoubleSide });
   const fanMaterial = new THREE.MeshBasicMaterial({ color: "#ffffff", transparent: true, opacity: 0.1, depthWrite: false, side: THREE.DoubleSide, toneMapped: false });
   let arrowBody = new THREE.Mesh(new THREE.BufferGeometry(), arrowMaterial);
   let arrowHalo = new THREE.Mesh(new THREE.BufferGeometry(), arrowGlow);
-  const arrowHead = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.3, 3), arrowHeadMaterial);
+  const arrowHead = new THREE.Mesh(new THREE.BufferGeometry(), arrowHeadMaterial);
   let fan = new THREE.Mesh(new THREE.BufferGeometry(), fanMaterial);
   arrowBody.renderOrder = 30;
   arrowHead.renderOrder = 31;
@@ -236,23 +236,13 @@ export function createMatchActors(scene, { lean = false } = {}) {
     const key = [aim.yaw.toFixed(3), aim.loft.toFixed(3), (aim.power || 0).toFixed(2), (aim.curl || 0).toFixed(2), aim.phase].join(":");
     if (key === arrowKey) return;
     arrowKey = key;
-    const intent = aimToIntent(aim);
-    const yaw = intent.yaw;
-    const dirX = Math.sin(yaw);
-    const dirZ = Math.cos(yaw);
     const length = 3.6;
-    const rise = 0.02 + aim.loft * 0.95;
-    const start = new THREE.Vector3(SPOT.x + dirX * 0.35, 0.03, SPOT.z + dirZ * 0.35);
-    const end = new THREE.Vector3(SPOT.x + dirX * length, 0.03 + rise, SPOT.z + dirZ * length);
-    const ctrl = new THREE.Vector3(SPOT.x + dirX * length * 0.62, 0.03, SPOT.z + dirZ * length * 0.62);
-    const line = new THREE.QuadraticBezierCurve3(start, ctrl, end);
+    const { start, bend, end } = aimArrow(aim, length);
+    const at = (p) => new THREE.Vector3(p.x, p.y, p.z);
+    const curve = new THREE.QuadraticBezierCurve3(at(start), at(bend), at(end));
     const power = clamp(aim.power || 0, 0, 1);
     const width = 0.13 + power * 0.08;
-    const side = new THREE.Vector3(dirZ, 0, -dirX);
-    // The whole flight in miniature: out to one side and back onto the line.
-    const curve = new THREE.Curve();
-    curve.getPoint = (t, target = new THREE.Vector3()) =>
-      line.getPoint(t, target).addScaledVector(side, -4 * 0.62 * (aim.curl || 0) * t * (1 - t));
+    const across = (dir) => new THREE.Vector3(dir.z, 0, -dir.x).normalize();
     function ribbon(w, steps = 32) {
       const pos = [];
       const col = [];
@@ -260,6 +250,7 @@ export function createMatchActors(scene, { lean = false } = {}) {
       for (let i = 0; i <= steps; i++) {
         const t = i / steps;
         const p = curve.getPoint(t);
+        const side = across(curve.getTangent(t));
         const taper = w * (0.55 + 0.45 * Math.sin(Math.min(1, t * 1.3) * Math.PI * 0.5)) * (t > 0.92 ? (1 - t) / 0.08 * 0.5 + 0.5 : 1);
         pos.push(p.x + side.x * taper, p.y, p.z + side.z * taper, p.x - side.x * taper, p.y, p.z - side.z * taper);
         const a = Math.min(1, t * 3.2);
@@ -280,11 +271,12 @@ export function createMatchActors(scene, { lean = false } = {}) {
     arrowHalo.geometry.dispose();
     arrowHalo.geometry = ribbon(width * 1.3);
     const tangent = curve.getTangent(1);
-    arrowHead.position.copy(end).addScaledVector(tangent, 0.16);
-    arrowHead.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), tangent);
-    arrowHead.scale.set(1.5 + power * 0.4, 1.2 + power * 0.3, 0.35);
-    const headSide = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(1, 0, 0), side);
-    void headSide;
+    // A long flat head (the low camera squashes it) square to the way it points, so there is no reading it wrong.
+    const wing = across(tangent).multiplyScalar(width * 1.5 + 0.06);
+    const base = at(end).addScaledVector(tangent, -0.04);
+    const tip = at(end).addScaledVector(tangent, 1.15);
+    arrowHead.geometry.dispose();
+    arrowHead.geometry = new THREE.BufferGeometry().setFromPoints([base.clone().add(wing), tip, base.clone().sub(wing)]);
     // Colour tells the strike: calm white, sweet-spot cyan, overhit red.
     const over = power > AIM.sweetPower[1];
     const sweet = power >= AIM.sweetPower[0] && !over;
@@ -296,13 +288,15 @@ export function createMatchActors(scene, { lean = false } = {}) {
     arrowMaterial.opacity = aim.phase === "runup" ? 0.5 : 0.88;
     arrowHeadMaterial.opacity = aim.phase === "runup" ? 0.55 : 0.92;
     // Accuracy fan: grows with power past the sweet spot and toward the posts.
-    const spread = 0.05 + Math.max(0, power - 0.8) * 0.7 + Math.max(0, Math.abs(aim.yaw) - 0.6) * 0.18;
+    const spread = 0.09 + Math.max(0, power - 0.8) * 0.7 + Math.max(0, Math.abs(aim.yaw) - 0.6) * 0.18;
     const fanGeom = new THREE.BufferGeometry();
-    const pts = [SPOT.x, 0.03, SPOT.z];
+    // It opens from the bend, either side of where the head points.
+    const heading = Math.atan2(end.x - bend.x, end.z - bend.z);
+    const pts = [bend.x, 0.03, bend.z];
     const steps = 16;
     for (let i = 0; i <= steps; i++) {
-      const a = yaw - spread + (2 * spread * i) / steps;
-      pts.push(SPOT.x + Math.sin(a) * length * 0.95, 0.03, SPOT.z + Math.cos(a) * length * 0.95);
+      const a = heading - spread + (2 * spread * i) / steps;
+      pts.push(bend.x + Math.sin(a) * length, 0.03, bend.z + Math.cos(a) * length);
     }
     const idx = [];
     for (let i = 1; i <= steps; i++) idx.push(0, i, i + 1);

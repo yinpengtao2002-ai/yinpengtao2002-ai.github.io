@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import {
   AIM,
   GOAL_HALF_WIDTH,
+  GOAL_LINE_Z,
+  aimArrow,
   aimToIntent,
   chargePower,
   chooseAiDive,
@@ -136,20 +138,25 @@ describe("AI keeper and AI taker", () => {
     for (let i = 1; i < samples.length; i++) expect(Math.abs(samples[i] - samples[i - 1])).toBeLessThan(0.02);
   });
 
-  it("bends a curled ball out and back to where it was aimed, at a price", () => {
-    const at = (curl, power = 0.7) => playerStrike({ yaw: 0.5, loft: 0.4, curl }, power, 0, fixed([0.5, 0.25]));
+  it("sends a curled ball off along the aim and away to where the arrow points", () => {
+    const at = (curl, power = 0.7) => playerStrike({ yaw: 0.2, loft: 0.4, curl }, power, 0, fixed([0.5, 0.25]));
     const straight = at(0);
     for (const power of [0.3, 0.7, 0.8]) {
-      for (const curl of [-1, 1]) {
-        const { strike, target } = at(curl, power);
+      for (const curl of [-1, -0.5, 0.5, 1]) {
+        const { strike, target, intent } = at(curl, power);
         const drag = 0.035;
         const pathX = (t) => strike.velocity.x * (-Math.expm1(-drag * t) / drag) + 0.5 * strike.curveForce.x * t * t;
-        const T = strike.flightTime;
-        expect(pathX(T)).toBeCloseTo(target.x, 1);
-        const swing = pathX(T / 2) - target.x / 2;
-        expect(Math.sign(swing)).toBe(-curl); // out the other way first
-        expect(Math.abs(swing)).toBeGreaterThan(0.45);
-        expect(Math.abs(swing)).toBeLessThan(0.75);
+        expect(pathX(strike.flightTime)).toBeCloseTo(target.x, 1);
+        // Pushed the way he bent it, about a goal post's distance at full curl.
+        expect(target.x - straight.target.x).toBeCloseTo(3 * curl, 0);
+        // The ball leaves the way the arrow does...
+        const { start, bend, end } = aimArrow({ yaw: 0.2, loft: 0.4, curl });
+        const launch = strike.velocity.x / strike.velocity.z;
+        expect(launch).toBeCloseTo((bend.x - start.x) / (bend.z - start.z), 1);
+        // ...and the head, followed on to the goal, points at the target.
+        const on = (GOAL_LINE_Z - end.z) / (end.z - bend.z);
+        expect(end.x + (end.x - bend.x) * on).toBeCloseTo(intent.x, 6);
+        expect(end.y + (end.y - bend.y) * on).toBeCloseTo(intent.y, 6);
       }
     }
     expect(at(1).speed).toBeLessThan(straight.speed);

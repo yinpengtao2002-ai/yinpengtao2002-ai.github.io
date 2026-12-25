@@ -979,9 +979,9 @@ export async function createThreeGameRuntime(options) {
     playerKick=null;
   }
 
-  // A curled ball is struck out to one side of where it ends up.
+  // A curled ball is struck along the aimed line, not at where it ends up.
   function curlLead(aim) {
-    return 3 * AIM.bow * (aim.curl || 0);
+    return 4 * AIM.bow * (aim.curl || 0);
   }
 
   function buildUserKickerPlan(aim, power, setTime) {

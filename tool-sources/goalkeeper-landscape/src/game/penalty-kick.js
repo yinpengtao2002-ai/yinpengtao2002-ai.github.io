@@ -210,7 +210,7 @@ export const AIM = Object.freeze({
   minHeight: 0.12,
   maxHeight: 2.3,
   sweetPower: [0.55, 0.82],
-  bow: 0.6, // metres a fully curled ball swings out of the straight line
+  bow: 0.75, // metres a fully curled ball swings out of the straight line
 });
 
 const CHARGE_TIME = 1.05; // seconds from nothing to full power
@@ -221,13 +221,30 @@ export function chargePower(seconds) {
   return phase <= 1 ? phase : 2 - phase;
 }
 
+// `yaw` is the way the ball sets off; curl then carries it away from that
+// line, so `x` is where it gets to.
 export function aimToIntent(aim) {
   const yaw = clamp(aim.yaw, -1, 1) * AIM.maxYaw;
   const dz = GOAL_LINE_Z - SPOT.z;
   return {
-    x: Math.tan(yaw) * dz,
+    x: Math.tan(yaw) * dz + 4 * AIM.bow * clamp(aim.curl || 0, -1, 1),
     y: lerp(AIM.minHeight, AIM.maxHeight, clamp(aim.loft, 0, 1)),
     yaw,
+  };
+}
+
+// The arrow on the grass, as a quadratic curve: it leaves the way the ball
+// does, and following its head on gets you to where the ball is going.
+export function aimArrow(aim, length = 3.6) {
+  const { x, y, yaw } = aimToIntent(aim);
+  const along = (d) => ({ x: SPOT.x + Math.sin(yaw) * d, y: 0.03, z: SPOT.z + Math.cos(yaw) * d });
+  const bend = along(length / 2);
+  const rest = { x: x - bend.x, y: y - bend.y, z: GOAL_LINE_Z - bend.z };
+  const k = length / 2 / Math.hypot(rest.x, rest.y, rest.z);
+  return {
+    start: along(0.35),
+    bend,
+    end: { x: bend.x + rest.x * k, y: bend.y + rest.y * k, z: bend.z + rest.z * k },
   };
 }
 
@@ -261,7 +278,7 @@ export function playerStrike(aim, power, timingOffset, random = Math.random) {
     y: Math.max(0.1, intent.y + lift + errY),
   };
   const side = Math.sign(target.x) || 1;
-  // It starts out to one side and swings back onto the line he aimed along.
+  // It sets off along the line he aimed and bends away from it.
   const flight = Math.hypot(target.x - SPOT.x, GOAL_LINE_Z - SPOT.z) / speed;
   const curve = side * clamp(Math.abs(intent.x) / 3.5, 0, 1) * 0.5 * (1 - bend) + (8 * AIM.bow * curl) / (flight * flight);
   const strike = planStrike(target, speed, {
