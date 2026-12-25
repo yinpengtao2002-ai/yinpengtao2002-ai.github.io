@@ -30,7 +30,7 @@ test("an Excel file with a revenue denominator reads as a ratio", async ({ page 
   await expect(tool.getByLabel("当期", { exact: true })).toHaveValue("2026-02");
   await tool.getByLabel("指标", { exact: true }).selectOption({ label: "毛利/净收入" });
   await expect(tool.getByRole("heading", { level: 1 })).toHaveText("毛利/净收入从 20.0% 升到 30.0%");
-  await expect(tool.locator("#lead")).toContainText("净收入结构");
+  await expect(tool.locator("#effects")).toContainText("净收入占比变化");
 });
 
 test("both templates download and the Excel one uploads straight back", async ({ page }) => {
