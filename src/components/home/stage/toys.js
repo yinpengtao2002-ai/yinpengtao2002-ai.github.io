@@ -1,10 +1,9 @@
 import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import { mergeGeometries, toCreasedNormals } from "three/examples/jsm/utils/BufferGeometryUtils.js";
-import { ease } from "./shared.js";
 
 /**
- * 每屏布景共用的小零件：小房子、小火车、小船都是用这些拼的。
+ * 布景共用的小零件：路边的小房子和球网都是用这些拼的。
  * 颜色写在顶点上，一整件东西只用一种材质、画一次。
  */
 const PI = Math.PI;
@@ -42,7 +41,6 @@ export const barrel = (r, length, color, x, y, z, axis = "x") => {
     if (axis === "z") geometry.rotateX(PI / 2);
     return paint(geometry.translate(x, y, z), color);
 };
-export const ball = (r, color, x, y, z, flat = 1) => paint(new THREE.SphereGeometry(r, 18, 12).scale(1, flat, 1).translate(x, y, z), color);
 
 const matrix = new THREE.Matrix4(), turn = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), at = new THREE.Vector3(), scale = new THREE.Vector3();
 /** 一种东西摆很多个。place(i, x, y, z, 大小, 绕竖轴转多少)，大小可以是一个数或三个数。 */
@@ -57,9 +55,4 @@ export function crowd(geometry, material, count, shadow = true) {
         mesh.instanceMatrix.needsUpdate = true;
     };
     return mesh;
-}
-/** 传送带：东西从 from 走到 from + length，两头缩没了再从另一头长出来。返回 [位置, 大小]。 */
-export function belt(position, from, length, fade = 2) {
-    const along = (((position - from) % length) + length) % length;
-    return [from + along, ease(along / fade) * ease((length - along) / fade)];
 }

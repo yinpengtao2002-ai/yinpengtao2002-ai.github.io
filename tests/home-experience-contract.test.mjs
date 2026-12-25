@@ -235,6 +235,74 @@ test("the bouncing ball lands on top of the blocks and never sinks into them", a
   }
 });
 
+/** 每块积木摆好之后占的地方。 */
+async function boundsOf(pose) {
+  const { Box3, Matrix4, Vector3 } = await import("three");
+  const { BLOCKS, NAMES } = await import("../scripts/home-stage-collision.mjs");
+  const { createBlockGeometries } = await import("../src/components/home/stage/blocks.js");
+  const { resolvePose } = await import("../src/components/home/stage/motion.js");
+  const placed = resolvePose(pose, BLOCKS, 1);
+  return Object.fromEntries(createBlockGeometries().flatMap(([, geometry], n) => (NAMES[n] in pose
+    ? [[NAMES[n], new Box3().setFromBufferAttribute(geometry.clone().applyMatrix4(new Matrix4().compose(placed[n].p, placed[n].q, new Vector3().setScalar(placed[n].s))).attributes.position)]]
+    : [])));
+}
+
+test("the yellow ball rests on the biggest value in the bar charts", async () => {
+  for (const kind of [0, 1, 2]) {
+    const { ball, card, ...bars } = await boundsOf(poses.chartPose(kind)), x = (ball.min.x + ball.max.x) / 2;
+    assert.ok(card);
+    const highest = Math.max(...Object.values(bars).map((bar) => bar.max.y)), under = Object.values(bars).filter((bar) => bar.min.x < x && bar.max.x > x);
+    assert.ok(Math.abs(Math.max(...under.map((bar) => bar.max.y)) - highest) < 0.001, poses.CHART_KINDS[kind].title);
+    assert.ok(Math.abs(ball.min.y - highest) < 0.015, `${poses.CHART_KINDS[kind].title}: ${ball.min.y - highest}`);
+  }
+});
+
+test("the ball rolls to and fro in its own lane of the toy box", async () => {
+  const { Box3 } = await import("three");
+  const { ball, ...others } = await boundsOf(poses.scenePoses(false)[poses.SCENE.more]), seconds = poses.LOOP_SECONDS[poses.SCENE.more], start = (ball.min.x + ball.max.x) / 2;
+  assert.ok(Math.abs(poses.rolled(0) - start) < 0.001 && Math.abs(poses.rolled(seconds) - start) < 0.001);
+  const lane = new Box3().copy(ball);
+  for (let t = 0; t < seconds; t += 0.1) for (const push of [-4, 0, 4]) {
+    const x = poses.rolled(t, push);
+    lane.min.x = Math.min(lane.min.x, x - 0.42);
+    lane.max.x = Math.max(lane.max.x, x + 0.42);
+  }
+  assert.ok(lane.min.x > -6 && lane.max.x < 6 && lane.max.z < 3.85, "ball should stay inside the box");
+  lane.expandByScalar(-0.005); // 贴着边滚不算撞上
+  for (const [name, box] of Object.entries(others)) assert.ok(!lane.intersectsBox(box), `${name} is in the way`);
+});
+
+test("blocks that are not part of a screen stay out of sight on every screen shape", async () => {
+  const { Matrix4, PerspectiveCamera, Vector3 } = await import("three");
+  const { BLOCKS, NAMES } = await import("../scripts/home-stage-collision.mjs");
+  const { createBlockGeometries } = await import("../src/components/home/stage/blocks.js");
+  const { parkSpread, resolvePose } = await import("../src/components/home/stage/motion.js");
+  const geometries = createBlockGeometries(), rad = Math.PI / 180, point = new Vector3();
+  // 手机、折叠屏、小平板竖着、小手机横着、平板、笔记本、带鱼屏
+  for (const [width, height] of [[390, 844], [600, 960], [768, 1024], [667, 375], [820, 1180], [1440, 810], [2560, 1080]]) {
+    const mobile = width <= 768, aspect = width / height, spread = parkSpread(mobile, aspect), shiftY = mobile ? poses.MOBILE_SHIFT_Y : poses.SHIFT_Y;
+    for (const [scene, pose] of poses.scenePoses(mobile).entries()) {
+      const [azimuth, elevation, far, x, y, z] = poses.CAMERAS[scene], distance = mobile ? poses.MOBILE_DISTANCE[scene] : far * Math.max(1, 1.62 / aspect);
+      const camera = new PerspectiveCamera(26, aspect, 1, 260);
+      camera.position.set(x + Math.sin(azimuth * rad) * Math.cos(elevation * rad) * distance, y + Math.sin(elevation * rad) * distance, z + Math.cos(azimuth * rad) * Math.cos(elevation * rad) * distance);
+      camera.lookAt(x, y, z);
+      camera.setViewOffset(width, height, mobile ? 0 : -width * poses.SHIFT_X[scene], height * shiftY[scene], width, height);
+      camera.updateMatrixWorld();
+      const placed = resolvePose(pose, BLOCKS, spread);
+      const showing = NAMES.filter((name, n) => {
+        if (name in pose) return false;
+        const { position } = geometries[n][1].attributes, matrix = new Matrix4().compose(placed[n].p, placed[n].q, new Vector3(1, 1, 1));
+        for (let i = 0; i < position.count; i++) {
+          point.fromBufferAttribute(position, i).applyMatrix4(matrix).project(camera);
+          if (Math.abs(point.x) < 1 && Math.abs(point.y) < 1 && Math.abs(point.z) < 1) return true;
+        }
+        return false;
+      });
+      assert.deepEqual(showing, [], `${width}x${height} 第 ${scene + 1} 屏`);
+    }
+  }
+});
+
 test("blocks never pass through each other, the floor or the wall on the way between screens", async () => {
   const { findClipping, legs, NAMES } = await import("../scripts/home-stage-collision.mjs");
   const routes = JSON.parse(await read("../src/components/home/stage/routes.json"));

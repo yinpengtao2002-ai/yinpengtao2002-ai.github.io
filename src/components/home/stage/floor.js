@@ -14,8 +14,10 @@ const HEADER = `
 uniform sampler2D uMirror, uMirrorDepth;
 uniform float uGloss, uBlur, uWater, uCalm, uTime, uRoad, uRun;
 uniform vec2 uScreen, uRange;
-uniform vec4 uSun, uFar, uPaint;
-uniform vec3 uSunColor, uNear;
+uniform vec4 uSun, uFar;
+uniform vec3 uSunColor, uNear, uHaze, uPaint, uHorizon;
+uniform vec2 uGlint;
+uniform vec3 uMoon;
 uniform vec4 uRings[${RINGS}];
 uniform int uTaps;
 varying vec3 vWorld;
@@ -69,7 +71,7 @@ float mirrorGap(vec2 at, float here) {
 
 // 路面、远山和太阳直接画在墙地的底色上，光影照常打在上面
 const PAINT = `#include <map_fragment>
-vec3 road = roadAt(vWorld);
+vec3 road = roadAt(vWorld), glow = uSunColor;
 float sunlit = 0.;
 if (uRoad > .001) {
   float grit = noise(vec2((vWorld.x + uRun) * .5, vWorld.z * 16.)) * .6 + noise(vec2((vWorld.x + uRun) * 2.4, vWorld.z * 40.)) * .4;
@@ -77,96 +79,99 @@ if (uRoad > .001) {
   vec3 mark = mix(vec3(.87, .82, .7), vec3(.72, .09, .045), road.z);
   diffuseColor.rgb = mix(diffuseColor.rgb, mix(asphalt, mark, road.y), road.x);
 }
-// uPaint：x 对岸城市，y 星星，z 方格纸，w 球场
+// uPaint：x 墙有多像天空，y 星星，z 球场
 float pitch = 1. - step(.06, vWorld.y);
-if (uPaint.w * pitch > .001) {
+if (uPaint.z * pitch > .001) {
   float soft = fwidth(vWorld.z) + .01, wide = fwidth(vWorld.x) + .01;
   float mown = smoothstep(-soft, soft, abs(mod(vWorld.z + 1.6, 3.) - 1.5) - .75);
-  float goalLine = (1. - smoothstep(.045, .045 + soft, abs(vWorld.z + 1.6))) * smoothstep(-6.4, -4.6, vWorld.x);
-  float boxFront = (1. - smoothstep(.045, .045 + soft, abs(vWorld.z - 1.3))) * step(abs(vWorld.x), 3.9);
-  float boxSide = (1. - smoothstep(.045, .045 + wide, abs(abs(vWorld.x) - 3.9))) * step(-1.6, vWorld.z) * step(vWorld.z, 1.3);
-  float ring = abs(length(vec2(vWorld.x, vWorld.z - 3.4)) - 1.9);
-  float arc = (1. - smoothstep(.045, .045 + max(soft, wide), ring)) * step(4.1, vWorld.z);
+  float goalLine = (1. - smoothstep(.045, .045 + soft, abs(vWorld.z + 1.6))) * smoothstep(-5.6, -3.6, vWorld.x);
+  float boxFront = (1. - smoothstep(.045, .045 + soft, abs(vWorld.z - 1.3))) * step(abs(vWorld.x), 3.4);
+  float boxSide = (1. - smoothstep(.045, .045 + wide, abs(abs(vWorld.x) - 3.4))) * step(-1.6, vWorld.z) * step(vWorld.z, 1.3);
   float spot = 1. - smoothstep(.16, .16 + soft, length(vec2(vWorld.x, vWorld.z - 3.4)));
-  diffuseColor.rgb *= 1. - .2 * mown * uPaint.w;
-  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.86, .88, .78), max(max(max(goalLine, boxFront), max(boxSide, arc)), spot) * uPaint.w * .85);
+  diffuseColor.rgb *= 1. - .16 * mown * uPaint.z;
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.86, .88, .78), max(max(goalLine, boxFront), max(boxSide, spot)) * uPaint.z * .85);
 }
-{
-  if (uPaint.z > .001 && vWorld.y > .9) {
-    vec2 cell = abs(fract(vWorld.xy / .8) - .5) * .8, thin = fwidth(vWorld.xy);
-    float lines = max(smoothstep(.392 - thin.x, .4, cell.x), smoothstep(.392 - thin.y, .4, cell.y));
-    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.95, .97, 1.), lines * .3 * uPaint.z * smoothstep(.9, 2., vWorld.y));
+// 天空：离镜头正前方 uHorizon.z 以外都算，所以海平面总是平的。地和墙是弯着接起来的，天上的东西按视线落在墙面上的位置画，才不会跟着弯
+vec3 ray = vWorld - cameraPosition;
+float reach = dot(ray.xz, uHorizon.xy), offing = uHorizon.z - reach;
+vec2 onWall = mix(vWorld.xy, (cameraPosition + ray * ((-6. - cameraPosition.z) / ray.z)).xy, step(.001, uPaint.x));
+vec3 dome = mix(uHaze, diffuse, smoothstep(-1., 5.5, onWall.y));
+// 换屏时天色从上往下漫下来，最后才盖到海平面
+float air = max(smoothstep(-fwidth(offing), fwidth(offing), -offing), step(.02, vWorld.y)) * smoothstep(0., 3.5, onWall.y - mix(10., -4.5, uPaint.x));
+if ((vWorld.y > .5 || air > .001) && uFar.w + uPaint.x > .001) {
+  // 镜头斜着看墙，太阳横向拉宽一点看着才圆
+  vec3 sky = diffuseColor.rgb;
+  float rim = fwidth(onWall.y) * 1.5, sun = 1. - smoothstep(uSun.z - rim, uSun.z, length((onWall - uSun.xy) * vec2(uSun.w, 1.)));
+  // 有天空时太阳快落到水里，下半边偏红
+  glow = uSunColor * mix(vec3(1.), mix(vec3(1., .5, .42), vec3(1.), smoothstep(-.1, .95, (onWall.y - uSun.y) / uSun.z)), uPaint.x);
+  diffuseColor.rgb = mix(sky, glow, sun * .9);
+  sunlit = sun;
+  if (uPaint.y > .001) {
+    vec2 star = onWall * 1.1, seat = floor(star), off = fract(star) - .5 - (vec2(hash(seat), hash(seat + 7.)) - .5) * .7;
+    sunlit = max(sunlit, smoothstep(.4, 1., uPaint.y) * step(.84, hash(seat + 3.)) * (1. - smoothstep(.015, .04 + .02 * hash(seat + 5.), length(off))) * smoothstep(2., 4., onWall.y)
+      * (1. - smoothstep(.88, .92, gl_FragCoord.y / uScreen.y)) * smoothstep(uMoon.z * 1.3, uMoon.z * 1.9, distance(onWall, uMoon.xy))); // 导航后面和月亮边上不放星星
   }
-  if (vWorld.y > .5 && uFar.w + uPaint.x > .001) {
-    // 镜头斜着看墙，太阳横向拉宽一点看着才圆
-    vec3 sky = diffuseColor.rgb;
-    float hills = uFar.w;
-    float sun = 1. - smoothstep(uSun.z - .04, uSun.z, length((vWorld.xy - uSun.xy) * vec2(uSun.w, 1.)));
-    diffuseColor.rgb = mix(sky, uSunColor, sun * .9);
-    sunlit = sun;
-    if (uPaint.y > .001) {
-      vec2 star = vWorld.xy * 1.5, seat = floor(star), off = fract(star) - .5 - (vec2(hash(seat), hash(seat + 7.)) - .5) * .7;
-      sunlit = max(sunlit, smoothstep(.4, 1., uPaint.y) * step(.8, hash(seat + 3.)) * (1. - smoothstep(.02, .05 + .03 * hash(seat + 5.), length(off))) * smoothstep(2.6, 4., vWorld.y) * (1. - smoothstep(.88, .92, gl_FragCoord.y / uScreen.y))); // 最上面是导航，不放星星
-    }
+  if (uFar.w > .001) {
     float far = vWorld.x + uRun * ${(HILLS / DRIVE.belt).toFixed(5)}, near = vWorld.x + uRun * ${((HILLS * 2) / DRIVE.belt).toFixed(5)}, turn = ${((2 * Math.PI) / HILLS).toFixed(5)};
     float ridge = 2.3 + sin(far * turn * 2.) * .5 + sin(far * turn * 5. + 1.) * .28 + sin(far * turn * 11. + 2.) * .07;
     float hill = 1.35 + sin(near * turn * 3. + 2.) * .38 + sin(near * turn * 7.) * .2;
-    float edge = fwidth(vWorld.y) + .01, windows = 0.;
-    if (uPaint.x > .001) {
-      // 对岸的房子：高低不一，亮着几扇窗
-      float plot = vWorld.x / 1.15, house = floor(plot), inside = fract(plot), roofs = 1.1 + 1.75 * hash(vec2(house, 2.)) * hash(vec2(house, 9.)) + .35 * hash(vec2(house, 4.));
-      hill = mix(hill, roofs, uPaint.x);
-      vec2 pane = vec2(inside * 4., vWorld.y * 3.4), one = floor(pane), at = abs(fract(pane) - .5);
-      windows = smoothstep(.55, 1., uPaint.x) * step(max(at.x, at.y * .8), .24) * step(.42, hash(one + vec2(house * 5., 1.))) * step(.5, one.x) * step(one.x, 2.5) * step(vWorld.y, roofs - .2) * step(.75, vWorld.y);
-    }
-    diffuseColor.rgb = mix(diffuseColor.rgb, sky * uFar.rgb, (1. - smoothstep(ridge - edge, ridge + edge, vWorld.y)) * hills);
-    diffuseColor.rgb = mix(diffuseColor.rgb, sky * uNear, (1. - smoothstep(hill - edge, hill + edge, vWorld.y)) * hills);
-    sunlit *= smoothstep(ridge - edge, ridge + edge, vWorld.y) * smoothstep(hill - edge, hill + edge, vWorld.y);
-    sunlit = max(sunlit, windows);
+    float edge = fwidth(vWorld.y) + .01;
+    diffuseColor.rgb = mix(diffuseColor.rgb, sky * uFar.rgb, (1. - smoothstep(ridge - edge, ridge + edge, vWorld.y)) * uFar.w);
+    diffuseColor.rgb = mix(diffuseColor.rgb, sky * uNear, (1. - smoothstep(hill - edge, hill + edge, vWorld.y)) * uFar.w);
+    sunlit *= mix(1., smoothstep(ridge - edge, ridge + edge, vWorld.y) * smoothstep(hill - edge, hill + edge, vWorld.y), uFar.w);
   }
 }`;
 
 const SHADE = `
-// 太阳、星星和窗户自己发光，影子落不到它们上面
-outgoingLight = mix(outgoingLight, uSunColor, sunlit * .85);
+// 天空、太阳和星星自己发光，影子落不到它们上面
+outgoingLight = mix(outgoingLight, dome, air);
+outgoingLight = mix(outgoingLight, glow, sunlit * mix(.85, 1., uPaint.x));
 {
   // 地面到墙是弯过去的：倒影沿弯角慢慢收掉，水只到地面为止
-  float level = 1. - smoothstep(.0, 1.15, vWorld.y), even = 1. - smoothstep(.0, .1, vWorld.y);
+  float level = (1. - smoothstep(.0, 1.15, vWorld.y)) * (1. - air), even = 1. - smoothstep(.0, .1, vWorld.y);
   float wet = 0.;
   if (level > 0. && uWater > .001) {
     float spill = noise(vWorld.xz * .55) * 2.4 + noise(vWorld.xz * 2.1) * .5, reach = uWater * 34. - 3.;
     wet = 1. - smoothstep(reach - .5, reach, length(vWorld.xz * vec2(.8, 1.)) + spill);
   }
   if (level > 0. && uGloss + wet > .003) {
-    vec2 at = gl_FragCoord.xy / uScreen;
-    at.x = 1. - at.x;
-    float here = vViewPosition.z;
-    vec2 slope = wet * even > 0. ? waves(vWorld.xz) * wet * even * smoothstep(-4.6, -2.4, vWorld.z) : vec2(0.);
+    vec2 slope = wet * even > 0. ? waves(vWorld.xz) * wet * even * smoothstep(0., 3., offing) : vec2(0.);
     vec3 toEye = normalize(cameraPosition - vWorld);
-    float gap = (mirrorGap(at, here) + mirrorGap(at + vec2(.004, .006), here) + mirrorGap(at + vec2(-.004, .006), here) + mirrorGap(at - vec2(0., .008), here)) * .25;
-    float throwing = gap / (gap + here);
-    at += vec2(-slope.x, slope.y * 2.2) * throwing * .16;
-    float spread = uBlur * (1. - wet * .75) * throwing;
-    int taps = wet > .5 ? min(uTaps, 5) : uTaps; // 水里的倒影本来就清楚，少取几次
-    vec3 seen = vec3(0.);
-    float turn = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715)))) * 6.2832;
-    for (int i = 0; i < 16; i++) {
-      if (i >= taps) break;
-      float a = float(i) * 2.39996 + turn, r = sqrt((float(i) + .5) / float(taps)) * spread;
-      seen += mirrorColor(at + vec2(cos(a) * uScreen.y / uScreen.x, sin(a) * 1.7) * r);
-    }
-    seen /= float(taps);
     float facing = clamp(dot(toEye, normalize(vec3(-slope.x * .22, 1., -slope.y * .22))), 0., 1.);
-    float share = (.03 + .97 * pow(1. - facing, 4.)) * mix(mix(uGloss, uGloss * .35, uRoad * (1. - road.x)), 1., wet) * level;
-    vec3 deep = outgoingLight * mix(vec3(1.), diffuseColor.rgb * .55 + .3, wet * even);
+    // 竖着的手机上文字压在地面上，倒影和水光到文字那里就收掉
+    float tall = step(uScreen.x, uScreen.y), clear = mix(1., smoothstep(.22, .4, gl_FragCoord.y / uScreen.y), tall);
+    float share = (.03 + .97 * pow(1. - facing, 4.)) * mix(mix(uGloss, uGloss * .35, uRoad * (1. - road.x)), 1., wet) * level * clear;
+    // 有天空的时候光从背后来，积木的影子落不到水面上
+    vec3 deep = mix(outgoingLight, mix(outgoingLight, diffuseColor.rgb, uPaint.x * .85) * mix(vec3(1.), diffuseColor.rgb * .55 + .3, wet * even), 1. - air);
+    vec3 seen = uHaze; // 画质调低时没有倒影，水面只映一点天色
+    if (uTaps > 0) {
+      vec2 at = gl_FragCoord.xy / uScreen;
+      at.x = 1. - at.x;
+      float here = vViewPosition.z;
+      float gap = (mirrorGap(at, here) + mirrorGap(at + vec2(.004, .006), here) + mirrorGap(at + vec2(-.004, .006), here) + mirrorGap(at - vec2(0., .008), here)) * .25;
+      float throwing = gap / (gap + here);
+      at += vec2(-slope.x, slope.y * 2.2) * throwing * .16;
+      float spread = uBlur * (1. - wet * .75) * throwing;
+      int taps = wet > .5 ? min(uTaps, 5) : uTaps; // 水里的倒影本来就清楚，少取几次
+      seen = vec3(0.);
+      float turn = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715)))) * 6.2832;
+      for (int i = 0; i < 16; i++) {
+        if (i >= taps) break;
+        float a = float(i) * 2.39996 + turn, r = sqrt((float(i) + .5) / float(taps)) * spread;
+        seen += mirrorColor(at + vec2(cos(a) * uScreen.y / uScreen.x, sin(a) * 1.7) * r);
+      }
+      seen /= float(taps);
+    }
     outgoingLight = mix(deep, seen, clamp(share, 0., .92));
-  }
-  // 水把光晃到墙上
-  if (uWater > .01 && level < 1.) {
-    vec2 q = vec2(vWorld.x, vWorld.y * 1.7) * .75;
-    q += vec2(noise(q * 1.3 + uTime * .25), noise(q * 1.3 + 7. - uTime * .22)) * 1.5;
-    float shine = pow(1. - abs(sin(q.x * 2.1 + uTime * .3) * cos(q.y * 2.6 - uTime * .24)), 5.);
-    outgoingLight += outgoingLight * shine * uWater * (1. - level) * (1. - smoothstep(.6, 5.5, vWorld.y)) * .15;
+    // 太阳和月亮在水面上铺一条碎光，近处宽、远处窄
+    if (uGlint.y * wet > .001) {
+      float nearer = clamp(offing / 11., 0., 1.);
+      float wide = mix(.04, .15, nearer) * mix(1., .5, tall), aside = (gl_FragCoord.x / uScreen.x - uGlint.x) * uScreen.x / uScreen.y / wide;
+      vec2 q = vec2(vWorld.x * 1.3, vWorld.z * 5.5);
+      float chop = noise(q + vec2(uTime * .3, uTime * .8)) * .62 + noise(q * vec2(2.1, 2.3) + vec2(-uTime * .45, uTime * 1.2)) * .38;
+      float path = exp(-aside * aside), lit = smoothstep(0., .1, chop + path * .5 - mix(.5, .86, nearer)) * smoothstep(.04, .3, path) * step(0., offing);
+      outgoingLight = mix(outgoingLight, uSunColor, lit * uGlint.y * clear);
+    }
   }
 }
 #include <opaque_fragment>`;
@@ -179,7 +184,7 @@ export function createFloor(material) {
     blank.needsUpdate = true;
     const uniforms = {
         uMirror: { value: blank }, uMirrorDepth: { value: blank }, uGloss: { value: 0 }, uBlur: { value: 0 }, uWater: { value: 0 }, uCalm: { value: 1 }, uTime: { value: 0 },
-        uScreen: { value: new THREE.Vector2(1, 1) }, uRange: { value: new THREE.Vector2(1, 260) }, uTaps: { value: 12 }, uRoad: { value: 0 }, uRun: { value: 0 }, uSun: { value: new THREE.Vector4() }, uSunColor: { value: new THREE.Color() }, uFar: { value: new THREE.Vector4() }, uNear: { value: new THREE.Color() }, uPaint: { value: new THREE.Vector4() },
+        uScreen: { value: new THREE.Vector2(1, 1) }, uRange: { value: new THREE.Vector2(1, 260) }, uTaps: { value: 12 }, uRoad: { value: 0 }, uRun: { value: 0 }, uSun: { value: new THREE.Vector4() }, uSunColor: { value: new THREE.Color() }, uFar: { value: new THREE.Vector4() }, uNear: { value: new THREE.Color() }, uPaint: { value: new THREE.Vector3() }, uHaze: { value: new THREE.Color() }, uHorizon: { value: new THREE.Vector3(0, -1, 40) }, uGlint: { value: new THREE.Vector2() }, uMoon: { value: new THREE.Vector3() },
         uRings: { value: Array.from({ length: RINGS }, () => new THREE.Vector4(0, 0, 0, 0)) },
     };
     material.onBeforeCompile = (shader) => {
@@ -198,14 +203,17 @@ export function createFloor(material) {
 
     return {
         /** scale 是倒影贴图相对画布的大小，0 表示不画倒影。 */
-        setQuality(value, taps) { scale = value; uniforms.uTaps.value = taps; },
+        setQuality(value, taps) { scale = value; uniforms.uTaps.value = scale ? taps : 0; },
         /** 水面上起一圈波纹。 */
         ripple(x, z, power = 1) {
             uniforms.uRings.value[nextRing].set(x, z, 0, power);
             strength[nextRing] = power;
             nextRing = (nextRing + 1) % RINGS;
         },
-        update({ gloss, blur, water, calm, road, run, sky, time, dt }) {
+        update({ gloss, blur, water, calm, road, run, sky, horizon, glint, moon, time, dt }) {
+            uniforms.uHorizon.value.fromArray(horizon);
+            uniforms.uGlint.value.fromArray(glint);
+            uniforms.uMoon.value.fromArray(moon);
             uniforms.uRoad.value = road;
             uniforms.uRun.value = run % DRIVE.belt;
             uniforms.uSun.value.fromArray(sky.sun);
@@ -213,9 +221,10 @@ export function createFloor(material) {
             uniforms.uFar.value.fromArray(sky.far);
             uniforms.uNear.value.fromArray(sky.near);
             uniforms.uPaint.value.fromArray(sky.paint);
+            uniforms.uHaze.value.fromArray(sky.haze);
             uniforms.uGloss.value = scale ? gloss : 0;
             uniforms.uBlur.value = blur;
-            uniforms.uWater.value = scale ? water : 0;
+            uniforms.uWater.value = water;
             uniforms.uCalm.value = calm;
             uniforms.uTime.value = time;
             uniforms.uRings.value.forEach((ring, i) => {

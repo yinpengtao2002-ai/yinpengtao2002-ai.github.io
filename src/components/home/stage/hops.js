@@ -8,12 +8,12 @@ export const BALL_RADIUS = 0.42;
 /** 碰一下多久（秒）、球压扁多少。 */
 const GRAVITY = 14, CONTACT = 0.1, SQUASH = 0.16;
 
-/** press 是踩下去时脚下的积木矮多少。 */
-export function createHops(stops, press = 0) {
+/** press 是踩下去时脚下的积木矮多少，spring 是至少比落脚点高出多少。 */
+export function createHops(stops, press = 0, spring = 0.55) {
     const points = [...stops, ...stops.slice(1, -1).reverse()];
     const hops = points.map(([ax, ay, from], i) => {
         const [bx, by, to] = points[(i + 1) % points.length];
-        const peak = Math.max(ay, by) + 0.55 + 0.2 * Math.abs(bx - ax);
+        const peak = Math.max(ay, by) + spring + 0.2 * Math.abs(bx - ax);
         const rise = Math.sqrt((2 * (peak - ay)) / GRAVITY), air = rise + Math.sqrt((2 * (peak - by)) / GRAVITY);
         return { ax, ay, bx, from, to, peak, rise, air };
     });

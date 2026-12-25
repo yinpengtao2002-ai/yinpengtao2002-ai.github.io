@@ -20,24 +20,25 @@ const browser = await chromium.launch({ channel: "chrome", args: ["--use-angle=m
 // 减少动态模式会让 3D 停在第 0 秒，也就是它亮相时的样子。
 for (const [suffix, width, height, scale, quality] of [["", 1600, 800, 1.25, 80], ["-mobile", 640, 844, 2, 76]]) {
   const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: scale, reducedMotion: "reduce" });
+  // 页面在后台时 3D 不会因为慢就降画质；借这一点，电脑正忙时截出来的也是最高画质
+  await page.addInitScript(() => Object.defineProperty(document, "hidden", { get: () => true }));
   await page.goto(url);
   await page.waitForSelector('[data-stage="on"]');
-  // 只留画布：文字、导航、助手按钮由页面自己画
+  // 只留画布：文字和导航由页面自己画
   await page.addStyleTag({ content: "body * { visibility: hidden } [data-stage-canvas] canvas { visibility: visible }" });
   for (const [index, name] of NAMES.entries()) {
     await page.evaluate((i) => {
       const top = document.querySelectorAll("[data-stage] section")[i].getBoundingClientRect().top + scrollY;
       scrollTo(0, top + (i ? innerHeight * 0.05 : 0));
     }, index);
-    await page.waitForTimeout(1800);
+    await frames(page, 90);
     if (suffix && !index) {
       // 手机首屏的小球单独存，画面里不留
       await saveHeroBall(await page.screenshot(), width, height, scale);
-      await page.evaluate(() => { document.querySelector("[data-stage]").stageHideBall = true; });
-      await page.waitForTimeout(300);
+      await hideBall(page, true);
     }
-    // 看台上全是小人，细节多，压狠一点才不会太大
-    const { size } = await sharp(await page.screenshot()).webp({ quality: name === "goal" ? quality - 14 : quality }).toFile(new URL(`${name}${suffix}.webp`, OUT).pathname);
+    const { size } = await sharp(await page.screenshot()).webp({ quality }).toFile(new URL(`${name}${suffix}.webp`, OUT).pathname);
+    if (suffix && !index) await hideBall(page, false);
     console.log(`${name}${suffix}`, `${Math.round(size / 1024)} KB`);
   }
   await page.close();
@@ -51,6 +52,19 @@ const preview = async (file) => {
 };
 const previews = { wide: await preview("hero.webp"), tall: await preview("hero-mobile.webp") };
 await writeFile(new URL("../src/components/home/stage/hero-preview.json", import.meta.url), `${JSON.stringify(previews, null, 2)}\n`);
+
+async function hideBall(page, hide) {
+  await page.evaluate((value) => { document.querySelector("[data-stage]").stageHideBall = value; }, hide);
+  await frames(page, 6);
+}
+
+/** 等画面再画这么多帧，电脑慢也不会截早了。 */
+function frames(page, count) {
+  return page.evaluate((n) => new Promise((done) => {
+    const next = () => (n-- ? requestAnimationFrame(next) : done());
+    next();
+  }), count);
+}
 
 /** 小球的图片，以及它在 3D 里每一刻落在屏幕哪里（CSS 关键帧，单位是小球自己的大小，所以任何屏幕都对得上）。 */
 async function saveHeroBall(screenshot, width, height, scale) {

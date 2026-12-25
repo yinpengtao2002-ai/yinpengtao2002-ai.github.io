@@ -90,7 +90,6 @@ export function createBlockGeometries() {
         ["w1", wheel(), COLORS.black], ["w2", wheel(), COLORS.black], ["w3", wheel(), COLORS.black], ["w4", wheel(), COLORS.black],
         ["rl", rod(3), COLORS.cream], ["rr", rod(3), COLORS.cream], ["bar", rod(5), COLORS.cream],
         ["half", extrude((s) => { s.moveTo(-1.1, 0); s.lineTo(1.1, 0); s.absarc(0, 0, 1.1, 0, PI, false); }, 1), COLORS.sky],
-        ["tri", extrude(polygon([[-0.85, 0], [0.85, 0], [0, 1.5]]), 1), COLORS.pink],
         ["ball", new THREE.SphereGeometry(0.42, 48, 32), COLORS.yellow],
         ["L", letter("L"), COLORS.red], ["u", letter("u"), COLORS.red], ["c", letter("c"), COLORS.red], ["a", letter("a"), COLORS.red], ["s", letter("s", 0.05), COLORS.red],
         ["card", box(4.6, 3, 0.35), COLORS.cream],
@@ -111,15 +110,15 @@ function roundedRect(s, x, y, w, h, r) {
 
 /** 最后一屏收积木的木盒。 */
 export function createTray(material) {
-    const shape = roundedRect(new THREE.Shape(), -6.95, -4.1, 13.9, 8.2, 0.5);
-    shape.holes.push(roundedRect(new THREE.Path(), -6.7, -3.85, 13.4, 7.7, 0.3));
+    const shape = roundedRect(new THREE.Shape(), -6.25, -4.1, 12.5, 8.2, 0.5);
+    shape.holes.push(roundedRect(new THREE.Path(), -6, -3.85, 12, 7.7, 0.3));
     const frame = new THREE.Mesh(
         new THREE.ExtrudeGeometry(shape, { depth: 0.62, bevelEnabled: true, bevelSize: 0.05, bevelThickness: 0.05, bevelSegments: 4, curveSegments: 16 }),
         material("#dcb27c"),
     );
     frame.rotation.x = -HALF;
     const tray = new THREE.Group();
-    tray.add(frame, new THREE.Mesh(new THREE.BoxGeometry(13.6, 0.04, 7.9), material("#c99a62")));
+    tray.add(frame, new THREE.Mesh(new THREE.BoxGeometry(12.2, 0.04, 7.9), material("#c99a62")));
     tray.traverse((o) => { o.castShadow = o.receiveShadow = true; });
     return tray;
 }

@@ -9,8 +9,8 @@ import { clamp, ease, lerp } from "./shared.js";
 const PI = Math.PI;
 const euler = new THREE.Euler(), axis = new THREE.Vector3(), spin = new THREE.Quaternion();
 
-/** 没出场的积木停在画面外多远。屏幕特别宽时再往外挪。 */
-export const parkSpread = (mobile, aspect = 1.6) => (mobile ? 0.6 : 1.25 * Math.max(1, aspect / 2.4));
+/** 没出场的积木停在画面外多远。屏幕特别宽（带鱼屏、横过来的小手机）时再往外挪，不然会从两边露出来。 */
+export const parkSpread = (mobile, aspect = 0) => (mobile ? 0.6 * Math.max(1, aspect / 0.8) : 1.25 * Math.max(1, aspect / 2.4));
 
 /** 把 poses.js 里的摆法换成每块积木的位置、朝向和大小。blocks 是 [名字, 半高] 的列表；摆法里的 park 让没出场的停得更远。 */
 export function resolvePose(definition, blocks, spread) {
@@ -31,9 +31,11 @@ export function resolvePose(definition, blocks, spread) {
  */
 export function flyBlock(out, n, a, b, f, route) {
     if (!route) {
-        out.position.copy(f < 0.5 ? a.p : b.p);
-        out.quaternion.copy(f < 0.5 ? a.q : b.q);
-        out.scale.setScalar(f < 0.5 ? a.s : b.s);
+        // 两屏都没出场：待在两个停放点里更远的那个
+        const spot = Math.abs(a.p.x) > Math.abs(b.p.x) ? a : b;
+        out.position.copy(spot.p);
+        out.quaternion.copy(spot.q);
+        out.scale.setScalar(spot.s);
         return;
     }
     const [start, time, lift, forward, turn] = route;

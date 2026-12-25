@@ -1,12 +1,12 @@
 import * as THREE from "three";
 
 /**
- * 首页的光：一盏投影灯，图案（窗格、树叶、百叶窗、球网、台灯）由这个着色器每帧画一次，
+ * 首页的光：一盏投影灯，图案（窗格、树叶、百叶窗、球网、月光）由这个着色器每帧画一次，
  * 再同时投到墙、地面和积木上。uW 的下标就是第几屏。
  */
 const FRAGMENT = `
 varying vec2 vUv;
-uniform float uT, uWind, uDrive;
+uniform float uT, uWind, uDrive, uTall;
 uniform float uW[7];
 float band(float x, float w, float s) { return smoothstep(-w - s, -w + s, x) * (1. - smoothstep(w - s, w + s, x)); }
 float leaf(vec2 p, vec2 c, float a, float l, float w, float s) {
@@ -46,14 +46,14 @@ void main() {
   vec2 q = vec2(vUv.x, 1. - vUv.y);
   float light = 0.;
   float vignette = 1. - smoothstep(.36, .5, length(vUv - .5));
-  if (uW[0] > .001) light += uW[0] * panes(q, vec2(.55, .475), vec2(.235, .215), vec2(3., 2.), .0065, .004) * (1. - leaves(q));
+  if (uW[0] > .001) light += uW[0] * panes(q, vec2(.525, .47), vec2(.275, .235), vec2(3., 2.), .0065, .004) * (1. - leaves(q));
   if (uW[1] > .001) {
     // 路边的影子一道道扫过去；uDrive 转一圈正好走三道
     float c = .2;
     float f = mod(q.x + q.y * .18 + uDrive * c * 3., c) - c * .5;
     light += uW[1] * mix(.72, 1., band(f, c * .5 - .03, .02)) * band(q.y - .5, .4, .06) * vignette;
   }
-  if (uW[2] > .001) light += uW[2] * panes(q, vec2(.55, .47), vec2(.25, .31), vec2(2., 1.), .008, .007);
+  if (uW[2] > .001) light += uW[2] * vignette;
   if (uW[3] > .001) {
     float c = .052;
     float f = mod(q.y + .05 * q.x, c) - c * .5;
@@ -65,8 +65,9 @@ void main() {
     float net = 1. - smoothstep(.035, .085, min(a.x, a.y));
     light += uW[4] * (1. - .62 * net * smoothstep(.56, .42, q.y)) * vignette;
   }
-  if (uW[5] > .001) light += uW[5] * (1. - smoothstep(.09, .21, length((q - vec2(.565, .5)) * vec2(1., 1.1))));
-  if (uW[6] > .001) light += uW[6] * panes(q, vec2(.5, .52), vec2(.36, .34), vec2(3., 2.), .007, .006) * (1. - .9 * leaves(q + vec2(.05, 0.)));
+  if (uW[5] > .001) light += uW[5] * (1. - smoothstep(.12, .25, length((q - vec2(.565, .5)) * vec2(1., 1.1))));
+  // 手机上看得到窗外那一大片地，窗格就一直铺出去，再慢慢暗下来，不留一个尖角
+  if (uW[6] > .001) light += uW[6] * mix(panes(q, vec2(.5, .52), vec2(.36, .34), vec2(3., 2.), .007, .006), panes(q, vec2(.5, .52), vec2(.6, .68), vec2(5., 4.), .007, .006) * vignette, uTall) * (1. - .9 * leaves(q + vec2(.05, 0.)));
   gl_FragColor = vec4(vec3(light), 1.);
 }`;
 
@@ -74,7 +75,7 @@ export function createLightPattern() {
     const target = new THREE.WebGLRenderTarget(1024, 1024, { type: THREE.HalfFloatType, generateMipmaps: false });
     const material = new THREE.ShaderMaterial({
         depthTest: false,
-        uniforms: { uT: { value: 0 }, uW: { value: [1, 0, 0, 0, 0, 0, 0] }, uWind: { value: 0 }, uDrive: { value: 0 } },
+        uniforms: { uT: { value: 0 }, uW: { value: [1, 0, 0, 0, 0, 0, 0] }, uWind: { value: 0 }, uDrive: { value: 0 }, uTall: { value: 0 } },
         vertexShader: "varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }",
         fragmentShader: FRAGMENT,
     });

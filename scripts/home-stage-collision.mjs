@@ -130,9 +130,9 @@ export function getSolids() {
 
 export const place = () => ({ position: new THREE.Vector3(), quaternion: new THREE.Quaternion(), scale: new THREE.Vector3(1, 1, 1) });
 
-/** 所有要编排的路线：换屏，以及图表那屏四种图互相切换。key 和 routes.json 一致。 */
-export function legs(mobile) {
-    const spread = parkSpread(mobile), pose = (definition) => resolvePose(definition, BLOCKS, spread);
+/** 所有要编排的路线：换屏，以及图表那屏四种图互相切换。key 和 routes.json 一致。aspect 是屏幕的宽高比，不写就是一般的屏幕。 */
+export function legs(mobile, aspect) {
+    const spread = parkSpread(mobile, aspect), pose = (definition) => resolvePose(definition, BLOCKS, spread);
     const scenes = scenePoses(mobile).map(pose), charts = CHART_KINDS.map((_, kind) => pose(chartPose(kind, mobile)));
     const list = [];
     for (let i = 0; i < scenes.length - 1; i++) {
@@ -164,8 +164,8 @@ export function hopping(leg, f, mobile, resting) {
 }
 
 /** 沿一条路线从头走到尾，报告所有穿模：[哪两块, 多深, 进度]。 */
-export function findClipping(leg, routes, mobile, steps = 60) {
-    const { solids: all, tray: box } = getSolids(), spots = all.map(place), boxSpot = place(), edge = mobile ? 7 : 15, worst = new Map();
+export function findClipping(leg, routes, mobile, steps = 60, edge = mobile ? 7 : 15) {
+    const { solids: all, tray: box } = getSolids(), spots = all.map(place), boxSpot = place(), worst = new Map();
     const report = (pair, depth, f) => { if (depth > TOUCHING && depth > (worst.get(pair)?.[1] || 0)) worst.set(pair, [pair, depth, f]); };
     for (let step = 0; step <= steps; step++) {
         const f = step / steps, onStage = [];

@@ -19,15 +19,16 @@ const url = `${process.argv[2] ?? "http://127.0.0.1:3100"}/?stage=3d`;
 const only = process.argv[3]?.split(",").map(Number);
 const FPS = 30, WIDTH = 1440, HEIGHT = 720, BLEND = 15, MOVE_FRAMES = 36;
 
-// 每屏录多久在 poses.js 的 LOOP_SECONDS 里，布景正好走完一圈；画面动得多的压得狠一点，不然文件太大
+// 每屏录多久在 poses.js 的 LOOP_SECONDS 里，正好走完一圈；画面动得多的压得狠一点，不然文件太大。
+// 守门那屏录着的时候不会自己踢，由这里点两脚，每脚连捡球大约 3 秒
 const LOOPS = [
-  { crf: 27 },
+  { crf: 25 },
   { crf: 29 },
-  { crf: 27 },
-  { crf: 27, clicks: [0, 1, 2, 3].map((n) => ({ at: 0.6 + (n * LOOP_SECONDS[3]) / 4, x: 0.62, y: 0.35 })) },
-  { crf: 31, clicks: [{ at: 0.8, x: 0.76, y: 0.42 }, { at: 4.1, x: 0.6, y: 0.5 }] },
-  { crf: 27 },
-  { crf: 27 },
+  { crf: 25 },
+  { crf: 25, clicks: [0, 1, 2, 3].map((n) => ({ at: 0.6 + (n * LOOP_SECONDS[3]) / 4, x: 0.62, y: 0.35 })) },
+  { crf: 28, clicks: [{ at: 0.5, x: 0.76, y: 0.42 }, { at: 3.7, x: 0.6, y: 0.5 }] },
+  { crf: 26 },
+  { crf: 25 },
 ];
 
 await mkdir(OUT, { recursive: true });

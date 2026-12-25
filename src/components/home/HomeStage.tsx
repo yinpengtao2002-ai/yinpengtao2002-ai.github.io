@@ -56,6 +56,15 @@ function HeroBall() {
   );
 }
 
+/** 每屏的入口长一个样，颜色跟着那屏的墙和文字走。 */
+function Arrow({ down }: { down?: boolean }) {
+  return (
+    <svg className={styles.arrow} viewBox="0 0 16 16" aria-hidden="true">
+      <path d={down ? "M8 2.5v11M3.5 9 8 13.5 12.5 9" : "M2.5 8h11M9 3.5 13.5 8 9 12.5"} />
+    </svg>
+  );
+}
+
 /** 一屏一件作品。顺序和 stage/poses.js 里的摆法一一对应。 */
 function Scene({ id, poster, title, children }: { id?: string; poster: string; title: string; children: ReactNode }) {
   return (
@@ -156,26 +165,33 @@ export default function HomeStage() {
           <Poster name="hero" eager />
           <HeroBall />
           <h1><span className={styles.name}>Lucas Yin</span>财务 BP。<br />做财务模型，也做 AI 小工具。</h1>
-          <a className={styles.hint} href="#models" onClick={(event) => jumpTo(event, "models")}>
+          <a className={`${styles.button} ${styles.hint}`} href="#models" onClick={(event) => jumpTo(event, "models")}>
             <span>往下滑<span className={styles.hintMore}>，积木会动</span></span>
-            <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2.5v11M3.5 9 8 13.5 12.5 9" /></svg>
+            <Arrow down />
           </a>
         </div>
       </section>
       <Scene id="models" poster="car" title="BC 经济性分析">
-        <p>测算一款车全周期的收入、毛利和 EBIT，<br />对比不同的经营假设。<span className={styles.play}>点一下车会加速。</span><br /><a href="/checkmi/">打开模型</a></p>
+        <p>测算一款车全周期的收入、毛利和 EBIT，<br />对比不同的经营假设。<span className={styles.play}>点一下车会加速。</span></p>
+        <a className={styles.button} href="/checkmi/">打开模型<Arrow /></a>
       </Scene>
       <Scene poster="bridge" title="单车归因">
-        <p>对比两期数据，看单车指标的变化<br />来自销量结构，还是单车水平。<br /><Link href="/finance/margin-analysis">打开模型</Link></p>
+        <p>对比两期数据，看单车指标的变化<br />来自销量结构，还是单车水平。</p>
+        <Link className={styles.button} href="/finance/margin-analysis">打开模型<Arrow /></Link>
       </Scene>
       <Scene poster="charts" title="图表制作工具">
-        <p>从 Excel 粘贴数据，选一种图表，导出图片。<br />一共 16 种<span className={styles.play}>，点积木可以换着看</span>。<br /><a href="/charts/">打开工具</a></p>
+        <p>从 Excel 粘贴数据，选一种图表，导出图片。<br />一共 16 种<span className={styles.play}>，点积木可以换着看</span>。</p>
+        <a className={styles.button} href="/charts/">打开工具<Arrow /></a>
       </Scene>
       <Scene id="ai" poster="goal" title="守门小游戏">
-        <p>用 AI 做的 3D 网页游戏，完整版由你来守门。<br /><span className={styles.play}><span data-stage-goal aria-live="polite">这里可以先点球门，踢几脚。</span><br /></span><Link href="/tools/goalkeeper-landscape" prefetch={false}>打开游戏</Link></p>
+        <p>用 AI 做的 3D 网页游戏，完整版由你来守门。<br /><span className={styles.play} data-stage-goal aria-live="polite">这里可以先点球门，踢几脚。</span></p>
+        <Link className={styles.button} href="/tools/goalkeeper-landscape" prefetch={false}>打开游戏<Arrow /></Link>
       </Scene>
       <Scene id="contact" poster="contact" title="联系我">
-        <p><a href={`mailto:${siteConfig.links?.email}`}>{siteConfig.links?.email}</a><br /><a href={LINKEDIN_URL} target="_blank" rel="noopener noreferrer">LinkedIn</a></p>
+        <div className={styles.buttons}>
+          <a className={styles.button} href={`mailto:${siteConfig.links?.email}`}>{siteConfig.links?.email}</a>
+          <a className={styles.button} href={LINKEDIN_URL} target="_blank" rel="noopener noreferrer">LinkedIn</a>
+        </div>
       </Scene>
       <section id="more" className={styles.scene}>
         <div className={`${styles.copy} ${styles.more}`}>

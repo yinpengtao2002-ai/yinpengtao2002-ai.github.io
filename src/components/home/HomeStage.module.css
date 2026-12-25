@@ -177,13 +177,6 @@
   pointer-events: none;
 }
 
-.tip b {
-  display: block;
-  font-size: 1.9em;
-  font-weight: 600;
-  letter-spacing: -0.03em;
-}
-
 .scene {
   position: relative;
   z-index: 2;
@@ -264,31 +257,67 @@
   border-radius: 2px;
 }
 
+/* 每屏一个按钮：底是文字的颜色，字是墙的颜色 */
+.copy .button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 26px;
+  padding: 11px 22px;
+  border-radius: 999px;
+  background: var(--stage-ink);
+  color: var(--stage-bg);
+  font-size: 16px;
+  font-weight: 500;
+  line-height: 1.4;
+  text-decoration: none;
+}
+
+.root:not([data-stage="on"]) .button {
+  background: var(--scene-ink, #1b1a17);
+  color: var(--scene-bg, #ece2cf);
+}
+
+.copy .button:focus-visible {
+  outline: 2px solid var(--stage-ink);
+  outline-offset: 3px;
+  border-radius: 999px;
+}
+
+.button .arrow {
+  margin-right: -4px;
+  transition: transform 0.2s ease;
+}
+
+.button:hover .arrow {
+  transform: translateX(4px);
+}
+
+.buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 12px;
+}
+
 /* 第一屏底部：告诉人往下还有。它在第一屏的文字里，滑走时跟着淡掉 */
 .copy .hint {
   position: absolute;
   right: var(--stage-gutter);
   bottom: 6.5vh;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 11px 18px 11px 22px;
-  border-radius: 999px;
-  background: #1b1a17;
-  color: #fffaf0;
-  font-size: 16px;
-  font-weight: 500;
-  line-height: 1.4;
-  text-decoration: none;
+  margin: 0;
   animation: hint-drop 1.6s ease-in-out infinite;
 }
 
 .copy .hint:hover {
-  background: #3a372f;
   animation-play-state: paused;
 }
 
-.hint svg {
+.hint:hover .arrow {
+  transform: none;
+}
+
+.arrow {
+  flex: none;
   width: 16px;
   height: 16px;
   fill: none;
@@ -378,12 +407,12 @@
   height: 100svh;
 }
 
-.scene:nth-of-type(2) { --scene-bg: #f2b62c; }
-.scene:nth-of-type(3) { --scene-bg: #f1c3ba; }
+.scene:nth-of-type(2) { --scene-bg: #f4a248; }
+.scene:nth-of-type(3) { --scene-bg: #f1b9a8; }
 .scene:nth-of-type(4) { --scene-bg: #86ade2; }
-.scene:nth-of-type(5) { --scene-bg: #23895a; --scene-ink: #f8f2e4; }
-.scene:nth-of-type(6) { --scene-bg: #1d2c66; --scene-ink: #f4ecd8; }
-.scene:nth-of-type(7) { --scene-bg: #df3f2a; --scene-ink: #fff6e6; }
+.scene:nth-of-type(5) { --scene-bg: #1e7b4f; --scene-ink: #f8f2e4; }
+.scene:nth-of-type(6) { --scene-bg: #16235c; --scene-ink: #f4ecd8; }
+.scene:nth-of-type(7) { --scene-bg: #ece2cf; }
 
 @media (max-width: 768px) {
   .preview {
@@ -409,7 +438,7 @@
   }
 
   .tip {
-    font-size: 13px;
+    font-size: 12px;
   }
 
   .notice {
@@ -457,7 +486,12 @@
     font-size: clamp(14px, 4.25vw, 18px);
   }
 
-  .copy p a,
+  .copy .button {
+    margin-top: 16px;
+    padding: 10px 20px;
+    font-size: 15px;
+  }
+
   .more li a {
     display: inline-block;
     padding: 7px 0;
@@ -472,8 +506,6 @@
     position: static;
     align-self: center;
     margin-top: 18px;
-    padding: 10px 16px 10px 20px;
-    font-size: 15px;
   }
 
   .more {
