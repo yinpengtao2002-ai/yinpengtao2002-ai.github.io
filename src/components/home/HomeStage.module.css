@@ -72,6 +72,7 @@
 
 .nav a {
   text-decoration: none;
+  white-space: nowrap;
 }
 
 .nav a:hover {
@@ -545,5 +546,21 @@
 
   .hintMore {
     display: none;
+  }
+}
+
+/* 最窄的手机上，导航也排在一行 */
+@media (max-width: 350px) {
+  .nav {
+    font-size: 14px;
+  }
+
+  .nav nav {
+    gap: 0;
+    margin-right: -6px;
+  }
+
+  .nav nav a {
+    padding: 10px 6px;
   }
 }

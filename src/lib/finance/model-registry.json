@@ -55,7 +55,7 @@
       "date": "2026-09-07",
       "accent": "green",
       "previewImage": "/images/product-stage/checkmi-preview.webp",
-      "previewAlt": "BC 经济性分析的经营指标、版型贡献、生命周期表现、损益瀑布与情景对比预览",
+      "previewAlt": "BC 经济性分析的销量、净收入、毛利率、EBIT 率和各版型 EBIT 对比",
       "aiGuide": {
         "purpose": "用于车型项目的经济性测算，把多个版型和年度的销量、售价、成本与费用串成完整损益，并比较不同经营假设下的净收入、毛利和 EBIT；海外部分由一张总表生成各国损益表，可看单国、分组和全部国家合计。",
         "scenarios": ["车型项目经济性测算", "海外多国损益测算与合计", "不同版本和经营假设的比较"],
@@ -97,7 +97,7 @@
       "date": "2026-12-24",
       "accent": "orange",
       "previewImage": "/images/product-stage/budget-dashboard-preview.webp",
-      "previewAlt": "部门预算看板的年度预算执行、项目生命周期 BR、月度滚动预算与条目明细预览",
+      "previewAlt": "部门预算看板的年度预算执行、项目生命周期 BR 和月度滚动预算",
       "aiGuide": {
         "purpose": "用于查看一个部门的预算执行情况，同时看年度验收进度和项目生命周期 BR 占用，并从汇总下钻到具体预算条目和流水。",
         "scenarios": ["部门月度预算跟踪", "项目 BR 占用检查", "预算条目与合同验收核对"],
@@ -143,7 +143,7 @@
       "date": "2026-12-22",
       "accent": "blue",
       "previewImage": "/images/product-stage/chart-maker-preview.webp",
-      "previewAlt": "图表制作工具的数据表格、图表类型选择、对比柱图与导出预览",
+      "previewAlt": "图表制作工具的数据表格和生成的两期对比柱图",
       "aiGuide": {
         "purpose": "用于把表格数据做成汇报用的图表：左侧像 Excel 一样填数或粘贴，右侧实时出图，调整后导出 PNG。",
         "scenarios": [

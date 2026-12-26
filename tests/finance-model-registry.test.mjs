@@ -147,20 +147,19 @@ test("finance models include chart-stacked preview assets", async () => {
   }
 });
 
-test("finance model previews share one card-friendly size and ratio", async () => {
-  const { readFile } = await import("node:fs/promises");
+test("finance model previews match the card shape, so no title or chart is cropped", async () => {
+  const globals = await readFile(new URL("../src/app/globals.css", import.meta.url), "utf8");
+  const cardRatio = Number(globals.match(/\.finance-model-preview\.compact \{\s*aspect-ratio: ([\d.]+);/)[1]);
 
   for (const model of registry.models) {
-    const assetPath = new URL(`../public${model.previewImage}`, import.meta.url);
-    const dimensions = readWebpDimensions(await readFile(assetPath));
-    const ratio = dimensions.width / dimensions.height;
+    const sizeOf = async (file) => readWebpDimensions(await readFile(new URL(`../public${file}`, import.meta.url)));
+    const wide = await sizeOf(model.previewImage);
+    assert.ok(Math.abs(wide.width / wide.height - cardRatio) < 0.01, `${model.slug} 的宽图要和卡片同比例，现在是 ${wide.width}x${wide.height}`);
+    assert.ok(wide.width >= 1400, `${model.slug} preview should stay sharp on wide cards`);
 
-    assert.ok(
-      ratio >= 1.2 && ratio <= 1.65,
-      `${model.slug} preview should fit the model card, got ${dimensions.width}x${dimensions.height}`
-    );
-    assert.ok(dimensions.width >= 1400, `${model.slug} preview should stay sharp on wide cards`);
-    assert.ok(dimensions.height >= 850, `${model.slug} preview should have enough height for the card`);
+    const phone = await sizeOf(model.previewImage.replace(".webp", "-mobile.webp"));
+    assert.equal(phone.width, phone.height, `${model.slug} 的手机图要是方的`);
+    assert.ok(phone.width >= 384, `${model.slug} phone preview should stay sharp on a 3x screen`);
   }
 });
 

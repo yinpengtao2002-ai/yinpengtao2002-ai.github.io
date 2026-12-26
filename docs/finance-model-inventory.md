@@ -1,12 +1,13 @@
 # 财务模型清单
 
-最后核对时间：2026-12-25
+最后核对时间：2026-12-26
 
 这份文档用于记录当前财务模型库里的模型入口、源码位置、已设计的可视化图表和交互模式。只要财务模型内容发生实质变化，都要同步更新这份文档，包括新增、删除、重命名、迁移模型，增加或移除图表，调整交互方式，调整内测门禁，调整上传模板，或修改模型库元数据。
 
 主要源码入口：
 
 - `src/lib/finance/model-registry.json`：财务模型库卡片、标题、摘要、路由和状态。
+- `public/images/product-stage/*-preview.webp`、`*-preview-mobile.webp`：卡片预览图，都截自真实界面，电脑用宽图、手机用方图。改了模型界面后用 `scripts/capture-model-previews.mjs` 重拍；新增模型两张都要有。
 - `src/app/finance/page.tsx`：财务模型目录页。
 - `src/app/finance/*`：各个财务模型的路由页面。
 - `public/tools/margin-analysis/*`：单车指标变动归因模型的静态工具文件，由 `/finance/margin-analysis` 路由通过 iframe 加载。

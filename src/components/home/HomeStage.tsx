@@ -16,12 +16,6 @@ const StagePreload = dynamic(() => import("./stage/Loader.js"));
 
 const LINKEDIN_URL = "https://www.linkedin.com/in/lucasyin2002/";
 
-const NAV_ITEMS = [
-  { label: "财务模型", id: "models" },
-  { label: "AI 探索", id: "ai" },
-  { label: "联系我", id: "contact" },
-];
-
 /** 收在最后一屏的入口。external 的是独立页面，要整页打开。 */
 const MORE_LINKS: Array<{ label: string; href: string; external?: boolean; note?: string }> = [
   { label: "全部文章", href: "/thinking-lab" },
@@ -152,9 +146,9 @@ export default function HomeStage() {
       <header className={styles.nav}>
         <a href="#home" onClick={(event) => jumpTo(event, "home")}>Lucas Yin</a>
         <nav aria-label="首页导航">
-          {NAV_ITEMS.map((item) => (
-            <a key={item.id} href={`#${item.id}`} onClick={(event) => jumpTo(event, item.id)}>{item.label}</a>
-          ))}
+          <Link href="/finance">财务模型</Link>
+          <Link href="/thinking-lab">工具与思考</Link>
+          <a href="#contact" onClick={(event) => jumpTo(event, "contact")}>联系我</a>
         </nav>
         {notice && <StageNotice {...notice} />}
       </header>
@@ -183,7 +177,7 @@ export default function HomeStage() {
         <p>从 Excel 粘贴数据，选一种图表，导出图片。<br />一共 16 种<span className={styles.play}>，点积木可以换着看</span>。</p>
         <a className={styles.button} href="/charts/">打开工具<Arrow /></a>
       </Scene>
-      <Scene id="ai" poster="goal" title="守门小游戏">
+      <Scene poster="goal" title="守门小游戏">
         <p>用 AI 做的 3D 网页游戏，完整版由你来守门。<br /><span className={styles.play} data-stage-goal aria-live="polite">这里可以先点球门，踢几脚。</span></p>
         <Link className={styles.button} href="/tools/goalkeeper-landscape" prefetch={false}>打开游戏<Arrow /></Link>
       </Scene>

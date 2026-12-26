@@ -6,13 +6,17 @@ async function openStage(page: Page) {
   await expect(page.locator("[data-stage]")).toHaveAttribute("data-stage", "on", { timeout: 20_000 });
 }
 
-test("homepage navigation reaches each part and every work opens its own page", async ({ page }) => {
+test("homepage navigation opens the pages, scrolls to the contacts, and every work opens its own page", async ({ page }) => {
   await openStage(page);
   const nav = page.getByRole("navigation", { name: "首页导航" });
-  for (const [label, heading] of [["AI 探索", "守门小游戏"], ["联系我", "联系我"], ["财务模型", "BC 经济性分析"]]) {
-    await nav.getByRole("link", { name: label }).click();
-    await expect(page.getByRole("heading", { name: heading, exact: true })).toBeInViewport({ timeout: 10_000 });
+  for (const [label, path] of [["财务模型", "finance"], ["工具与思考", "thinking-lab"]]) {
+    await nav.getByRole("link", { name: label, exact: true }).click();
+    await expect(page).toHaveURL(new RegExp(`/${path}/$`));
+    await expect(page.getByRole("heading", { level: 1, name: label, exact: true })).toBeVisible();
+    await openStage(page);
   }
+  await nav.getByRole("link", { name: "联系我", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "联系我", exact: true })).toBeInViewport({ timeout: 10_000 });
   for (const [name, href] of [["打开工具", "/charts/"], ["全部文章", "/thinking-lab/"], ["全部模型", "/finance/"]]) {
     await expect(page.getByRole("link", { name, exact: true })).toHaveAttribute("href", href);
   }
