@@ -3,7 +3,8 @@ import { createAthlete, KITS, restoreAthlete, snapshotAthlete } from "./athlete-
 import { createFigure, loadFigure } from "./toy-figure.js";
 import { prepareFace } from "./toy-paint.js";
 import { CAST } from "./athlete-cast.js";
-import { bakeGloveKeeper, keeperReady, poseGloveKeeper, poseKeeperSave, poseKicker } from "../game/athlete-motion.js";
+import { keeperReady, poseGloveKeeper, poseKeeperSave, poseKicker } from "../game/athlete-motion.js";
+import { bakeReplayKeeper } from "../game/replay-dive.js";
 import { AI_KEEPER_HEIGHT } from "../physics/avatar-keeper-body.js";
 import { AIM, GOAL_LINE_Z, KEEPER_Z, SPOT, aimArrow } from "../game/penalty-kick.js";
 
@@ -106,6 +107,8 @@ export function createMatchActors(scene, { lean = false } = {}) {
   const homeShooter = createAthlete({ kit: KITS.homeShooter, height: 1.79, name: "home-shooter" });
   const aiKeeper = createAthlete({ kit: KITS.awayKeeper, height: AI_KEEPER_HEIGHT, name: "ai-keeper" });
   const userKeeper = createAthlete({ kit: KITS.homeKeeper, height: 1.93, name: "user-keeper" });
+  // Never seen: replays are worked out on him before they are shown.
+  const bodyDouble = createAthlete({ kit: KITS.homeKeeper, height: 1.93, skeletonOnly: true, name: "body-double" });
   for (const a of [awayShooter, homeShooter, aiKeeper, userKeeper]) {
     a.root.visible = false;
     scene.add(a.root);
@@ -437,8 +440,8 @@ export function createMatchActors(scene, { lean = false } = {}) {
         const p = recording.keeperTouch.point;
         recording.keeperTouch = { ...recording.keeperTouch, point: { ...p, z: replayDepth(p.z) } };
       }
-      recording.gloveKeeper = bakeGloveKeeper(
-        userKeeper.lengths,
+      recording.gloveKeeper = bakeReplayKeeper(
+        bodyDouble,
         recording.frames.map((f) => ({ t: f.t, glove: f.glove || { x: 0, y: 1.1, z: HAND_PLANE_Z }, ball: f.ball })),
         { contactTime: recording.contactTime, outcomeTime: recording.outcomeTime, outcome: recording.outcome === "goal" ? "goal" : recording.outcome === "save" ? "save" : null, z0: USER_KEEPER_Z, touch: recording.keeperTouch || null },
       );

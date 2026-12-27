@@ -102,8 +102,9 @@ export function keeperReady(dims, x0, z0, t, extra = {}) {
   return spec;
 }
 
-// Where the keeper's body goes to put both hands on a target point.
-export function reachPosture(dims, x0, z0, tx, ty, travelLimit = null) {
+// Where the keeper's body goes to put both hands on a target point. `lift`
+// carries the hips that much higher or lower than he would by himself.
+export function reachPosture(dims, x0, z0, tx, ty, travelLimit = null, lift = 0) {
   const reachArm = dims.armReach + dims.hand * 0.6;
   const L = reachArm + dims.torso * 0.92;
   const dx = tx - x0;
@@ -111,7 +112,7 @@ export function reachPosture(dims, x0, z0, tx, ty, travelLimit = null) {
   const lateral = Math.abs(dx);
   // Up to chest height he goes flat; for a high ball he stays steeper, because
   // legs can only throw the hips so far off the ground.
-  const pelvisY = clamp(0.32 + 0.5 * (Math.min(ty, 1.2) - 0.12) + 0.36 * Math.max(0, ty - 1.2), 0.3, 1.19 * dims.scale);
+  const pelvisY = clamp(0.32 + 0.5 * (Math.min(ty, 1.2) - 0.12) + 0.36 * Math.max(0, ty - 1.2) + lift, 0.3, 1.19 * dims.scale);
   const dy = ty - pelvisY;
   const flat = Math.sqrt(Math.max(0, L * L - dy * dy));
   let px = tx - side * flat;
@@ -193,11 +194,12 @@ export function planKeeperDive(dims, x0, z0, target, startTime, options = {}) {
     reachT,
     landT,
     maxTravel: options.maxTravel ?? null,
+    lift: options.lift || 0,
     stance: options.stance || null,
   };
   // A dive lands when gravity says so.
   if (kind.endsWith("dive")) {
-    plan.landT = diveFlight(dims, plan, reachPosture(dims, x0, z0, plan.tx, plan.ty, plan.maxTravel), dims.pelvisHeight * 0.9).T4;
+    plan.landT = diveFlight(dims, plan, reachPosture(dims, x0, z0, plan.tx, plan.ty, plan.maxTravel, plan.lift), dims.pelvisHeight * 0.9).T4;
   } else plan.landT = standSaveTiming(dims, plan).T4;
   return plan;
 }
@@ -211,7 +213,7 @@ export function keeperDive(dims, plan, t, outcome = null) {
   if (!plan.kind.endsWith("dive")) {
     return leaveStance(standSavePose(dims, plan, a, ready, outcome), ready, plan, a);
   }
-  const ext = reachPosture(dims, x0, z0, plan.tx, plan.ty, plan.maxTravel);
+  const ext = reachPosture(dims, x0, z0, plan.tx, plan.ty, plan.maxTravel, plan.lift);
   // When the target is out of range the hands stop at full stretch.
   const armSpan = dims.armReach + dims.hand * 0.6 + dims.torso * 0.92;
   const reachable = V(ext.pelvis.x, ext.pelvis.y, 0).addScaledVector(ext.up, armSpan);
@@ -248,8 +250,8 @@ function leaveStance(save, ready, plan, a) {
 // Glove-driven keeper (replays of the user's own saves)
 
 const REPLAY_REACH = 3.5; // hands just inside the post
-const STANCE_RANGE = 0.7; // how far he wanders from the middle of his line
-const DIVE_RANGE = 2.3; // hips, from the stance to the stretch
+const STANCE_RANGE = 3.1; // he may wait anywhere between the posts, wherever the gloves do
+const DIVE_RANGE = 2.15; // hips, from the stance to the stretch
 
 // Shuffling along the line. The player's gloves cross the goal in a tenth of a
 // second and may be waved about; the keeper answers only where they settle, with
@@ -260,6 +262,8 @@ const FOOT_TIME = 0.17;
 const CLOSE_AT = 0.15; // when the trailing foot follows
 const SHUFFLE_TIME = CLOSE_AT + FOOT_TIME;
 const SHUFFLE_LENGTH = 0.36;
+const HURRY_LENGTH = 0.6; // with a long way to go, once he is moving
+const HURRY_SPEED = 1.5; // m/s along the line that way
 const PUSH_TIME = 0.1; // the trailing heel comes up before its foot leaves
 const SHUFFLE_FROM = 0.24; // not worth a step
 const SPLIT_LEAD = 0.28; // the split step starts this long before it lands
@@ -280,6 +284,34 @@ function settledTrace(frames, count, read) {
   return values;
 }
 
+// Where he waits: the middle of where the gloves were around each moment.
+// Waving them about cancels out, a change of place comes through in full.
+const WAIT_WINDOW = 1.3;
+const waits = new WeakMap(); // the same tape is baked many times over by replay-dive.js
+function waitingTrace(frames, count) {
+  const known = waits.get(frames) || waits.set(frames, new Map()).get(frames);
+  if (known.has(count)) return known.get(count);
+  const values = [];
+  known.set(count, values);
+  const half = WAIT_WINDOW / 2;
+  const first = frames[0].t;
+  const last = Math.max(first, frames[count - 1].t);
+  for (let i = 0; i < count; i++) {
+    const middle = last - first < WAIT_WINDOW ? (first + last) / 2 : clamp(frames[i].t, first + half, last - half);
+    let sum = 0;
+    let weight = 0;
+    for (let k = 0; k < count; k++) {
+      const off = Math.abs(frames[k].t - middle) / half;
+      if (off >= 1) continue;
+      const w = 1 + Math.cos(off * Math.PI);
+      sum += w * frames[k].glove.x;
+      weight += w;
+    }
+    values.push(weight ? sum / weight : frames[i].glove.x);
+  }
+  return values;
+}
+
 // The side steps he takes before `settleBy`, when he must be set to dive.
 function planShuffles(frames, wanted, settleBy) {
   const start = wanted[0] ?? 0;
@@ -287,6 +319,7 @@ function planShuffles(frames, wanted, settleBy) {
   let x = start;
   let freeAt = frames[0].t;
   let lastSide = 0;
+  let stride = SHUFFLE_LENGTH;
   for (let i = 0; i < wanted.length; i++) {
     const t = frames[i].t;
     if (t < freeAt) continue;
@@ -296,7 +329,9 @@ function planShuffles(frames, wanted, settleBy) {
     const moving = side === lastSide && t - freeAt < 0.05;
     if (Math.abs(gap) < (moving ? SHUFFLE_FROM / 2 : SHUFFLE_FROM)) continue;
     if (lastSide && side !== lastSide && t - freeAt < TURN_PAUSE) continue;
-    const length = side * Math.min(SHUFFLE_LENGTH, Math.abs(gap));
+    // Each step in a run of them is a little longer than the last.
+    stride = moving && Math.abs(gap) > 0.8 ? Math.min(HURRY_LENGTH, stride + 0.12) : SHUFFLE_LENGTH;
+    const length = side * Math.min(stride, Math.abs(gap));
     shuffles.push({ t0: t, from: x, length, side });
     x += length;
     lastSide = side;
@@ -315,7 +350,7 @@ function shuffleAt({ start, shuffles }, t) {
     // The hips start with the push and run on through the close.
     out.stance += s.length * smooth((a + 0.06) / (SHUFFLE_TIME + 0.1));
     out.push += s.side * swell(a, -0.08, SHUFFLE_TIME + 0.06) * Math.min(1, Math.abs(s.length) / SHUFFLE_LENGTH);
-    const size = Math.min(1, 0.4 + 0.6 * Math.abs(s.length) / SHUFFLE_LENGTH);
+    const size = 0.4 + 0.6 * Math.abs(s.length) / SHUFFLE_LENGTH;
     for (const [k, side] of [["L", -1], ["R", 1]]) {
       const leading = side === s.side;
       const off = leading ? 0 : CLOSE_AT;
@@ -392,6 +427,11 @@ export function bakeGloveKeeper(dims, frames, options) {
     // Gloves waved past the post: the keeper covers the goal, not the hoardings.
     final = { ...final, x: clamp(final.x, -REPLAY_REACH, REPLAY_REACH) };
   }
+  // replay-dive.js asks for the same save a little differently, to keep his
+  // body off the path the ball really took.
+  const shift = options.shift || {};
+  arrival += shift.dt || 0;
+  final = { ...final, x: final.x + (shift.dx || 0), y: Math.max(0.1, final.y + (shift.dy || 0)) };
   // The decisive move starts just after the last moment the gloves were
   // well away from where they finished.
   let commit = null;
@@ -407,19 +447,29 @@ export function bakeGloveKeeper(dims, frames, options) {
   commit = clamp(commit, arrival - 0.75, arrival - 0.16);
   // A mouse crosses the goal in a tenth of a second, a body does not: the
   // replayed keeper goes early enough to get there on his own legs.
-  // He also keeps to the part of his line from which he can still reach it.
-  const hips = reachPosture(dims, 0, z0, final.x, final.y, Infinity).pelvis.x;
-  const stanceFor = (gloveX) => clamp(clamp(gloveX * 0.85, -STANCE_RANGE, STANCE_RANGE), hips - DIVE_RANGE, hips + DIVE_RANGE);
+  // He waits where the gloves waited: standing to one side is a way to tempt
+  // the taker. If the ball then goes to the other, he has to be back within a
+  // dive of it when it is struck, and leaves only as early as that takes.
+  const splitAt = contact - 0.04;
+  const setBy = splitAt - SPLIT_LEAD;
+  const fromLeft = reachPosture(dims, -9, z0, final.x, final.y, Infinity).pelvis.x - DIVE_RANGE;
+  const fromRight = reachPosture(dims, 9, z0, final.x, final.y, Infinity).pelvis.x + DIVE_RANGE;
+  const waiting = waitingTrace(frames, Math.max(1, frames.findIndex((f) => f.t >= commit)));
+  const stances = waiting.map((x, i) => {
+    const spare = HURRY_SPEED * Math.max(0, setBy - SHUFFLE_TIME - frames[i].t);
+    const aside = (shift.step || 0) * smooth((frames[i].t - setBy + 0.8) / 0.3);
+    return clamp(clamp(x, -STANCE_RANGE, STANCE_RANGE), fromLeft - spare, fromRight + spare) + aside;
+  });
   // Where he stands decides how early he must go, and going earlier leaves less
   // time to get there: settle the two against each other.
   let footwork;
   let count;
   const latest = commit;
-  const splitAt = contact - 0.04;
   for (let round = 0; round < 6; round++) {
     count = Math.max(1, frames.findIndex((f) => f.t >= commit));
-    footwork = planShuffles(frames, settledTrace(frames, count, (f) => stanceFor(f.glove.x)), Math.min(commit - 0.06, splitAt - SPLIT_LEAD));
+    footwork = planShuffles(frames, stances.slice(0, count), Math.min(commit - 0.06, setBy));
     const standing = footwork.end;
+    const hips = reachPosture(dims, standing, z0, final.x, final.y, Infinity).pelvis.x;
     const needed = Math.min(
       latest,
       arrival - clamp(0.26 + 0.12 * (Math.abs(final.x - standing) - 0.7), 0.26, 0.38),
@@ -443,9 +493,10 @@ export function bakeGloveKeeper(dims, frames, options) {
     side: Math.sign(final.x - x0) || 1,
     stance: { splitAt },
     // What the gloves could not keep, he keeps out some other way.
-    margin: options.touch?.held ? 1 : -1,
+    margin: options.touch?.held ? 1 : shift.twoHands ? 0 : -1,
+    lift: shift.lift || 0,
   });
-  return { frames: out, footwork, dive: plan, commit, arrival, late: Boolean(late), z0, splitAt, options };
+  return { frames: out, footwork, dive: plan, commit, arrival, late: Boolean(late) || shift.dt > 0, z0, splitAt, options };
 }
 
 function sampleBaked(frames, t) {
