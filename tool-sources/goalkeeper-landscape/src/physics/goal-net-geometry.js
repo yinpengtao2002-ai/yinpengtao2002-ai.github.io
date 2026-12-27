@@ -1,18 +1,18 @@
 import { SHOT_3D } from "../game/shot-3d-director.js";
 
+// A stadium goal. The rules fix the opening, 7.32 by 2.44 m between the insides
+// of the posts and the bar; the net hangs like a box behind it, held off the
+// ground by two poles, so there is no second frame round the back.
 export const GOAL_NET_GEOMETRY = {
   halfWidth: SHOT_3D.goalHalfWidth,
-  rearHalfWidth: 3.3,
+  rearHalfWidth: 3.72,
   height: SHOT_3D.goalHeight,
   netPlaneZ: SHOT_3D.netPlaneZ,
-  rearHeight: 2.24,
-  cageDepth: 0.92,
+  rearHeight: 2.42,
+  cageDepth: 2.0,
   frameRadius: 0.06,
-  netSlack: 0.12,
+  netSlack: 0.05,
   shellOffsetZ: 0.022,
-  anchorDepth: 0.035,
-  pocketDepth: 0.84,
-  bindingInset: 0.008,
   contactCooldown: 0.16,
 };
 
@@ -27,7 +27,8 @@ export const GOAL_NET_GRID = Object.freeze({
   widthDivisions: gridDivisions(GOAL_NET_GEOMETRY.halfWidth * 2, TARGET_NET_CELL_SIZE),
   depthDivisions: gridDivisions(GOAL_NET_GEOMETRY.cageDepth, TARGET_NET_CELL_SIZE),
   frontHeightDivisions: gridDivisions(GOAL_NET_GEOMETRY.height, TARGET_NET_CELL_SIZE),
-  rearHeightDivisions: gridDivisions(GOAL_NET_GEOMETRY.rearHeight, TARGET_NET_CELL_SIZE),
+  // As many as the side panels have, for the two are sewn together.
+  rearHeightDivisions: gridDivisions(GOAL_NET_GEOMETRY.height, TARGET_NET_CELL_SIZE),
 });
 
 function point(x, y, z) {
@@ -59,23 +60,6 @@ export const GOAL_FRAME_SEGMENTS = Object.freeze([
   segment("crossbar", "frontTopLeft", "frontTopRight"),
   segment("front-left-post", "frontBottomLeft", "frontTopLeft"),
   segment("front-right-post", "frontBottomRight", "frontTopRight"),
-]);
-
-function visualSegment(name, startName, endName) {
-  return Object.freeze({
-    ...segment(name, startName, endName),
-    visualOnly: true,
-  });
-}
-
-export const GOAL_RETURN_FRAME_SEGMENTS = Object.freeze([
-  visualSegment("top-left-return", "frontTopLeft", "rearTopLeft"),
-  visualSegment("top-right-return", "frontTopRight", "rearTopRight"),
-  visualSegment("rear-left-upright", "rearBottomLeft", "rearTopLeft"),
-  visualSegment("rear-right-upright", "rearBottomRight", "rearTopRight"),
-  visualSegment("bottom-left-return", "frontBottomLeft", "rearBottomLeft"),
-  visualSegment("bottom-right-return", "frontBottomRight", "rearBottomRight"),
-  visualSegment("rear-base-rail", "rearBottomLeft", "rearBottomRight"),
 ]);
 
 function clamp(value, min, max) {
@@ -139,196 +123,153 @@ export function getGoalNetSurfacePoint(position) {
   };
 }
 
-function makeNetContactEventId(sourceContact, point) {
-  if (sourceContact?.eventId !== undefined && sourceContact?.eventId !== null) {
-    return "net:" + String(sourceContact.eventId);
-  }
-  return [
-    "net",
-    Math.round((point.x || 0) * 20),
-    Math.round((point.y || 0) * 20),
-    Math.round((point.z || 0) * 20),
-  ].join(":");
+// ---------------------------------------------------------------------------
+// The net as cloth. A ball sinks into it, the net stiffens as it stretches and
+// takes the pace off, then hands the ball back slowly and lets it drop.
+
+const PANELS = ["rear", "left", "right", "top"];
+const STIFFNESS = 950; // 1/s^2 for a small push in the middle of a panel
+const STIFFENING = 5;
+const DEEPEST = 0.75; // metres; nothing goes further than this
+const SUBSTEP = 1 / 960;
+
+const smooth = (t) => {
+  const x = clamp(t, 0, 1);
+  return x * x * (3 - 2 * x);
+};
+
+const NORMAL = Object.freeze({
+  rear: Object.freeze({ axis: "z", sign: 1 }),
+  left: Object.freeze({ axis: "x", sign: -1 }),
+  right: Object.freeze({ axis: "x", sign: 1 }),
+  top: Object.freeze({ axis: "y", sign: 1 }),
+});
+
+/** Distance (m) of a point on a panel from the nearest cord the panel hangs from. */
+export function getNetEdgeDistance(panel, point) {
+  const depth = point.z - GOAL_NET_GEOMETRY.netPlaneZ;
+  const along = Math.min(depth, GOAL_NET_GEOMETRY.cageDepth - depth);
+  const side = getGoalSideHalfWidthAtZ(point.z) - Math.abs(point.x);
+  const up = Math.min(point.y, getGoalRoofHeightAtZ(point.z) - point.y);
+  if (panel === "rear") return Math.max(0, Math.min(side, up));
+  return Math.max(0, panel === "top" ? Math.min(along, side) : Math.min(along, up));
 }
 
-function advanceNetContact(contact, dt) {
-  if (!contact) return null;
-  return {
-    ...contact,
-    age: (contact.age || 0) + Math.max(0, dt || 0),
-    cooldown: Math.max(0, (contact.cooldown || 0) - Math.max(0, dt || 0)),
-    fresh: false,
-  };
+// How far the net can give here compared with the middle of it.
+function give(panel, point) {
+  return 0.45 + 0.55 * smooth(getNetEdgeDistance(panel, point) / 0.9);
 }
 
-function crossingTime(previousDistance, currentDistance) {
-  if (previousDistance < -0.004 || currentDistance > 0) return null;
-  var travel = previousDistance - currentDistance;
-  return travel <= 0.000001 ? 0 : clamp(previousDistance / travel, 0, 1);
-}
-
-function interpolatePosition(previousPosition, position, t) {
-  return {
-    x: previousPosition.x + (position.x - previousPosition.x) * t,
-    y: previousPosition.y + (position.y - previousPosition.y) * t,
-    z: previousPosition.z + (position.z - previousPosition.z) * t,
-  };
-}
-
-function isInsidePanelHeight(point, radius) {
-  var roof = getGoalRoofHeightAtZ(point.z);
-  return point.y >= radius * 0.35 && point.y <= roof + radius * 0.35;
-}
-
-function getNetCollisionCandidates(previousPosition, position, velocity, radius) {
-  var candidates = [];
-  var frontZ = GOAL_NET_GEOMETRY.netPlaneZ;
-  var rearZ = GOAL_CAGE_POINTS.rearBottomLeft.z;
-  var rearHalfWidth = GOAL_NET_GEOMETRY.rearHalfWidth;
-
-  function addCandidate(panel, previousDistance, currentDistance, validPoint) {
-    var t = crossingTime(previousDistance, currentDistance);
-    if (t === null) return;
-    var point = interpolatePosition(previousPosition, position, t);
-    if (!validPoint(point)) return;
-    candidates.push({ panel, point, t });
-  }
-
-  if ((velocity.z || 0) > 0.02) {
-    var previousRearSurface = getGoalNetSurfacePoint(previousPosition).z;
-    var currentRearSurface = getGoalNetSurfacePoint(position).z;
-    addCandidate(
-      "rear",
-      previousRearSurface - (previousPosition.z + radius),
-      currentRearSurface - (position.z + radius),
-      (point) => Math.abs(point.x) <= rearHalfWidth + radius * 0.2 &&
-        point.y >= 0 && point.y <= GOAL_NET_GEOMETRY.rearHeight + radius * 0.2,
-    );
-  }
-
-  addCandidate(
-    "left",
-    previousPosition.x - radius + getGoalSideHalfWidthAtZ(previousPosition.z),
-    position.x - radius + getGoalSideHalfWidthAtZ(position.z),
-    (point) => point.z >= frontZ - radius * 0.2 &&
-      point.z <= rearZ + radius * 0.2 && isInsidePanelHeight(point, radius),
-  );
-
-  addCandidate(
-    "right",
-    getGoalSideHalfWidthAtZ(previousPosition.z) - (previousPosition.x + radius),
-    getGoalSideHalfWidthAtZ(position.z) - (position.x + radius),
-    (point) => point.z >= frontZ - radius * 0.2 &&
-      point.z <= rearZ + radius * 0.2 && isInsidePanelHeight(point, radius),
-  );
-
-  var previousRoofDistance = getGoalRoofHeightAtZ(previousPosition.z) - (previousPosition.y + radius);
-  var currentRoofDistance = getGoalRoofHeightAtZ(position.z) - (position.y + radius);
-  if (currentRoofDistance < previousRoofDistance - 0.0001) {
-    addCandidate(
-      "top",
-      previousRoofDistance,
-      currentRoofDistance,
-      (point) => point.z >= frontZ - radius * 0.2 && point.z <= rearZ + radius * 0.2 &&
-        Math.abs(point.x) <= getGoalSideHalfWidthAtZ(point.z) + radius * 0.2,
-    );
-  }
-
-  return candidates.sort((a, b) => a.t - b.t);
-}
-
-function resolvePanelVelocity(panel, velocity) {
-  var next = { ...velocity };
-  if (panel === "rear") {
-    var rearImpact = Math.max(0, velocity.z || 0);
-    next.x *= 0.34;
-    next.y *= 0.42;
-    next.z = -Math.min(0.62, Math.max(0.18, rearImpact * 0.028));
-  } else if (panel === "left" || panel === "right") {
-    var sideImpact = Math.abs(velocity.x || 0);
-    next.x = (panel === "left" ? 1 : -1) * Math.min(3.2, Math.max(0.35, sideImpact * 0.18));
-    next.y *= 0.72;
-    next.z *= 0.58;
-  } else {
-    var topImpact = Math.abs(velocity.y || 0);
-    next.x *= 0.72;
-    next.y = -Math.min(2.8, Math.max(0.35, topImpact * 0.2));
-    next.z *= 0.58;
-  }
-  return next;
-}
-
-function clampBallToPanel(panel, position, radius) {
-  var inset = radius + 0.004;
-  if (panel === "rear") {
-    position.z = getGoalNetSurfacePoint(position).z - inset;
-  } else if (panel === "left") {
-    position.x = -getGoalSideHalfWidthAtZ(position.z) + inset;
-  } else if (panel === "right") {
-    position.x = getGoalSideHalfWidthAtZ(position.z) - inset;
-  } else {
-    position.y = getGoalRoofHeightAtZ(position.z) - inset;
-  }
-  return position;
+/** How deep (m) a ball that is inside the goal pushes a panel out; negative while it is clear of it. */
+export function getNetDepth(panel, position, radius = 0.11) {
+  if (panel === "rear") return position.z + radius - getGoalNetSurfacePoint(position).z;
+  if (panel === "top") return position.y + radius - getGoalRoofHeightAtZ(position.z);
+  return NORMAL[panel].sign * position.x + radius - getGoalSideHalfWidthAtZ(position.z);
 }
 
 function getPanelContactPoint(panel, position) {
   if (panel === "rear") return getGoalNetSurfacePoint(position);
-  if (panel === "left" || panel === "right") {
-    return {
-      x: (panel === "left" ? -1 : 1) * getGoalSideHalfWidthAtZ(position.z),
-      y: position.y,
-      z: position.z,
-    };
-  }
-  return { x: position.x, y: getGoalRoofHeightAtZ(position.z), z: position.z };
+  if (panel === "top") return { x: position.x, y: getGoalRoofHeightAtZ(position.z), z: position.z };
+  return { x: NORMAL[panel].sign * getGoalSideHalfWidthAtZ(position.z), y: position.y, z: position.z };
 }
 
-function containScoredBallInGoal(position, velocity, radius, retainFront = true) {
-  var nextPosition = { ...position };
-  var nextVelocity = { ...velocity };
-  var panels = [];
-  var inset = radius + 0.004;
-  var frontLimit = GOAL_NET_GEOMETRY.netPlaneZ + inset;
-
-  if (retainFront && nextPosition.z < frontLimit) {
-    nextPosition.z = frontLimit;
-    nextVelocity.z = Math.min(0.42, Math.max(0.12, Math.abs(nextVelocity.z || 0) * 0.16));
-    nextVelocity.x *= 0.78;
-    nextVelocity.y *= 0.78;
-    panels.push("front-retention");
+/** Every panel a ball inside the goal is leaning on: [{ panel, depth, point }]. */
+export function getNetPresses(position, radius = 0.11) {
+  const out = [];
+  for (const panel of PANELS) {
+    const depth = getNetDepth(panel, position, radius);
+    if (depth > 0) out.push({ panel, depth: Math.min(depth, DEEPEST), point: getPanelContactPoint(panel, position) });
   }
+  return out;
+}
 
-  var rearLimit = getGoalNetSurfacePoint(nextPosition).z - inset;
-  if (nextPosition.z > rearLimit) {
-    nextPosition.z = rearLimit;
-    nextVelocity = resolvePanelVelocity("rear", nextVelocity);
-    panels.push("rear");
+export function isInsideCage(position) {
+  return position.z >= GOAL_NET_GEOMETRY.netPlaneZ && position.z <= GOAL_CAGE_POINTS.rearBottomLeft.z &&
+    Math.abs(position.x) <= getGoalSideHalfWidthAtZ(position.z) && position.y <= getGoalRoofHeightAtZ(position.z);
+}
+
+// The net pushes back on a ball inside it.
+function pushBack(position, velocity, angularVelocity, radius, dt) {
+  const steps = Math.max(1, Math.ceil(dt / SUBSTEP));
+  const h = dt / steps;
+  const hit = { panel: null, depth: 0, speed: 0 };
+  for (let i = 0; i < steps; i += 1) {
+    let grip = 0;
+    for (const panel of PANELS) {
+      const { axis, sign } = NORMAL[panel];
+      const depth = getNetDepth(panel, position, radius);
+      if (depth <= 0) continue;
+      const soft = give(panel, position);
+      let out = velocity[axis] * sign;
+      if (out > hit.speed) {
+        hit.speed = out;
+        hit.panel = panel;
+      }
+      hit.panel ||= panel;
+      hit.depth = Math.max(hit.depth, Math.min(depth, DEEPEST));
+      if (out > 0) {
+        const stretch = depth / soft;
+        out = Math.max(0, out - (STIFFNESS / (soft * soft) * depth * (1 + STIFFENING * stretch * stretch) + 3 * out) * h);
+      } else {
+        // Slack cords have little left to give back.
+        out += (-(0.15 + Math.min(1.9, 4.2 * depth)) - out) * (1 - Math.exp(-16 * h));
+      }
+      velocity[axis] = out * sign;
+      const over = depth - DEEPEST * soft;
+      if (over > 0) position[axis] -= over * sign;
+      grip = Math.max(grip, Math.min(1, depth / 0.3));
+    }
+    if (grip > 0) {
+      // The cords hold the ball, so it slides down rather than off.
+      const drag = Math.exp(-(2 + 8 * grip) * h);
+      const spin = Math.exp(-9 * h);
+      for (const axis of ["x", "y", "z"]) angularVelocity[axis] *= spin;
+      const pressed = PANELS.filter((panel) => getNetDepth(panel, position, radius) > 0).map((panel) => NORMAL[panel].axis);
+      for (const axis of ["x", "y", "z"]) if (!pressed.includes(axis)) velocity[axis] *= drag;
+    }
+    for (const axis of ["x", "y", "z"]) position[axis] += velocity[axis] * h;
+    if (position.y < radius) {
+      position.y = radius;
+      velocity.y = velocity.y < -0.6 ? -velocity.y * 0.5 : Math.max(0, velocity.y);
+    }
   }
+  return hit;
+}
 
-  var sideLimit = Math.max(radius, getGoalSideHalfWidthAtZ(nextPosition.z) - inset);
-  if (nextPosition.x < -sideLimit) {
-    nextPosition.x = -sideLimit;
-    nextVelocity = resolvePanelVelocity("left", nextVelocity);
-    panels.push("left");
-  } else if (nextPosition.x > sideLimit) {
-    nextPosition.x = sideLimit;
-    nextVelocity = resolvePanelVelocity("right", nextVelocity);
-    panels.push("right");
+// From outside: into the side netting, or down onto the roof.
+function bounceOff(previous, position, velocity, radius, dt) {
+  const { netPlaneZ, halfWidth, height } = GOAL_NET_GEOMETRY;
+  const rear = GOAL_CAGE_POINTS.rearBottomLeft.z;
+  if (position.z < netPlaneZ || position.z > rear) return null;
+  if (previous.z < netPlaneZ) {
+    // In through the mouth is not from outside.
+    const t = (netPlaneZ - previous.z) / Math.max(1e-6, position.z - previous.z);
+    const x = previous.x + (position.x - previous.x) * t;
+    const y = previous.y + (position.y - previous.y) * t;
+    if (Math.abs(x) < halfWidth && y < height) return null;
   }
-
-  var roofLimit = getGoalRoofHeightAtZ(nextPosition.z) - inset;
-  if (nextPosition.y > roofLimit) {
-    nextPosition.y = roofLimit;
-    nextVelocity = resolvePanelVelocity("top", nextVelocity);
-    panels.push("top");
+  const side = getGoalSideHalfWidthAtZ(position.z);
+  const roof = getGoalRoofHeightAtZ(position.z);
+  const near = (value) => value >= radius - 0.03;
+  if (position.y < roof && near(Math.abs(previous.x) - getGoalSideHalfWidthAtZ(previous.z)) && Math.abs(position.x) < side + radius) {
+    const sign = Math.sign(previous.x);
+    const speed = Math.max(0, -sign * velocity.x);
+    position.x = sign * (side + radius);
+    velocity.x = sign * speed * 0.14;
+    velocity.y *= 0.8;
+    velocity.z *= 0.55;
+    return { panel: sign < 0 ? "left" : "right", speed };
   }
-
-  return {
-    position: nextPosition,
-    velocity: nextVelocity,
-    panels,
-  };
+  if (Math.abs(position.x) < side && near(previous.y - getGoalRoofHeightAtZ(previous.z)) && position.y < roof + radius) {
+    const speed = Math.max(0, -velocity.y);
+    position.y = roof + radius;
+    velocity.y = speed > 0.8 ? speed * 0.16 : 0;
+    const drag = speed > 0.8 ? 0.6 : Math.exp(-1.6 * dt);
+    velocity.x *= drag;
+    velocity.z *= drag;
+    return { panel: "top", speed };
+  }
+  return null;
 }
 
 // The back of the net from outside: a ball that comes back off the boards drops
@@ -343,134 +284,87 @@ export function stopBehindNet(previous, position, velocity, radius) {
   };
 }
 
+function makeNetContactEventId(sourceContact, point) {
+  if (sourceContact?.eventId !== undefined && sourceContact?.eventId !== null) {
+    return "net:" + String(sourceContact.eventId);
+  }
+  return [
+    "net",
+    Math.round((point.x || 0) * 20),
+    Math.round((point.y || 0) * 20),
+    Math.round((point.z || 0) * 20),
+  ].join(":");
+}
+
+/**
+ * One tick of a ball against the net. `state` holds where it was
+ * (`previousPosition`) and where free flight has taken it (`position`), with
+ * its velocity. The returned `netContact` must come back in the next tick: its
+ * `inside` tells a ball stretching the net from one lying behind the goal.
+ */
 export function resolveGoalNetCollision(state, dt = 1 / 60) {
-  var radius = Math.max(0.01, state.radius || 0.11);
-  var position = { ...state.position };
-  var previousPosition = state.previousPosition || position;
-  var velocity = { ...state.velocity };
-  var angularVelocity = { ...(state.angularVelocity || { x: 0, y: 0, z: 0 }) };
-  var netContact = advanceNetContact(state.netContact, dt);
-  var containment = state.trapInsideGoal
-    ? containScoredBallInGoal(position, velocity, radius, Boolean(state.netContact))
+  const radius = Math.max(0.01, state.radius || 0.11);
+  const previous = state.previousPosition || state.position;
+  let position = { ...state.position };
+  const velocity = { ...state.velocity };
+  const angularVelocity = { ...(state.angularVelocity || { x: 0, y: 0, z: 0 }) };
+  let netContact = state.netContact
+    ? {
+        ...state.netContact,
+        age: (state.netContact.age || 0) + dt,
+        cooldown: Math.max(0, (state.netContact.cooldown || 0) - dt),
+        depth: 0,
+        fresh: false,
+      }
     : null;
-  if (containment?.panels.length) {
-    position = containment.position;
-    velocity = containment.velocity;
-    angularVelocity.x *= 0.58;
-    angularVelocity.y *= 0.58;
-    angularVelocity.z *= 0.58;
-    var containmentPanel = containment.panels.find((panelName) => panelName !== "front-retention") || "front-retention";
-    if (containmentPanel === "front-retention") {
-      return {
-        position,
-        velocity,
-        angularVelocity,
-        netContact,
-        collided: true,
-        panel: containmentPanel,
-        secondaryPanel: null,
-        feedbackSuppressed: true,
-      };
-    }
+  const free = { position, velocity, angularVelocity, netContact, collided: false, panel: null };
 
-    var containmentContactPoint = getPanelContactPoint(containmentPanel, position);
-    var containmentSuppressed = (netContact?.cooldown || 0) > 0;
-    if (!containmentSuppressed) {
-      netContact = {
-        eventId: netContact?.eventId || makeNetContactEventId(state.sourceContact, containmentContactPoint),
-        type: "net",
-        panel: containmentPanel,
-        point: containmentContactPoint,
-        strength: Math.max(
-          Math.abs(state.velocity?.x || 0),
-          Math.abs(state.velocity?.y || 0),
-          Math.abs(state.velocity?.z || 0),
-        ),
-        sourceContactEventId: state.sourceContact?.eventId ?? netContact?.sourceContactEventId ?? null,
-        age: 0,
-        cooldown: GOAL_NET_GEOMETRY.contactCooldown,
-        fresh: true,
-        impactCount: (netContact?.impactCount || 0) + 1,
-      };
+  const wasInside = netContact?.inside || isInsideCage(previous);
+  if (netContact?.inside && position.z < GOAL_NET_GEOMETRY.netPlaneZ - radius) {
+    netContact.inside = false; // rolled out again
+    return free;
+  }
+
+  let hit;
+  if (wasInside) {
+    const touching = PANELS.some((panel) => getNetDepth(panel, position, radius) > 0 || getNetDepth(panel, previous, radius) > 0);
+    if (!touching) {
+      // Loose netting on the grass slows a ball that rolls over it.
+      if (!netContact?.inside || position.y > radius + 0.03 || Math.abs(velocity.y) > 0.3) return free;
+      const drag = Math.exp(-0.9 * dt);
+      velocity.x *= drag;
+      velocity.z *= drag;
+      return { ...free, collided: true, feedbackSuppressed: true };
     }
-    return {
-      position,
-      velocity,
-      angularVelocity,
-      netContact,
-      collided: true,
-      panel: containmentPanel,
-      secondaryPanel: containment.panels.find((panelName) => panelName !== containmentPanel && panelName !== "front-retention") || null,
-      feedbackSuppressed: containmentSuppressed,
+    // Over again from where it was, now with the net in the way.
+    const onTurf = position.y <= radius + 0.01;
+    position = { ...previous };
+    if (onTurf) position.y = Math.max(radius, state.position.y);
+    hit = pushBack(position, velocity, angularVelocity, radius, dt);
+    if (!hit.panel) return { ...free, position };
+  } else {
+    hit = bounceOff(previous, position, velocity, radius, dt);
+    if (!hit) return free;
+    hit.depth = 0;
+  }
+
+  const again = !netContact || (netContact.cooldown <= 0 && hit.speed > 1.5 && !(state.netContact.depth > 0));
+  if (again) {
+    const point = getPanelContactPoint(hit.panel, position);
+    netContact = {
+      eventId: netContact?.eventId || makeNetContactEventId(state.sourceContact, point),
+      type: "net",
+      panel: hit.panel,
+      point,
+      strength: hit.speed,
+      sourceContactEventId: state.sourceContact?.eventId ?? netContact?.sourceContactEventId ?? null,
+      age: 0,
+      cooldown: GOAL_NET_GEOMETRY.contactCooldown,
+      fresh: true,
+      impactCount: (netContact?.impactCount || 0) + 1,
     };
   }
-  var candidates = getNetCollisionCandidates(previousPosition, position, velocity, radius);
-
-  if (candidates.length === 0) {
-    return { position, velocity, angularVelocity, netContact, collided: false, panel: null };
-  }
-
-  var collision = candidates[0];
-  var panel = collision.panel;
-  var suppressFeedback = (netContact?.cooldown || 0) > 0;
-  var impactSpeed = panel === "rear"
-    ? Math.max(0, velocity.z || 0)
-    : panel === "top"
-      ? Math.abs(velocity.y || 0)
-      : Math.abs(velocity.x || 0);
-  position = clampBallToPanel(panel, position, radius);
-  velocity = resolvePanelVelocity(panel, velocity);
-  var secondaryPanel = null;
-  if (
-    (panel === "left" || panel === "right") &&
-    (velocity.z || 0) > 0.02 &&
-    Math.abs(position.x) <= GOAL_NET_GEOMETRY.rearHalfWidth + radius &&
-    position.z + radius >= getGoalNetSurfacePoint(position).z
-  ) {
-    position = clampBallToPanel("rear", position, radius);
-    velocity = resolvePanelVelocity("rear", velocity);
-    secondaryPanel = "rear";
-  }
-  if (state.trapInsideGoal) {
-    var postCollisionContainment = containScoredBallInGoal(position, velocity, radius, true);
-    position = postCollisionContainment.position;
-    velocity = postCollisionContainment.velocity;
-    secondaryPanel = secondaryPanel || postCollisionContainment.panels.find(
-      (panelName) => panelName !== panel && panelName !== "front-retention",
-    ) || null;
-  }
-  angularVelocity.x *= 0.58;
-  angularVelocity.y *= 0.58;
-  angularVelocity.z *= 0.58;
-
-  var contactPoint = getPanelContactPoint(panel, position);
-
-  if (suppressFeedback) {
-    return {
-      position,
-      velocity,
-      angularVelocity,
-      netContact,
-      collided: true,
-      panel,
-      secondaryPanel,
-      feedbackSuppressed: true,
-    };
-  }
-
-  var sourceContactEventId = state.sourceContact?.eventId ?? netContact?.sourceContactEventId ?? null;
-  netContact = {
-    eventId: netContact?.eventId || makeNetContactEventId(state.sourceContact, contactPoint),
-    type: "net",
-    panel,
-    point: contactPoint,
-    strength: impactSpeed,
-    sourceContactEventId,
-    age: 0,
-    cooldown: GOAL_NET_GEOMETRY.contactCooldown,
-    fresh: true,
-    impactCount: (netContact?.impactCount || 0) + 1,
-  };
-
-  return { position, velocity, angularVelocity, netContact, collided: true, panel, secondaryPanel };
+  netContact.inside = wasInside;
+  netContact.depth = hit.depth;
+  return { position, velocity, angularVelocity, netContact, collided: true, panel: hit.panel, feedbackSuppressed: !again };
 }

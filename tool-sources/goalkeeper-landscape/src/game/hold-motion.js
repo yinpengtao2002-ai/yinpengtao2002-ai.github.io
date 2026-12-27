@@ -8,7 +8,7 @@ import { clamp, smooth } from "./body-pose.js";
 // A pose only says how far that has come (`spec.hold`); athlete-rig.js finds
 // the ball between chest and gloves once the trunk is where it will be.
 
-const SECURE = { dive: 0.42, jump: 0.4, block: 0.3, smother: 0.34 };
+const SECURE = { dive: 0.42, jump: 0.54, block: 0.3, smother: 0.34, lunge: 0.42 };
 
 const standing = (kind) => !String(kind).endsWith("dive");
 
@@ -32,7 +32,7 @@ export function holdSpec(h, kind, ball, moved, hands) {
     settle: smooth(h / 0.09),
     k: smooth((h - 0.05) / time),
     // From overhead it comes round in front of the face.
-    round: standing(kind) ? 0.1 : 0.22,
+    round: kind === "lunge" ? 0.18 : standing(kind) ? 0.1 + 0.26 * smooth((ball.y - 1.25) / 0.45) : 0.22,
     grip: hands,
   };
 }

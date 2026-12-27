@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { Vector3 } from "three";
 import { bootSoleMinY, createAthlete, KITS } from "../src/three/athlete-rig.js";
-import { bakeGloveKeeper, buildKickerPlan, planKeeperDive, poseGloveKeeper, poseKeeperSave, poseKicker } from "../src/game/athlete-motion.js";
+import { bakeGloveKeeper, buildKickerPlan, chooseSave, planKeeperDive, poseGloveKeeper, poseKeeperSave, poseKicker } from "../src/game/athlete-motion.js";
 import { GOAL_HALF_WIDTH, KEEPER_Z, SPOT } from "../src/game/penalty-kick.js";
 
 // What makes the actions read as a person using force: where the speed comes
@@ -14,8 +14,10 @@ const kicker = createAthlete({ kit: KITS.awayShooter, height: 1.81, skeletonOnly
 const at = (athlete, joint) => athlete.joints[joint].getWorldPosition(new Vector3());
 const knee = (athlete, side) => 2 * Math.acos(Math.min(1, Math.abs(athlete.joints["knee" + side].quaternion.w)));
 
-const SAVES = [[2.3, 1.1, 0.45], [-3.1, 0.3, 0.42], [2.9, 2.1, 0.5], [-1.6, 0.8, 0.3], [1.1, 1.2, 0.25], [0.3, 2.2, 0.4], [0.2, 0.3, 0.4], [-0.4, 1.1, 0.4]];
-const planSave = ([x, y, arrival]) => planKeeperDive(keeper.lengths, 0, KEEPER_Z, { x, y }, 0, { arrival });
+const SAVES = [[2.3, 1.1, 0.45], [-3.1, 0.3, 0.42], [2.9, 2.1, 0.5], [-1.6, 0.8, 0.3], [1.5, 1.2, 0.25], [0.3, 2.2, 0.4], [0.2, 0.3, 0.4], [-0.4, 1.1, 0.4],
+  // Balls to keep out rather than hold (margin below zero), and a step to the side.
+  [0.9, 1.0, 0.35], [-1.25, 1.5, 0.4, -3], [0.4, 0.15, 0.25, -3], [-1.0, 0.2, 0.4, -3], [1.3, 0.5, 0.45, -3], [0.2, 2.2, 0.4, -3], [-0.6, 2.0, 0.35, -3], [3.2, 2.1, 0.5, -3], [-3.1, 1.2, 0.45, -3], [3.2, 0.2, 0.45, -3]];
+const planSave = ([x, y, arrival, margin]) => planKeeperDive(keeper.lengths, 0, KEEPER_Z, { x, y }, 0, { arrival, margin });
 const poseSave = (plan, t, result) => keeper.pose(poseKeeperSave(keeper.lengths, plan, t, result ? { result, time: plan.reachT } : null));
 
 function track(athlete, pose, from, to, joints) {
@@ -205,6 +207,63 @@ describe("the dive", () => {
         }
       }
     }
+  });
+});
+
+describe("the choice of save", () => {
+  const kind = (x, y, hold) => { const c = chooseSave(x, y, hold); return c.reach ? c.kind + " " + c.reach : c.kind; };
+
+  it("goes with where the ball is and whether it can be held", () => {
+    expect(kind(0.1, 1.1, true)).toBe("block");
+    expect(kind(0.1, 0.2, true)).toBe("smother");
+    expect(kind(0.3, 2.2, true)).toBe("jump");
+    expect(kind(0.3, 2.2, false)).toBe("punch");
+    expect(kind(0.5, 0.2, false)).toBe("leg");
+    expect(kind(1.0, 0.3, false)).toBe("leg");
+    expect(kind(1.0, 0.3, true)).toBe("low-dive");
+    expect(kind(1.0, 1.0, true)).toBe("lunge");
+    expect(kind(1.8, 1.0, false)).toBe("dive");
+    expect(kind(3.0, 0.2, false)).toBe("low-dive lower");
+    expect(kind(3.0, 2.1, false)).toBe("high-dive upper");
+    expect(kind(3.0, 2.1, true)).toBe("high-dive");
+  });
+
+  it("keeps his feet on the grass for a near ball and leaves it for a far one", () => {
+    const airborne = (save) => {
+      const plan = planSave(save);
+      const path = track(keeper, (t) => poseSave(plan, t), 0, plan.reachT + 0.2, ["ankleL", "ankleR"]);
+      return Math.max(...path.ankleL.map((p, i) => Math.min(p.y, path.ankleR[i].y)));
+    };
+    for (const near of [[0.9, 1.0, 0.35], [-1.0, 0.2, 0.4, -3], [0.4, 0.15, 0.25, -3]]) expect(airborne(near)).toBeLessThan(0.2);
+    for (const far of [[2.3, 1.1, 0.45], [-3.1, 1.2, 0.45, -3]]) expect(airborne(far)).toBeGreaterThan(0.25);
+  });
+
+  it("puts the boot behind a low ball beside him and a glove in front of it", () => {
+    for (const save of [[0.5, 0.15, 0.3, -3], [-1.0, 0.2, 0.4, -3], [1.2, 0.45, 0.45, -3]]) {
+      const plan = planSave(save);
+      poseSave(plan, plan.reachT);
+      const side = save[0] > 0 ? "R" : "L";
+      const ball = new Vector3(save[0], save[1], KEEPER_Z - 0.42);
+      expect(Math.abs(at(keeper, "ankle" + side).x - ball.x)).toBeLessThan(0.16);
+      expect(at(keeper, "ankle" + side).z).toBeGreaterThan(ball.z);
+      expect(at(keeper, "wrist" + side).distanceTo(ball)).toBeLessThan(0.34);
+    }
+  });
+
+  it("stretches one arm for a ball he can only touch, both for one he can hold", () => {
+    const arms = (save) => {
+      const plan = planSave(save);
+      poseSave(plan, plan.reachT);
+      const target = new Vector3(save[0], save[1], KEEPER_Z - 0.42);
+      const upper = save[0] > 0 ? "L" : "R";
+      return [upper, upper === "L" ? "R" : "L"].map((k) => at(keeper, "wrist" + k).distanceTo(target));
+    };
+    const [top, off] = arms([2.6, 2.0, 0.5, -3]);
+    expect(off - top).toBeGreaterThan(0.25);
+    const [trailing, low] = arms([2.6, 0.25, 0.45, -3]);
+    expect(trailing - low).toBeGreaterThan(0.2);
+    const [a, b] = arms([2.6, 2.0, 0.5]);
+    expect(Math.abs(a - b)).toBeLessThan(0.15);
   });
 });
 

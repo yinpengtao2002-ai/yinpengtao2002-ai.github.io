@@ -142,7 +142,7 @@ test("goalkeeper landscape game is exposed as a thinking lab tool", async () => 
     new URL("../public/tools/goalkeeper-landscape/manifest.webmanifest", import.meta.url),
     "utf8"
   ));
-  const gameScriptPath = new URL("../public/tools/goalkeeper-landscape/assets/index-Cs_Sz8Jj.js", import.meta.url);
+  const gameScriptPath = new URL("../public/tools/goalkeeper-landscape/assets/index-5Yk1BFKh.js", import.meta.url);
   const gameScript = await stat(gameScriptPath);
   const gameScriptSource = await readFile(gameScriptPath, "utf8");
   const gameStylePath = new URL("../public/tools/goalkeeper-landscape/assets/index-BW7Th9dj.css", import.meta.url);
@@ -164,7 +164,7 @@ test("goalkeeper landscape game is exposed as a thinking lab tool", async () => 
   assert.match(goalkeeperPage, /GOALKEEPER_SCRIPT_SRC/);
   assert.match(goalkeeperPage, /GOALKEEPER_STYLESHEET_HREF/);
   assert.match(goalkeeperPage, /manifest:\s*"\/tools\/goalkeeper-landscape\/manifest\.webmanifest"/);
-  assert.match(goalkeeperRuntime, /index-Cs_Sz8Jj\.js/);
+  assert.match(goalkeeperRuntime, /index-5Yk1BFKh\.js/);
   assert.match(goalkeeperRuntime, /goalkeeperRuntime/);
   assert.match(goalkeeperRuntime, /dispose\?\.\(\)/);
   assert.match(goalkeeperRuntime, /goalkeeperActiveMountId/);
@@ -236,7 +236,7 @@ test("goalkeeper landscape game is exposed as a thinking lab tool", async () => 
   assert.match(thinkingClient, /横屏守门挑战/);
   assert.deepEqual({ ...getRouteChrome("/tools/goalkeeper-landscape/") }, { navigation: false, decorations: false });
   assert.ok(sitemapUrls.includes(sitePageUrl("/tools/goalkeeper-landscape")));
-  assert.match(gameIndex, /\/tools\/goalkeeper-landscape\/assets\/index-Cs_Sz8Jj\.js/);
+  assert.match(gameIndex, /\/tools\/goalkeeper-landscape\/assets\/index-5Yk1BFKh\.js/);
   assert.match(gameIndex, /\/tools\/goalkeeper-landscape\/assets\/index-BW7Th9dj\.css/);
   assert.match(gameIndex, /\/tools\/goalkeeper-landscape\/manifest\.webmanifest/);
   assert.equal(gameManifest.display, "fullscreen");
@@ -306,7 +306,10 @@ test("goalkeeper landscape game is exposed as a thinking lab tool", async () => 
   assert.match(gameScriptSource, /training-lane-control-cabinet/);
   assert.doesNotMatch(gameScriptSource, /cohesive-autonomous-ball-launcher/);
   assert.doesNotMatch(gameScriptSource, /feed-aim-launch-without-operator-clutter/);
-  assert.match(gameScriptSource, /rounded-posts-with-tensioned-net/);
+  assert.match(gameScriptSource, /goal-net-supports/);
+  assert.match(gameScriptSource, /goal-net-pole-/);
+  assert.match(gameScriptSource, /keeperAlpha/);
+  assert.doesNotMatch(gameScriptSource, /goal-frame-return-|goal-net-continuous-pocket-shell|localized-net-ripple/);
   assert.match(gameScriptSource, /warm-stadium-three-point/);
   assert.match(gameScriptSource, /three-sky-atmospheric-training-ground/);
   assert.match(gameScriptSource, /three-official-sky-shader/);
@@ -337,9 +340,6 @@ test("goalkeeper landscape game is exposed as a thinking lab tool", async () => 
   assert.match(gameScriptSource, /attached-ball-speed-ribbon-kit/);
   assert.match(gameScriptSource, /feedback-ball-speed-ribbon/);
   assert.doesNotMatch(gameScriptSource, /aiming-guide|shot-helper|trajectory-helper/);
-  assert.match(gameScriptSource, /localized-net-ripple/);
-  assert.match(gameScriptSource, /localized-net-pocket-deformation/);
-  assert.match(gameScriptSource, /localized-net-cord-tension-shimmer/);
   assert.match(gameScriptSource, /glove-impact-compression-rebound/);
   assert.match(gameScriptSource, /post-crossbar-rebound-highlight/);
   assert.match(gameScriptSource, /rolling-court-dust-skid-flecks/);
@@ -352,9 +352,6 @@ test("goalkeeper landscape game is exposed as a thinking lab tool", async () => 
   assert.doesNotMatch(gameScriptSource, /rolling-turf-contact-flecks/);
   assert.match(gameScriptSource, /feedback-save-spark/);
   assert.match(gameScriptSource, /feedback-save-afterimage/);
-  assert.match(gameScriptSource, /feedback-net-ripple-line/);
-  assert.match(gameScriptSource, /feedback-net-pocket-deformation/);
-  assert.match(gameScriptSource, /feedback-net-cord-tension-shimmer/);
   assert.match(gameScriptSource, /feedback-frame-rebound-highlight/);
   assert.match(gameScriptSource, /feedback-goal-wave/);
   assert.match(gameScriptSource, /feedback-streak-pulse/);
@@ -392,16 +389,10 @@ test("goalkeeper landscape game is exposed as a thinking lab tool", async () => 
   assert.doesNotMatch(gameScriptSource, /stadium-crowd-row/);
   assert.match(gameScriptSource, /stadium-scoreboard/);
   assert.doesNotMatch(gameScriptSource, /launcher-protective-roll-frame/);
-  assert.match(gameScriptSource, /professional-freestanding-training-goal-kit/);
-  assert.match(gameScriptSource, /integrated-white-tube-return-frame/);
-  assert.match(gameScriptSource, /integrated-white-return-frame/);
   assert.doesNotMatch(gameScriptSource, /goal-net-support-post/);
   assert.doesNotMatch(gameScriptSource, /goal-net-support-cable/);
   assert.doesNotMatch(gameScriptSource, /goal-net-ground-rope/);
-  assert.match(gameScriptSource, /slim-white-portable-goal-frame/);
-  assert.match(gameScriptSource, /clean-training-ground-goal-equipment/);
   assert.doesNotMatch(gameScriptSource, /goal-net-cage-seam/);
-  assert.match(gameScriptSource, /goal-frame-return-/);
   assert.doesNotMatch(gameScriptSource, /goal-frame-corner-collar/);
   assert.doesNotMatch(gameScriptSource, /goal-frame-ground-foot-pad/);
   assert.doesNotMatch(gameScriptSource, /goal-net-tie-strap/);
@@ -411,18 +402,6 @@ test("goalkeeper landscape game is exposed as a thinking lab tool", async () => 
   assert.doesNotMatch(gameScriptSource, /goal-brand-trim/);
   assert.doesNotMatch(gameScriptSource, /goal-net-rope-tensioner/);
   assert.doesNotMatch(gameScriptSource, /goal-frame-ground-shadow-pad/);
-  assert.match(gameScriptSource, /procedural-real-match-net-alpha-texture/);
-  assert.match(gameScriptSource, /continuous-ball-priority-pocket-shell/);
-  assert.match(gameScriptSource, /goal-net-continuous-pocket-shell/);
-  assert.match(gameScriptSource, /professional-square-120mm-knotted-net/);
-  assert.match(gameScriptSource, /ball-priority-continuous-center/);
-  assert.match(gameScriptSource, /four-edge-tensioned-center-pocket/);
-  assert.match(gameScriptSource, /single-shell-mobile-net-budget/);
-  assert.match(gameScriptSource, /reactive-woven-net-detail-kit/);
-  assert.match(gameScriptSource, /reactive-woven-net-recoil/);
-  assert.match(gameScriptSource, /feedback-dynamic-net-detail-recoil/);
-  assert.match(gameScriptSource, /integrated-frame-bound-net/);
-  assert.match(gameScriptSource, /naturally-sagged-square-training-net/);
   assert.doesNotMatch(gameScriptSource, /goal-net-bottom-weight/);
   assert.doesNotMatch(gameScriptSource, /goal-frame-net-clip/);
   assert.match(gameScriptSource, /stitched-padded-match-glove/);

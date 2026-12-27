@@ -12,8 +12,8 @@ describe("shots off the frame against the opponent's keeper", () => {
     let woodwork = 0;
     for (let i = 0; i < 420; i++) {
       const target = random() < 0.35
-        ? { x: between(-3.4, 3.4), y: between(2.36, 2.52) }
-        : { x: (random() < 0.5 ? 1 : -1) * between(3.55, 3.75), y: between(0.15, 2.3) };
+        ? { x: between(-3.4, 3.4), y: between(2.42, 2.58) }
+        : { x: (random() < 0.5 ? 1 : -1) * between(3.61, 3.81), y: between(0.15, 2.3) };
       const strike = planStrike(target, between(15, 28), { curve: between(-14, 14), dip: -0.2 });
       world.resetBall();
       world.setPenaltyKeeper(null);
@@ -35,7 +35,7 @@ describe("shots off the frame against the opponent's keeper", () => {
         const type = lastContact?.type;
         if (type && touched.at(-1) !== type) touched.push(type);
         if (type === "frame" && !struck) struck = k;
-        if (previous?.z < 4.76 && position.z >= 4.76 && Math.abs(position.x) < 3.55 && position.y < 2.33) entered = true;
+        if (previous?.z < 4.76 && position.z >= 4.76 && Math.abs(position.x) < 3.61 && position.y < 2.39) entered = true;
         if (!decided && ["goal", "saved", "missed"].includes(outcome)) decided = k;
         previous = position;
       }

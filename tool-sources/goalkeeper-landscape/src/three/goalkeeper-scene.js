@@ -20,7 +20,6 @@ import {
   createFootballMaterial,
   createFootballReadabilityOutline,
   createGloveMesh,
-  createGoalAndNet,
   getStadiumScoreboardPlan,
   updateStadiumScoreboardTexture,
 } from "./procedural-assets.js";
@@ -28,11 +27,7 @@ import { MAX_CONCEDED } from "../config/game-config.js";
 import { GLOVE_MODEL_SCALE } from "../config/glove-anatomy.js";
 import { getContactEventSignature } from "../game/contact-event.js";
 import { SHOT_3D } from "../game/shot-3d-director.js";
-import {
-  GOAL_NET_GEOMETRY,
-  getGoalRoofHeightAtZ,
-  getGoalSideHalfWidthAtZ,
-} from "../physics/goal-net-geometry.js";
+import { createGoalAndNet } from "./goal-model.js";
 import { RAPIER_GOAL } from "../physics/rapier-world.js";
 
 export const POSTPROCESSING_ADDON_SOURCES = [
@@ -265,10 +260,6 @@ export const SCENE_TUNING = {
     frameImpactStrength: 0.82,
     maxCameraShake: 0.045,
     cameraShakeFalloff: 0.0048,
-    netPulseDecay: 0.032,
-    netBaseOpacity: 0,
-    netPulseOpacityBoost: 0,
-    netRecoilOpacityBoost: 0,
     groundSkidCount: 5,
     groundSkidColor: "#e7d5a7",
     groundSkidMaxOpacity: 0.34,
@@ -295,30 +286,6 @@ export const SCENE_TUNING = {
     saveContactShockwaveMaxOpacity: 0.3,
     saveContactShockwaveMaxRadius: 0.42,
     saveContactShockwaveDecay: 0.07,
-    netRippleLineCount: 0,
-    netRippleMaxOpacity: 0,
-    netRippleAssetSystem: "localized-net-ripple",
-    netRippleContactRadius: 0.62,
-    netRippleTravel: 0.075,
-    netPocketAssetSystem: "localized-net-pocket-deformation",
-    netSurfaceDeformationSystem: "panel-aware-vertex-spring-net",
-    netImpactTriggerSystem: "physical-panel-contact-only",
-    netPocketPatchCount: 0,
-    netPocketMaxDepth: 0.32,
-    netPocketMaxOpacity: 0,
-    netPocketDecay: 0.012,
-    netPocketRippleAmplitude: 0.075,
-    netPocketRippleWidth: 0.34,
-    netCordTensionAssetSystem: "localized-net-cord-tension-shimmer",
-    netCordTensionCount: 0,
-    netCordTensionMaxOpacity: 0,
-    netCordTensionTravel: 0.065,
-    netCordTensionDecay: 0.044,
-    netRecoilSystem: "damped-net-spring-rebound",
-    netRecoilMaxTravel: 0.19,
-    netRecoilStiffness: 58,
-    netRecoilDamping: 0.962,
-    netRecoilSettleThreshold: 0.006,
     frameReboundSystem: "post-crossbar-rebound-highlight",
     frameReboundMaxOpacity: 0.62,
     frameReboundDecay: 0.052,
@@ -327,9 +294,6 @@ export const SCENE_TUNING = {
     goalWaveMaxOpacity: 0,
     streakPulseCount: 2,
     streakPulseMaxOpacity: 0.62,
-    dynamicNetDetailSystem: "reactive-woven-net-recoil",
-    dynamicNetDetailMaxTravel: 0.12,
-    dynamicNetDetailOpacityBoost: 0.07,
   },
   depth: {
     originZ: SHOT_3D.origin.z,
@@ -761,40 +725,6 @@ export function getSceneBallRenderPlan(snapshot = {}) {
   };
 }
 
-export function getPhysicalNetContactEvents(snapshot = {}) {
-  var candidates = [snapshot.ball, ...(Array.isArray(snapshot.lingeringBalls) ? snapshot.lingeringBalls : [])];
-  var seen = new Set();
-  return candidates.reduce((events, ball) => {
-    var contact = ball?.netContact;
-    if (!contact?.point || contact.type !== "net") return events;
-    var signature = contact.eventId || [
-      "net",
-      Math.round((contact.point.x || 0) * 20),
-      Math.round((contact.point.y || 0) * 20),
-      Math.round((contact.point.z || 0) * 20),
-    ].join(":");
-    if (seen.has(signature)) return events;
-    seen.add(signature);
-    events.push(contact);
-    return events;
-  }, []);
-}
-
-export function getPhysicalNetAnimationContact(contact) {
-  var supportedPanels = new Set(["rear", "left", "right", "top"]);
-  if (!contact?.point || contact.type !== "net" || !supportedPanels.has(contact.panel)) return null;
-  var rawStrength = Number.isFinite(contact.strength) ? contact.strength : 12;
-  return {
-    panel: contact.panel,
-    point: {
-      x: contact.point.x || 0,
-      y: contact.point.y || 0,
-      z: contact.point.z || RAPIER_GOAL.netPlaneZ,
-    },
-    strength: clampNumber(0.3 + (rawStrength / 24) * 0.7, 0.3, 1),
-  };
-}
-
 // Only a visual floor at distance. A nearby ball keeps the authored silhouette
 // and Rapier always sees its original radius.
 export function getReadableBallScale(scale, distance, worldHeightPerPixel, radius) {
@@ -971,209 +901,6 @@ export function getSaveContactShockwavePlan(contact, gloves, tuning = SCENE_TUNI
         life: Math.max(0.32, 0.62 - index * 0.075),
       };
     }),
-  };
-}
-
-export function createNetPocketState() {
-  return {
-    life: 0,
-    strength: 0,
-    panel: null,
-    point: null,
-    radius: 0,
-    depth: 0,
-  };
-}
-
-export function triggerNetPocketState(state, contact, tuning = SCENE_TUNING.feedback) {
-  if (!state || !contact) return state;
-  var strength = clamp01(Number.isFinite(contact.strength) ? contact.strength : 0.78);
-  var point = {
-    x: Math.max(-RAPIER_GOAL.halfWidth + 0.16, Math.min(RAPIER_GOAL.halfWidth - 0.16, contact.x || contact.point?.x || 0)),
-    y: Math.max(0.16, Math.min(RAPIER_GOAL.height - 0.08, contact.y || contact.point?.y || 1.2)),
-    z: contact.z || contact.point?.z || RAPIER_GOAL.netPlaneZ,
-  };
-
-  state.life = 1;
-  state.strength = Math.max(state.strength || 0, strength);
-  state.panel = contact.panel || contact.point?.panel || "rear";
-  state.point = point;
-  state.radius = tuning.netRippleContactRadius * (0.92 + strength * 0.34);
-  state.depth = tuning.netPocketMaxDepth * (0.68 + strength * 0.32);
-  return state;
-}
-
-export function advanceNetPocketState(state, tuning = SCENE_TUNING.feedback, frames = 1) {
-  if (!state) return state;
-  state.life = Math.max(0, (state.life || 0) - tuning.netPocketDecay * frames);
-  if (state.life <= 0) {
-    state.strength = 0;
-    state.panel = null;
-    state.point = null;
-    state.radius = 0;
-    state.depth = 0;
-  }
-  return state;
-}
-
-export function getNetPocketFeedbackPlan(state, tuning = SCENE_TUNING.feedback) {
-  if (!state?.point || (state.life || 0) <= 0) return null;
-  var life = clamp01(state.life);
-  var strength = clamp01(state.strength || 0.72);
-  var pulse = 0.78 + Math.sin((1 - life) * Math.PI) * 0.22;
-  var depth = (state.depth || tuning.netPocketMaxDepth) * life * pulse;
-  var radius = Math.max(tuning.netRippleContactRadius, state.radius || tuning.netRippleContactRadius);
-
-  return {
-    marker: "feedback-net-pocket-deformation",
-    system: tuning.netSurfaceDeformationSystem,
-    panel: state.panel || "rear",
-    point: state.point,
-    radius,
-    depth,
-    life,
-    rippleAmplitude: tuning.netPocketRippleAmplitude * life * strength,
-    rippleWidth: tuning.netPocketRippleWidth,
-    strength,
-    patches: Array.from({ length: tuning.netPocketPatchCount }, (_, index) => {
-      var t = tuning.netPocketPatchCount <= 1 ? 0 : index / (tuning.netPocketPatchCount - 1);
-      return {
-        marker: "feedback-net-pocket-patch",
-        position: {
-          x: state.point.x,
-          y: state.point.y + (t - 0.5) * radius * 0.2,
-          z: state.point.z + 0.13 + depth * (1 - index * 0.16),
-        },
-        scale: {
-          x: radius * (1.12 + index * 0.26),
-          y: radius * (0.18 + index * 0.075),
-        },
-        opacity: tuning.netPocketMaxOpacity * life * (0.92 - index * 0.16),
-        rotation: (index - 1) * 0.06,
-      };
-    }),
-  };
-}
-
-export function getNetCordTensionFeedbackPlan(state, tuning = SCENE_TUNING.feedback) {
-  if (!state?.point || (state.life || 0) <= 0) return null;
-  var life = clamp01(state.life);
-  var strength = clamp01(state.strength || 0.72);
-  var count = Math.max(0, Math.floor(tuning.netCordTensionCount || 0));
-  var radius = Math.max(0.28, (tuning.netRippleContactRadius || 0.62) * (0.82 + strength * 0.28));
-  var travel = (tuning.netCordTensionTravel || 0.055) * life * (0.72 + strength * 0.28);
-  var shimmer = 0.74 + Math.sin((1 - life) * Math.PI) * 0.26;
-  var point = {
-    x: Math.max(-RAPIER_GOAL.halfWidth + 0.18, Math.min(RAPIER_GOAL.halfWidth - 0.18, state.point.x || 0)),
-    y: Math.max(0.18, Math.min(RAPIER_GOAL.height - 0.12, state.point.y || 1.2)),
-    z: state.point.z || RAPIER_GOAL.netPlaneZ,
-  };
-
-  return {
-    marker: "feedback-net-cord-tension-shimmer",
-    system: tuning.netCordTensionAssetSystem || "localized-net-cord-tension-shimmer",
-    point,
-    radius,
-    life,
-    strength,
-    segments: Array.from({ length: count }, (_, index) => {
-      var horizontal = index % 2 === 0;
-      var pairIndex = Math.floor(index / 2);
-      var pairCount = Math.max(1, Math.ceil(count / 2));
-      var t = pairCount <= 1 ? 0.5 : pairIndex / (pairCount - 1);
-      var offset = (t - 0.5) * radius * 1.12;
-      var wave = Math.sin((1 - life) * Math.PI * 2.4 + index * 0.72);
-      var falloff = 1 - Math.min(0.82, Math.abs(offset) / Math.max(0.001, radius));
-      var length = radius * (0.72 + falloff * 0.56) * (horizontal ? 1 : 0.82);
-      var opacity = (tuning.netCordTensionMaxOpacity || 0.34) * life * shimmer * (0.56 + falloff * 0.44);
-      return {
-        marker: "feedback-net-cord-tension-segment",
-        orientation: horizontal ? "horizontal" : "vertical",
-        position: {
-          x: horizontal ? point.x + wave * travel * 0.28 : point.x + offset,
-          y: horizontal ? point.y + offset : point.y + wave * travel * 0.24,
-          z: point.z + 0.16 + travel * (0.8 + falloff * 0.72),
-        },
-        scale: {
-          x: length,
-          y: 0.018 + strength * 0.006,
-        },
-        rotation: horizontal ? wave * 0.045 : Math.PI / 2 + wave * 0.045,
-        opacity,
-        life: Math.max(0.28, life - index * 0.018),
-      };
-    }),
-  };
-}
-
-export function createNetRecoilState() {
-  return {
-    active: false,
-    displacement: 0,
-    velocity: 0,
-    strength: 0,
-    point: null,
-  };
-}
-
-export function triggerNetRecoilState(state, contact, tuning = SCENE_TUNING.feedback) {
-  if (!state || !contact) return state;
-  var strength = clamp01(Number.isFinite(contact.strength) ? contact.strength : 0.78);
-  var point = contact.point || contact;
-  state.active = true;
-  state.strength = Math.max(state.strength || 0, strength);
-  state.point = {
-    x: Math.max(-RAPIER_GOAL.halfWidth + 0.16, Math.min(RAPIER_GOAL.halfWidth - 0.16, point.x || 0)),
-    y: Math.max(0.16, Math.min(RAPIER_GOAL.height - 0.08, point.y || 1.2)),
-    z: point.z || RAPIER_GOAL.netPlaneZ,
-  };
-  state.displacement = Math.max(
-    state.displacement || 0,
-    tuning.netRecoilMaxTravel * (0.58 + strength * 0.42),
-  );
-  state.velocity = Math.max(state.velocity || 0, tuning.netRecoilMaxTravel * (0.9 + strength * 0.56));
-  return state;
-}
-
-export function advanceNetRecoilState(state, dt, tuning = SCENE_TUNING.feedback) {
-  if (!state) return state;
-  var remaining = Math.max(0, Math.min(dt || 0, 0.25));
-  var step = 1 / 60;
-  while (remaining > 0) {
-    var h = Math.min(step, remaining);
-    var acceleration = -(state.displacement || 0) * tuning.netRecoilStiffness;
-    state.velocity = ((state.velocity || 0) + acceleration * h) * Math.pow(tuning.netRecoilDamping, h * 60);
-    state.displacement = (state.displacement || 0) + state.velocity * h;
-    remaining -= h;
-  }
-
-  var threshold = tuning.netRecoilSettleThreshold || 0.006;
-  if (Math.abs(state.displacement || 0) < threshold && Math.abs(state.velocity || 0) < threshold * 8) {
-    state.active = false;
-    state.displacement = 0;
-    state.velocity = 0;
-    state.strength = 0;
-  } else {
-    state.active = true;
-  }
-  return state;
-}
-
-export function getNetRecoilMotionPlan(state, tuning = SCENE_TUNING.feedback) {
-  var displacement = clampNumber(
-    state?.displacement || 0,
-    -tuning.netRecoilMaxTravel * 0.48,
-    tuning.netRecoilMaxTravel,
-  );
-  var detailPulse = clamp01(Math.abs(displacement) / Math.max(0.001, tuning.netRecoilMaxTravel));
-  return {
-    marker: "feedback-net-spring-rebound",
-    system: tuning.netRecoilSystem,
-    active: Boolean(state?.active && (Math.abs(displacement) > 0 || Math.abs(state.velocity || 0) > 0)),
-    point: state?.point || { x: 0, y: RAPIER_GOAL.height * 0.5, z: RAPIER_GOAL.netPlaneZ },
-    netZOffset: displacement,
-    detailPulse,
-    opacityBoost: tuning.dynamicNetDetailOpacityBoost * detailPulse,
   };
 }
 
@@ -1875,106 +1602,6 @@ export function getMatchEventFeedbackPlan(event = {}, tuning = SCENE_TUNING.feed
   return ambientPlan;
 }
 
-export function getDynamicNetDetailMotionPlan(detail, pulse, contactPoint, tuning = SCENE_TUNING.feedback) {
-  var base = detail?.basePosition || detail?.object?.position || { x: 0, y: 0, z: 0 };
-  var life = clamp01(pulse || 0);
-  var contact = contactPoint || { x: 0, y: RAPIER_GOAL.height * 0.5, z: RAPIER_GOAL.netPlaneZ };
-  var motionScale = Number.isFinite(detail?.motionScale) ? detail.motionScale : detail?.object?.userData?.dynamicNetMotionScale || 1;
-  var dx = (base.x || 0) - (contact.x || 0);
-  var dy = (base.y || 0) - (contact.y || 0);
-  var distance = Math.hypot(dx, dy);
-  var falloff = Math.max(0.22, 1 - distance / (RAPIER_GOAL.halfWidth * 1.08));
-  var wave = life > 0 ? Math.sin(life * Math.PI) : 0;
-  var recoil = tuning.dynamicNetDetailMaxTravel * wave * falloff * motionScale;
-  var lateral = wave * falloff * 0.024 * motionScale;
-  var lift = wave * falloff * 0.018 * motionScale;
-  var anchoredPanel = Boolean(detail?.anchoredPanel || detail?.object?.userData?.anchoredPanel);
-
-  return {
-    marker: "feedback-dynamic-net-detail-recoil",
-    name: detail?.name || detail?.object?.name || "",
-    anchoredPanel,
-    position: {
-      x: (base.x || 0) + (anchoredPanel ? 0 : (dx >= 0 ? lateral : -lateral)),
-      y: (base.y || 0) + (anchoredPanel ? 0 : (dy >= 0 ? lift : -lift * 0.5)),
-      z: (base.z || 0) + (anchoredPanel ? 0 : recoil),
-    },
-    opacityBoost: tuning.dynamicNetDetailOpacityBoost * life * falloff * (detail?.opacityScale ?? 1),
-  };
-}
-
-export function getNetPocketVertexDepthOffset(baseX, baseY, plan) {
-  var boundaryEpsilon = 0.0001;
-  var onSideEdge = Math.abs(baseX) >= GOAL_NET_GEOMETRY.rearHalfWidth - boundaryEpsilon;
-  var onHorizontalEdge = Math.abs(baseY) >= GOAL_NET_GEOMETRY.rearHeight * 0.5 - boundaryEpsilon;
-  if (onSideEdge || onHorizontalEdge || !plan?.point) return 0;
-
-  var radius = plan.radius || 1;
-  var worldY = baseY + GOAL_NET_GEOMETRY.rearHeight * 0.5;
-  var dx = baseX - plan.point.x;
-  var dy = worldY - plan.point.y;
-  var falloff = Math.max(0, 1 - Math.hypot(dx, dy) / radius);
-  return (plan.depth || 0) * falloff * falloff;
-}
-
-function isNetPanelAnchor(panel, vertex) {
-  var epsilon = 0.035;
-  if (panel === "rear") {
-    return (
-      Math.abs(vertex.x) >= GOAL_NET_GEOMETRY.rearHalfWidth - epsilon ||
-      vertex.y <= epsilon ||
-      vertex.y >= GOAL_NET_GEOMETRY.rearHeight - epsilon
-    );
-  }
-
-  var atFrontOrRear =
-    vertex.z <= GOAL_NET_GEOMETRY.netPlaneZ + epsilon ||
-    vertex.z >= GOAL_NET_GEOMETRY.netPlaneZ + GOAL_NET_GEOMETRY.cageDepth - epsilon;
-  if (panel === "left" || panel === "right") {
-    return atFrontOrRear || vertex.y <= epsilon || vertex.y >= getGoalRoofHeightAtZ(vertex.z) - epsilon;
-  }
-  if (panel === "top") {
-    return atFrontOrRear || Math.abs(vertex.x) >= getGoalSideHalfWidthAtZ(vertex.z) - epsilon;
-  }
-  return true;
-}
-
-export function getNetPanelVertexDisplacement(panel, vertex, plan) {
-  var zero = { x: 0, y: 0, z: 0 };
-  if (!plan?.point || plan.panel !== panel || isNetPanelAnchor(panel, vertex)) return zero;
-
-  var dx = (vertex.x || 0) - (plan.point.x || 0);
-  var dy = (vertex.y || 0) - (plan.point.y || 0);
-  var dz = (vertex.z || 0) - (plan.point.z || 0);
-  var surfaceDistance = panel === "rear"
-    ? Math.hypot(dx, dy)
-    : panel === "top"
-      ? Math.hypot(dx, dz)
-      : Math.hypot(dy, dz);
-  var radius = Math.max(0.16, plan.radius || 0.9);
-  var coreFalloff = Math.max(0, 1 - surfaceDistance / radius);
-  var life = clamp01(Number.isFinite(plan.life) ? plan.life : 1);
-  var progress = 1 - life;
-  var waveCenter = radius * (0.18 + progress * 1.28);
-  var waveWidth = radius * (plan.rippleWidth || 0.34);
-  var waveBand = Math.max(0, 1 - Math.abs(surfaceDistance - waveCenter) / Math.max(0.001, waveWidth));
-  var wave = Math.sin(progress * Math.PI * 4.6) * (plan.rippleAmplitude || 0) * waveBand;
-  var coreDepth = Number.isFinite(plan.springDisplacement)
-    ? (plan.depth || 0) * 0.45 + plan.springDisplacement * 0.9
-    : plan.depth || 0;
-  var displacement = clampNumber(
-    coreDepth * coreFalloff * coreFalloff + wave,
-    -GOAL_NET_GEOMETRY.netSlack * 0.72,
-    GOAL_NET_GEOMETRY.netSlack + 0.22,
-  );
-
-  if (panel === "rear") return { x: 0, y: 0, z: displacement };
-  if (panel === "left") return { x: -displacement, y: 0, z: 0 };
-  if (panel === "right") return { x: displacement, y: 0, z: 0 };
-  if (panel === "top") return { x: 0, y: displacement, z: 0 };
-  return zero;
-}
-
 function applyCameraTuning(camera, aspect, tuning) {
   var portraitMix = clamp01((1.25 - aspect) / 0.75);
   var base = tuning.camera;
@@ -2098,13 +1725,8 @@ export function createGoalkeeperScene(canvas, onAssetsChanged) {
   var scene = new THREE.Scene();
   scene.userData.feedbackAssetSystem = tuning.feedback.assetSystem;
   scene.userData.feedbackOrchestratorSystem = tuning.feedback.eventOrchestratorSystem;
-  scene.userData.netRippleAssetSystem = tuning.feedback.netRippleAssetSystem;
-  scene.userData.netPocketAssetSystem = tuning.feedback.netPocketAssetSystem;
-  scene.userData.netCordTensionAssetSystem = tuning.feedback.netCordTensionAssetSystem;
-  scene.userData.netRecoilSystem = tuning.feedback.netRecoilSystem;
   scene.userData.frameReboundSystem = tuning.feedback.frameReboundSystem;
   scene.userData.saveAfterimageSystem = tuning.feedback.saveAfterimageSystem;
-  scene.userData.dynamicNetDetailSystem = tuning.feedback.dynamicNetDetailSystem;
   scene.userData.ballShadowAssetSystem = tuning.ball.shadowAssetSystem;
   scene.userData.ballSpinGlintSystem = tuning.ball.flightSpinGlintSystem;
   scene.userData.ballSpeedRibbonSystem = tuning.ball.flightSpeedRibbonSystem;
@@ -2199,21 +1821,6 @@ export function createGoalkeeperScene(canvas, onAssetsChanged) {
   var field = createFieldGroup();
   var stadiumScoreboardDisplay = field.getObjectByName("stadium-scoreboard-display");
   var goal = createGoalAndNet();
-  var dynamicNetDetails = goal.dynamicNetDetails || [];
-  var reactiveNetPanels = dynamicNetDetails.reduce((panels, detail) => {
-    var panel = detail.object?.userData?.goalNetPanel;
-    var positionAttribute = detail.object?.geometry?.attributes?.position;
-    if (!panel || !positionAttribute) return panels;
-    panels.push({
-      panel,
-      object: detail.object,
-      baseObjectPosition: detail.basePosition.clone(),
-      basePositions: Array.from(positionAttribute.array),
-    });
-    return panels;
-  }, []);
-  var netLayerBasePosition = goal.net.position.clone();
-  var gridLayerBasePosition = goal.grid.position.clone();
   var ballMaterial = createFootballMaterial();
   var ballGeometry = new THREE.SphereGeometry(tuning.ball.radius, 32, 24);
   var haloGeometry = new THREE.RingGeometry(
@@ -2483,54 +2090,6 @@ export function createGoalkeeperScene(canvas, onAssetsChanged) {
   streakFlash.name = "feedback-streak-ring";
   streakFlash.rotation.x = Math.PI / 2;
   streakFlash.userData.life = 0;
-  var netRippleLines = Array.from({ length: tuning.feedback.netRippleLineCount }, (_, index) => {
-    var line = new THREE.Mesh(
-      new THREE.PlaneGeometry(RAPIER_GOAL.halfWidth * 1.82, 0.018),
-      new THREE.MeshBasicMaterial({
-        color: "#f8fff2",
-        transparent: true,
-        opacity: 0,
-        depthWrite: false,
-      }),
-    );
-    line.name = "feedback-net-ripple-line-" + index;
-    line.position.set(0, 0.52 + index * 0.34, RAPIER_GOAL.netPlaneZ + 0.13);
-    line.userData.life = 0;
-    line.userData.baseY = line.position.y;
-    return line;
-  });
-  var netPocketGeometry = new THREE.PlaneGeometry(1, 1, 1, 1);
-  var netPocketPatches = Array.from({ length: tuning.feedback.netPocketPatchCount }, (_, index) => {
-    var patch = new THREE.Mesh(
-      netPocketGeometry,
-      new THREE.MeshBasicMaterial({
-        color: index === 0 ? "#ffffff" : "#dff8ff",
-        transparent: true,
-        opacity: 0,
-        depthWrite: false,
-        side: THREE.DoubleSide,
-      }),
-    );
-    patch.name = "feedback-net-pocket-deformation-" + index;
-    patch.userData.life = 0;
-    return patch;
-  });
-  var netCordTensionGeometry = new THREE.PlaneGeometry(1, 1, 1, 1);
-  var netCordTensionSegments = Array.from({ length: tuning.feedback.netCordTensionCount }, (_, index) => {
-    var segment = new THREE.Mesh(
-      netCordTensionGeometry,
-      new THREE.MeshBasicMaterial({
-        color: index % 2 === 0 ? "#fff8d6" : "#dff8ff",
-        transparent: true,
-        opacity: 0,
-        depthWrite: false,
-        side: THREE.DoubleSide,
-      }),
-    );
-    segment.name = "feedback-net-cord-tension-shimmer-" + index;
-    segment.userData.life = 0;
-    return segment;
-  });
   var frameReboundGeometry = new THREE.SphereGeometry(0.09, 16, 10);
   var frameReboundHighlights = Array.from({ length: 3 }, (_, index) => {
     var highlight = new THREE.Mesh(
@@ -2599,9 +2158,6 @@ export function createGoalkeeperScene(canvas, onAssetsChanged) {
     ...glovePalmCreases,
     goalFlash,
     streakFlash,
-    ...netRippleLines,
-    ...netPocketPatches,
-    ...netCordTensionSegments,
     ...frameReboundHighlights,
     ...goalWaves,
     ...streakPulses,
@@ -2626,17 +2182,13 @@ export function createGoalkeeperScene(canvas, onAssetsChanged) {
   var environmentAssetPipeline = { ready: Promise.resolve(), dispose() {} };
   scene.userData.reusableEnvironmentAssetStatus = "stadium";
 
-  var netPulse = 0;
-  var netPulseContactPoint = null;
   var lastContactSignature = "";
-  var handledPhysicalNetContacts = new Set();
+  var replayTime = null;
   var cameraImpulseState = createCameraImpulseState();
   var feedbackSignature = "";
   var feedbackFrame = 0;
   var visualFrames = 0;
   var gloveImpactState = createGloveImpactState();
-  var netPocketState = createNetPocketState();
-  var netRecoilState = createNetRecoilState();
   var cameraPresentationState = createCameraPresentationState();
   var postprocessingBloomState = createPostprocessingBloomState(tuning.postprocessing);
   var lastCourtContactSignature = "";
@@ -2748,36 +2300,13 @@ export function createGoalkeeperScene(canvas, onAssetsChanged) {
     });
   }
 
-  function updatePhysicalNetContacts(snapshot) {
-    getPhysicalNetContactEvents(snapshot).forEach((contact) => {
-      var signature = contact.eventId || [
-        "net",
-        Math.round((contact.point.x || 0) * 20),
-        Math.round((contact.point.y || 0) * 20),
-        Math.round((contact.point.z || 0) * 20),
-      ].join(":");
-      if (handledPhysicalNetContacts.has(signature)) return;
-      handledPhysicalNetContacts.add(signature);
-      if (handledPhysicalNetContacts.size > 24) {
-        handledPhysicalNetContacts.delete(handledPhysicalNetContacts.values().next().value);
-      }
-
-      var animationContact = getPhysicalNetAnimationContact(contact);
-      if (!animationContact) return;
-      var point = { ...animationContact.point, panel: animationContact.panel };
-      triggerNetPocketState(
-        netPocketState,
-        { ...point, strength: animationContact.strength },
-        tuning.feedback,
-      );
-      triggerNetRecoilState(
-        netRecoilState,
-        { point, strength: animationContact.strength },
-        tuning.feedback,
-      );
-      netPulse = Math.max(netPulse, 0.18 + animationContact.strength * 0.2);
-      netPulseContactPoint = point;
-    });
+  function updateNet(dt, snapshot) {
+    const balls = [snapshot.ball, ...(snapshot.lingeringBalls || [])].filter(Boolean);
+    goal.net.step(dt, balls.map((ball, index) => ({
+      key: index ? "lingering-" + (ball.id ?? index) : "live",
+      position: ball.position,
+      contact: ball.netContact,
+    })));
   }
 
   function updateGroundSkid(skid, ballState) {
@@ -3183,70 +2712,6 @@ export function createGoalkeeperScene(canvas, onAssetsChanged) {
     activeBall.halo.visible = false;
   }
 
-  function applyReactiveNetPanelGeometry(plan) {
-    reactiveNetPanels.forEach((panel) => {
-      var attribute = panel.object.geometry.attributes.position;
-      var positions = attribute.array;
-      for (var index = 0; index < positions.length; index += 3) {
-        var baseX = panel.basePositions[index];
-        var baseY = panel.basePositions[index + 1];
-        var baseZ = panel.basePositions[index + 2];
-        var displacement = getNetPanelVertexDisplacement(
-          panel.panel,
-          {
-            x: baseX + panel.baseObjectPosition.x,
-            y: baseY + panel.baseObjectPosition.y,
-            z: baseZ + panel.baseObjectPosition.z,
-          },
-          plan,
-        );
-        positions[index] = baseX + displacement.x;
-        positions[index + 1] = baseY + displacement.y;
-        positions[index + 2] = baseZ + displacement.z;
-      }
-      attribute.needsUpdate = true;
-    });
-  }
-
-  function updateNetPocketVisuals(recoilPlan = null) {
-    var plan = getNetPocketFeedbackPlan(netPocketState, tuning.feedback);
-    if (plan && recoilPlan) plan.springDisplacement = recoilPlan.netZOffset || 0;
-    var cordPlan = getNetCordTensionFeedbackPlan(netPocketState, tuning.feedback);
-    applyReactiveNetPanelGeometry(plan);
-
-    netPocketPatches.forEach((patch, index) => {
-      var patchPlan = plan?.patches?.[index];
-      if (!patchPlan) {
-        patch.visible = false;
-        patch.material.opacity = 0;
-        return;
-      }
-      patch.visible = true;
-      patch.position.set(patchPlan.position.x, patchPlan.position.y, patchPlan.position.z);
-      patch.rotation.set(0, 0, patchPlan.rotation);
-      patch.scale.set(patchPlan.scale.x, patchPlan.scale.y, 1);
-      patch.material.opacity = patchPlan.opacity;
-      patch.userData.life = netPocketState.life;
-    });
-
-    netCordTensionSegments.forEach((segment, index) => {
-      var segmentPlan = cordPlan?.segments?.[index];
-      if (!segmentPlan) {
-        segment.visible = false;
-        segment.material.opacity = 0;
-        return;
-      }
-      segment.visible = true;
-      segment.position.set(segmentPlan.position.x, segmentPlan.position.y, segmentPlan.position.z);
-      segment.rotation.set(0, 0, segmentPlan.rotation);
-      segment.scale.set(segmentPlan.scale.x, segmentPlan.scale.y, 1);
-      segment.material.opacity = segmentPlan.opacity;
-      segment.userData.life = segmentPlan.life;
-    });
-
-    advanceNetPocketState(netPocketState, tuning.feedback, visualFrames);
-  }
-
   function updateFrameReboundHighlights() {
     frameReboundHighlights.forEach((highlight, index) => {
       if (highlight.userData.life <= 0) {
@@ -3269,38 +2734,7 @@ export function createGoalkeeperScene(canvas, onAssetsChanged) {
     });
   }
 
-  function updateNetAndEffects() {
-    var recoilPlan = getNetRecoilMotionPlan(netRecoilState, tuning.feedback);
-    var recoilOffset = recoilPlan.netZOffset || 0;
-    var recoilPulse = recoilPlan.detailPulse || 0;
-    var recoilContactPoint = recoilPlan.point;
-    if (netPulse > 0) {
-      netPulse = Math.max(0, netPulse - tuning.feedback.netPulseDecay * visualFrames);
-    } else {
-      netPulseContactPoint = null;
-    }
-    goal.net.position.copy(netLayerBasePosition);
-    goal.net.material.opacity = tuning.feedback.netBaseOpacity;
-    goal.grid.position.copy(gridLayerBasePosition);
-    dynamicNetDetails.forEach((detail) => {
-      var plan = getDynamicNetDetailMotionPlan(
-        detail,
-        Math.max(netPulse, recoilPulse),
-        netPulseContactPoint || recoilContactPoint,
-        tuning.feedback,
-      );
-      detail.object.position.set(
-        plan.position.x,
-        plan.position.y,
-        plan.position.z + (plan.anchoredPanel ? 0 : recoilOffset * 0.34 * (detail.motionScale || 1)),
-      );
-      if (Number.isFinite(detail.baseOpacity) && detail.object.material) {
-        detail.object.material.opacity = detail.baseOpacity + plan.opacityBoost + recoilPlan.opacityBoost * 0.45;
-      }
-    });
-    updateNetPocketVisuals(recoilPlan);
-    advanceNetRecoilState(netRecoilState, visualFrames / 60, tuning.feedback);
-
+  function updateEffects() {
     impactRings.forEach((ring, index) => {
       if (ring.userData.life <= 0) {
         ring.material.opacity = 0;
@@ -3419,21 +2853,6 @@ export function createGoalkeeperScene(canvas, onAssetsChanged) {
     } else {
       streakFlash.material.opacity = 0;
     }
-
-    netRippleLines.forEach((line, index) => {
-      if (line.userData.life <= 0) {
-        line.material.opacity = 0;
-        return;
-      }
-      line.userData.life = Math.max(0, line.userData.life - (0.035 + index * 0.002) * visualFrames);
-      var wave = Math.sin(line.userData.life * Math.PI * 4 + index * 0.65);
-      var travelWave = Math.sin((1 - line.userData.life) * Math.PI * 2 + index) * tuning.feedback.netRippleTravel;
-      line.position.x = (line.userData.originX || 0) + travelWave * (index % 2 ? -0.6 : 0.6);
-      line.position.y = line.userData.baseY + wave * 0.018;
-      line.position.z = RAPIER_GOAL.netPlaneZ + 0.14 + Math.sin(line.userData.life * Math.PI) * 0.08;
-      line.material.opacity = line.userData.life * tuning.feedback.netRippleMaxOpacity;
-      line.scale.x = (line.userData.baseScaleX || 0.18) + (1 - line.userData.life) * 0.1 + index * 0.006;
-    });
 
     updateFrameReboundHighlights();
 
@@ -3677,9 +3096,13 @@ export function createGoalkeeperScene(canvas, onAssetsChanged) {
     var air = clamp01(Math.max(0, status.ball.position.y - 0.11) / tuning.ball.shadowHeightFade);
     activeBall.shadow.scale.setScalar(lerpNumber(tuning.ball.shadowGroundScale, tuning.ball.shadowAirScale, air));
     activeBall.shadow.material.opacity = lerpNumber(tuning.ball.shadowGroundOpacity, tuning.ball.shadowAirOpacity, air);
-    if (status.net) updatePhysicalNetContacts({ ball: { netContact: status.net } });
+    // The net lives in the replay's own time: slow motion slows it too.
+    const passed = replayTime == null || status.cut ? -1 : status.time - replayTime;
+    replayTime = status.time;
+    if (passed < 0 || passed > 0.3) goal.net.reset();
+    goal.net.step(Math.max(0, passed), [{ key: "replay", position: status.ball.position, contact: status.net }]);
     visualFrames = 60 * Math.max(0, Math.min(0.1, dt));
-    updateNetAndEffects();
+    updateEffects();
     updatePostprocessingLayer();
     renderFrame();
   }
@@ -3712,8 +3135,14 @@ export function createGoalkeeperScene(canvas, onAssetsChanged) {
       stadium.cheer(snapshot.match.outcome === "goal" ? 1 : 0.65);
     }
     if (actors.isReplaying()) {
+      if (replayTime == null) setNetView(1);
       renderReplay(dt);
       return;
+    }
+    if (replayTime != null) {
+      replayTime = null;
+      goal.net.reset();
+      setNetView(attacking ? 1 : 0);
     }
     visualFrames = 60 * Math.max(0, Math.min(0.1, dt));
     const kick = snapshot.playerKick;
@@ -3748,11 +3177,11 @@ export function createGoalkeeperScene(canvas, onAssetsChanged) {
       updateBall(snapshot);
     }
     updateLingeringBalls(snapshot);
-    updatePhysicalNetContacts(snapshot);
+    updateNet(Math.min(0.1, dt || 0), snapshot);
     updateGroundSkids(snapshot);
     gloveHoldTime = !kick && isBallHeld(snapshot.ball) ? gloveHoldTime + dt : 0;
     updateGloves(snapshot.gloves);
-    updateNetAndEffects();
+    updateEffects();
     if (!updateShooterFollowCamera(snapshot, dt)) applyFeedbackCamera();
     updatePresentationLayer();
     updatePostprocessingLayer();
@@ -3775,7 +3204,14 @@ export function createGoalkeeperScene(canvas, onAssetsChanged) {
     return projectPointerToWorldPlane(camera, pointer, bounds, planeZ);
   }
 
+  // From behind his own net the keeper has to see the ball: faint cords, no poles.
+  function setNetView(shown) {
+    goal.net.setShown(shown);
+    goal.supports.visible = shown > 0;
+  }
+
   function applyRoleFraming() {
+    setNetView(attacking || actors.isReplaying() ? 1 : 0);
     // A replay camera's shallow focus must never outlive the replay.
     camera.userData.lens = null;
     if (attacking) {

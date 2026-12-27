@@ -159,6 +159,17 @@ export function divePose(dims, plan, a, ready, stretch, grip, outcome) {
   let farArm = keyed([[0, [-0.5, -0.8, 0.45]], [T1, [-0.4, -0.75, 0.55]], [T2 * 0.88, [0.1, 0.4, 1]], [T3, [-0.1, 1, 0.5]], [T4 - 0.04, [-0.12, 0.62, 0.9]], [T5, [-0.05, 0.25, 1]], [T6, [-0.05, 0.02, 1]]], a);
   let farElbow = keyed([[0, 1], [T1, 1.3], [T2 * 0.88, 0.85], [T3, 0.12], [T4 - 0.04, 0.22], [T5, 0.42], [T6, 0.6]], a);
 
+  // One hand reaches further than two: the upper one over the top of him, or
+  // the lower one along the grass. The other stays with the body.
+  const one = plan.reach;
+  if (one === "upper") {
+    nearArm = keyed([[0, [0.5, -0.8, 0.45]], [T1, [0.42, -0.72, 0.5]], [T2, [0.7, 0.05, 0.75]], [T3, [0.62, 0.42, 0.72]], [T4, [0.35, 0.9, 0.5]], [T5, [0.28, 1, 0.5]], [T6, [0.16, 0.8, 0.7]]], a);
+    nearElbow = keyed([[0, 1], [T1, 1.25], [T2, 1.1], [T3, 1.05], [T4, 0.4], [T5, 0.35], [T6, 0.62]], a);
+  } else if (one === "lower") {
+    farArm = keyed([[0, [-0.5, -0.8, 0.45]], [T1, [-0.4, -0.75, 0.55]], [T2, [-0.45, -0.1, 0.9]], [T3, [-0.3, 0.12, 1]], [T4 - 0.04, [-0.15, 0.2, 1]], [T5, [-0.05, 0.15, 1]], [T6, [-0.05, 0.02, 1]]], a);
+    farElbow = keyed([[0, 1], [T1, 1.3], [T2, 1.15], [T3, 0.95], [T4 - 0.04, 0.6], [T5, 0.5], [T6, 0.6]], a);
+  }
+
   // --- legs ----------------------------------------------------------------
   let nearLeg = keyed([[T2, [-0.1, -1, -0.04]], [T3, [0.08, -1, -0.34]], [T4, [0.03, -1, -0.06]], [T5, [0.02, -0.96, 0.3]], [T6, [0.04, -0.86, 0.55]]], a);
   let nearKnee = keyed([[T2, 0.2], [T3, 0.72], [T4, 0.55], [T5, 0.75], [T6, 1.15]], a);
@@ -283,13 +294,14 @@ export function divePose(dims, plan, a, ready, stretch, grip, outcome) {
     );
     const ground = isNear ? (rise > 0 ? plantHand * smooth(rise / 0.3) : 0) : plantHand;
     const ball = grip[side].pos.clone().add(carried);
-    const pin = Math.max(onBall, ground);
+    const reaches = !one || (one === "lower") === isNear ? onBall : 0;
+    const pin = Math.max(reaches, ground);
     spec["hand" + side] = {
-      pos: ground > onBall ? rest : ball,
+      pos: ground > reaches ? rest : ball,
       // A planted arm folds back towards the hips, never up past the ear.
       pole: (isNear ? V(s * 0.3, 0.5, 0.4) : V(-s, lerp(0.5, 0.15, ground), 0.35 * (1 - ground))).normalize(),
-      palm: ground > onBall ? V(0, -1, -0.15).normalize() : grip[side].palm,
-      finger: ground > onBall ? V(s * (isNear ? 0.6 : 0.35), -0.08, -1).normalize() : up.clone().add(V(0, 0.1, -0.2)).normalize(),
+      palm: ground > reaches ? V(0, -1, -0.15).normalize() : grip[side].palm,
+      finger: ground > reaches ? V(s * (isNear ? 0.6 : 0.35), -0.08, -1).normalize() : up.clone().add(V(0, 0.1, -0.2)).normalize(),
       pin,
     };
   }

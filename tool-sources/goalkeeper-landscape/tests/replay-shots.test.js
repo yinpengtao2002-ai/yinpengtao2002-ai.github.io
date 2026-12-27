@@ -25,4 +25,19 @@ describe("replay shots", () => {
     expect(shots[0].from).toBeLessThan(10);
     expect(shots.map((s) => s.camera)).toEqual(["broadcast", "strike", "goal-front", "reverse", "portrait"]);
   });
+
+  it("stays with a dive that came too late until the gloves are there", () => {
+    for (const full of [true, false]) {
+      const rec = { ...recording(2), role: "keeper", gloveKeeper: { late: true, arrival: 2 + 1.5 + 0.6 + 0.65 } };
+      const { shots } = buildReplayShots(rec, full);
+      for (const name of ["broadcast", "goal-front"]) {
+        expect(shots.find((s) => s.camera === name).to).toBeGreaterThan(rec.gloveKeeper.arrival + 0.3);
+      }
+    }
+  });
+
+  it("follows a goal until the net has stopped the ball", () => {
+    const rec = recording(2);
+    expect(buildReplayShots(rec, false).shots[0].to).toBeGreaterThan(rec.outcomeTime + 0.6);
+  });
 });

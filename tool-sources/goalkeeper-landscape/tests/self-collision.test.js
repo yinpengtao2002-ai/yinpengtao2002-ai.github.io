@@ -20,8 +20,9 @@ describe("self collision", () => {
   it("keeps the keeper's limbs out of his body through every kind of save", () => {
     let before = 0;
     let after = 0;
-    for (const [x, y] of [[2.8, 0.3], [2.6, 1.2], [2.9, 2.1], [0.3, 2.2], [0.2, 0.3], [0.4, 1.1], [-1.6, 0.8], [-3.2, 0.25]]) {
-      const plan = planKeeperDive(keeper.lengths, 0, KEEPER_Z, { x, y }, 0.2, { arrival: 0.45 });
+    for (const [x, y, margin] of [[2.8, 0.3], [2.6, 1.2], [2.9, 2.1], [0.3, 2.2], [0.2, 0.3], [0.4, 1.1], [-1.6, 0.8], [-3.2, 0.25],
+      [0.9, 1.0], [-1.2, 1.5, -3], [0.4, 0.15, -3], [-1.1, 0.3, -3], [0.2, 2.2, -3], [3.1, 2.1, -3], [-3.1, 1.2, -3], [3.2, 0.2, -3]]) {
+      const plan = planKeeperDive(keeper.lengths, 0, KEEPER_Z, { x, y }, 0.2, { arrival: 0.45, margin });
       const specs = Array.from({ length: 61 }, (_, k) => keeperDive(keeper.lengths, plan, 0.2 + (3 * k) / 60, "save"));
       before = Math.max(before, worst(keeper, specs, false));
       after = Math.max(after, worst(keeper, specs, true));

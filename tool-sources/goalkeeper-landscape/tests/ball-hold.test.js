@@ -13,7 +13,7 @@ const at = (athlete, joint, local = [0, 0, 0]) =>
   new Vector3(...local).multiplyScalar(athlete.lengths.scale).applyMatrix4(athlete.joints[joint].matrixWorld);
 
 // Every kind of save, caught a little off the middle of the gloves.
-const SAVES = [[2.8, 0.3], [2.6, 1.2], [2.9, 2.1], [-1.6, 0.8], [-3.2, 0.25], [0.3, 2.2], [0.2, 0.3], [0.4, 1.1]];
+const SAVES = [[2.8, 0.3], [2.6, 1.2], [2.9, 2.1], [-1.6, 0.8], [-3.2, 0.25], [0.3, 2.2], [0.2, 0.3], [0.4, 1.1], [0.9, 1.0], [-1.2, 1.4]];
 const keeper = createAthlete({ kit: KITS.awayKeeper, height: 1.92, skeletonOnly: true });
 
 function caughtSave(x, y) {
@@ -26,7 +26,8 @@ function caughtSave(x, y) {
 describe("holding on to the ball", () => {
   it("depends on pace and angle: slow or central balls are held, fast ones in the corner are not", () => {
     expect(holdMargin(0, 1.2, 26)).toBeGreaterThan(0);
-    expect(holdMargin(0.6, 0.3, 24)).toBeGreaterThan(0);
+    expect(holdMargin(0.6, 0.3, 22)).toBeGreaterThan(0);
+    expect(holdMargin(0.8, 0.2, 25)).toBeLessThan(0); // hard past the boots: a leg, not a hug
     expect(holdMargin(3, 0.3, 14)).toBeGreaterThan(0);
     expect(holdMargin(1.6, 1, 19)).toBeGreaterThan(0);
     expect(holdMargin(3, 0.3, 19)).toBeLessThan(0);

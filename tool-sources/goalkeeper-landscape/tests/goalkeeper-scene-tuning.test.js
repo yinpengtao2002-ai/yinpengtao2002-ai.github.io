@@ -3,22 +3,21 @@ import { readFile } from "node:fs/promises";
 import { describe, expect, it } from "vitest";
 import { SCENE_TUNING } from "../src/three/goalkeeper-scene.js";
 import { SHOT_3D } from "../src/game/shot-3d-director.js";
-import { GOAL_NET_GEOMETRY } from "../src/physics/goal-net-geometry.js";
 
 describe("goalkeeper 3D scene tuning", () => {
-  it("ages the net, glove, bloom and camera by elapsed time, not by how many frames were drawn", async () => {
+  it("ages the glove, bloom and camera by elapsed time, not by how many frames were drawn", async () => {
     const m=await import("../src/three/goalkeeper-scene.js");
     const snapshot=hz=>{
-      const net={life:1}, glove={left:{life:1},right:{life:1}}, camera={life:1}, screen={life:1}, bloom={life:1};
+      const glove={left:{life:1},right:{life:1}}, camera={life:1}, screen={life:1}, bloom={life:1};
       const step=frames=>{
-        m.advanceNetPocketState(net,undefined,frames);m.advanceGloveImpactState(glove,undefined,frames);
+        m.advanceGloveImpactState(glove,undefined,frames);
         m.advanceCameraImpulseState(camera,undefined,frames);m.advanceCameraPresentationState(screen,undefined,frames);
         m.advancePostprocessingBloomState(bloom,undefined,frames);
       };
       step(0);
-      expect(net.life).toBe(1);
+      expect(glove.left.life).toBe(1);
       for(let i=0;i<hz/10;i++)step(60/hz);
-      return [net.life,glove.left.life,camera.life,screen.life,bloom.life];
+      return [glove.left.life,camera.life,screen.life,bloom.life];
     };
     const reference=snapshot(60);
     for(const hz of [30,120])snapshot(hz).forEach((n,i)=>expect(n).toBeCloseTo(reference[i],8));
@@ -52,55 +51,6 @@ describe("goalkeeper 3D scene tuning", () => {
     expect(projected.x).toBeCloseTo(expected.x, 4);
     expect(projected.y).toBeCloseTo(expected.y, 4);
     expect(projected.z).toBeCloseTo(expected.z, 4);
-  });
-
-  it("collects physical net contacts separately from scoring contacts", async () => {
-    const sceneModule = await import("../src/three/goalkeeper-scene.js");
-    const gloveContact = { eventId: 11, type: "glove", point: { x: 0, y: 1.2, z: 3.15 } };
-    const netContact = {
-      eventId: "net:11",
-      type: "net",
-      point: { x: 0.08, y: 1.18, z: 5.45 },
-      strength: 7.2,
-      sourceContactEventId: 11,
-    };
-
-    const events = sceneModule.getPhysicalNetContactEvents({
-      ball: { outcome: "saved", lastContact: gloveContact, netContact },
-      lingeringBalls: [
-        { outcome: "saved", lastContact: gloveContact, netContact },
-        { outcome: "saved", lastContact: gloveContact },
-      ],
-    });
-
-    expect(events).toHaveLength(1);
-    expect(events[0]).toEqual(netContact);
-    expect(events[0].eventId).not.toBe(gloveContact.eventId);
-  });
-
-  it("starts net deformation only from a physical panel contact, not the goal-line score event", async () => {
-    const sceneModule = await import("../src/three/goalkeeper-scene.js");
-
-    expect(sceneModule.getPhysicalNetAnimationContact).toBeTypeOf("function");
-    expect(sceneModule.getPhysicalNetAnimationContact({
-      type: "net",
-      point: { x: 0.2, y: 1.2, z: SHOT_3D.netPlaneZ },
-      strength: 18,
-    })).toBeNull();
-
-    const contact = sceneModule.getPhysicalNetAnimationContact({
-      type: "net",
-      panel: "rear",
-      point: { x: 0.2, y: 1.2, z: GOAL_NET_GEOMETRY.netPlaneZ + GOAL_NET_GEOMETRY.cageDepth },
-      strength: 18,
-    });
-
-    expect(contact).toMatchObject({
-      panel: "rear",
-      point: { x: 0.2, y: 1.2 },
-    });
-    expect(contact.strength).toBeGreaterThan(0.5);
-    expect(contact.strength).toBeLessThanOrEqual(1);
   });
 
   it("merges streak payoff into the single glove-contact moment", async () => {
@@ -263,13 +213,6 @@ describe("goalkeeper 3D scene tuning", () => {
       opacity: 0,
       system: "ring-only-goal-feedback",
     });
-  });
-
-  it("keeps runtime net feedback below the ball-first occlusion budget", () => {
-    expect(SCENE_TUNING.feedback.netBaseOpacity).toBeLessThanOrEqual(0.0001);
-    expect(SCENE_TUNING.feedback.netPulseOpacityBoost).toBeLessThanOrEqual(0.0001);
-    expect(SCENE_TUNING.feedback.netRecoilOpacityBoost).toBeLessThanOrEqual(0.0001);
-    expect(SCENE_TUNING.feedback.dynamicNetDetailOpacityBoost).toBeLessThanOrEqual(0.08);
   });
 
   it("adds close-to-ball spin glints without reintroducing shot helper lines", async () => {
@@ -595,16 +538,6 @@ describe("goalkeeper 3D scene tuning", () => {
     expect(SCENE_TUNING.feedback.maxCameraShake).toBeLessThanOrEqual(0.055);
     expect(SCENE_TUNING.feedback.cameraShakeFalloff).toBeGreaterThanOrEqual(0.0035);
     expect(SCENE_TUNING.feedback.cameraShakeFalloff).toBeLessThanOrEqual(0.008);
-    expect(SCENE_TUNING.feedback.netPulseDecay).toBeGreaterThanOrEqual(0.025);
-    expect(SCENE_TUNING.feedback.netBaseOpacity).toBeLessThanOrEqual(0.006);
-    expect(SCENE_TUNING.feedback.netPulseOpacityBoost).toBeLessThanOrEqual(0.065);
-    expect(SCENE_TUNING.feedback.netRecoilOpacityBoost).toBeLessThanOrEqual(0.035);
-    expect(SCENE_TUNING.feedback.netRecoilSystem).toBe("damped-net-spring-rebound");
-    expect(SCENE_TUNING.feedback.netRecoilMaxTravel).toBeGreaterThanOrEqual(0.12);
-    expect(SCENE_TUNING.feedback.netRecoilMaxTravel).toBeLessThanOrEqual(0.26);
-    expect(SCENE_TUNING.feedback.netRecoilStiffness).toBeGreaterThanOrEqual(40);
-    expect(SCENE_TUNING.feedback.netRecoilDamping).toBeGreaterThan(0.9);
-    expect(SCENE_TUNING.feedback.netRecoilDamping).toBeLessThan(0.99);
     expect(SCENE_TUNING.feedback.groundSkidCount).toBeGreaterThanOrEqual(4);
     expect(SCENE_TUNING.feedback.groundSkidColor).toBe("#e7d5a7");
     expect(SCENE_TUNING.feedback.groundSkidMaxOpacity).toBeLessThanOrEqual(0.42);
@@ -624,34 +557,12 @@ describe("goalkeeper 3D scene tuning", () => {
     expect(SCENE_TUNING.feedback.savePressureArcCount).toBeGreaterThanOrEqual(3);
     expect(SCENE_TUNING.feedback.savePressureArcCount).toBeLessThanOrEqual(5);
     expect(SCENE_TUNING.feedback.savePressureMaxOpacity).toBeLessThanOrEqual(0.52);
-    expect(SCENE_TUNING.feedback.netRippleLineCount).toBe(0);
-    expect(SCENE_TUNING.feedback.netRippleMaxOpacity).toBe(0);
-    expect(SCENE_TUNING.feedback.netRippleAssetSystem).toBe("localized-net-ripple");
-    expect(SCENE_TUNING.feedback.netRippleContactRadius).toBeGreaterThanOrEqual(0.42);
-    expect(SCENE_TUNING.feedback.netRippleContactRadius).toBeLessThanOrEqual(0.9);
-    expect(SCENE_TUNING.feedback.netRippleTravel).toBeGreaterThan(0.04);
-    expect(SCENE_TUNING.feedback.netPocketAssetSystem).toBe("localized-net-pocket-deformation");
-    expect(SCENE_TUNING.feedback.netSurfaceDeformationSystem).toBe("panel-aware-vertex-spring-net");
-    expect(SCENE_TUNING.feedback.netImpactTriggerSystem).toBe("physical-panel-contact-only");
-    expect(SCENE_TUNING.feedback.netPocketPatchCount).toBe(0);
-    expect(SCENE_TUNING.feedback.netPocketMaxDepth).toBeGreaterThanOrEqual(0.18);
-    expect(SCENE_TUNING.feedback.netPocketMaxDepth).toBeLessThanOrEqual(0.36);
-    expect(SCENE_TUNING.feedback.netPocketRippleAmplitude).toBeGreaterThanOrEqual(0.05);
-    expect(SCENE_TUNING.feedback.netPocketRippleAmplitude).toBeLessThanOrEqual(0.1);
-    expect(SCENE_TUNING.feedback.netCordTensionAssetSystem).toBe("localized-net-cord-tension-shimmer");
-    expect(SCENE_TUNING.feedback.netCordTensionCount).toBe(0);
-    expect(SCENE_TUNING.feedback.netCordTensionMaxOpacity).toBe(0);
-    expect(SCENE_TUNING.feedback.netCordTensionTravel).toBeGreaterThanOrEqual(0.04);
-    expect(SCENE_TUNING.feedback.netCordTensionDecay).toBeGreaterThanOrEqual(0.035);
     expect(SCENE_TUNING.feedback.frameReboundSystem).toBe("post-crossbar-rebound-highlight");
     expect(SCENE_TUNING.feedback.frameReboundMaxOpacity).toBeLessThanOrEqual(0.72);
     expect(SCENE_TUNING.feedback.goalWaveCount).toBe(0);
     expect(SCENE_TUNING.feedback.goalWaveMaxOpacity).toBe(0);
     expect(SCENE_TUNING.feedback.streakPulseCount).toBeGreaterThanOrEqual(2);
     expect(SCENE_TUNING.feedback.streakPulseMaxOpacity).toBeLessThanOrEqual(0.7);
-    expect(SCENE_TUNING.feedback.dynamicNetDetailSystem).toBe("reactive-woven-net-recoil");
-    expect(SCENE_TUNING.feedback.dynamicNetDetailMaxTravel).toBeGreaterThanOrEqual(0.08);
-    expect(SCENE_TUNING.feedback.dynamicNetDetailMaxTravel).toBeLessThanOrEqual(0.18);
   });
 
   it("keeps streak-only impact feedback from stopping the render loop", async () => {
@@ -994,245 +905,6 @@ describe("goalkeeper 3D scene tuning", () => {
     expect(fadedImpulse.amount).toBeLessThan(dangerImpulse.amount);
   });
 
-  it("advances a damped spring net recoil so goals push the net then rebound and settle", async () => {
-    const sceneModule = await import("../src/three/goalkeeper-scene.js");
-
-    expect(sceneModule.createNetRecoilState).toBeTypeOf("function");
-    expect(sceneModule.triggerNetRecoilState).toBeTypeOf("function");
-    expect(sceneModule.advanceNetRecoilState).toBeTypeOf("function");
-    expect(sceneModule.getNetRecoilMotionPlan).toBeTypeOf("function");
-
-    const state = sceneModule.createNetRecoilState();
-    sceneModule.triggerNetRecoilState(state, {
-      point: { x: 0.82, y: 1.36, z: SHOT_3D.netPlaneZ },
-      strength: 0.94,
-    });
-
-    const initialPlan = sceneModule.getNetRecoilMotionPlan(state);
-    expect(initialPlan.marker).toBe("feedback-net-spring-rebound");
-    expect(initialPlan.system).toBe("damped-net-spring-rebound");
-    expect(initialPlan.point.x).toBeCloseTo(0.82);
-    expect(initialPlan.netZOffset).toBeGreaterThan(0.1);
-    expect(initialPlan.detailPulse).toBeGreaterThan(0.5);
-
-    const samples = [];
-    for (let index = 0; index < 44; index += 1) {
-      sceneModule.advanceNetRecoilState(state, 1 / 60);
-      samples.push(sceneModule.getNetRecoilMotionPlan(state).netZOffset);
-    }
-
-    expect(samples.some((offset) => offset < -0.01)).toBe(true);
-    expect(Math.max(...samples)).toBeLessThanOrEqual(SCENE_TUNING.feedback.netRecoilMaxTravel);
-
-    for (let index = 0; index < 160; index += 1) {
-      sceneModule.advanceNetRecoilState(state, 1 / 60);
-    }
-    const settledPlan = sceneModule.getNetRecoilMotionPlan(state);
-    expect(Math.abs(settledPlan.netZOffset)).toBeLessThan(0.012);
-    expect(settledPlan.active).toBe(false);
-  });
-
-  it("plans reactive woven-net recoil for diagonal net and rope details", async () => {
-    const sceneModule = await import("../src/three/goalkeeper-scene.js");
-
-    expect(sceneModule.getDynamicNetDetailMotionPlan).toBeTypeOf("function");
-
-    const plan = sceneModule.getDynamicNetDetailMotionPlan(
-      {
-        name: "goal-net-diagonal-weave-rising",
-        basePosition: { x: 0.45, y: 1.35, z: 4.72 },
-        motionScale: 1.1,
-      },
-      0.82,
-      { x: 0.2, y: 1.24, z: SHOT_3D.netPlaneZ },
-    );
-
-    expect(plan.marker).toBe("feedback-dynamic-net-detail-recoil");
-    expect(plan.name).toBe("goal-net-diagonal-weave-rising");
-    expect(plan.position.z).toBeGreaterThan(4.72);
-    expect(plan.position.x).not.toBeCloseTo(0.45);
-    expect(plan.opacityBoost).toBeGreaterThan(0);
-    expect(plan.opacityBoost).toBeLessThanOrEqual(0.24);
-
-    const quiet = sceneModule.getDynamicNetDetailMotionPlan(
-      {
-        name: "goal-net-side-left",
-        basePosition: { x: -3.4, y: 1.1, z: 5.1 },
-        motionScale: 0.7,
-      },
-      0,
-      { x: 0, y: 1.2, z: SHOT_3D.netPlaneZ },
-    );
-
-    expect(quiet.position).toEqual({ x: -3.4, y: 1.1, z: 5.1 });
-    expect(quiet.opacityBoost).toBe(0);
-  });
-
-  it("keeps frame-anchored net panels at their base transform during recoil", async () => {
-    const sceneModule = await import("../src/three/goalkeeper-scene.js");
-    const basePosition = { x: 0, y: 0.975, z: 6.25 };
-    const plan = sceneModule.getDynamicNetDetailMotionPlan(
-      {
-        name: "goal-net-panel-rear",
-        basePosition,
-        motionScale: 1,
-        anchoredPanel: true,
-      },
-      0.9,
-      { x: 1.2, y: 1.4, z: SHOT_3D.netPlaneZ },
-    );
-
-    expect(plan.anchoredPanel).toBe(true);
-    expect(plan.position).toEqual(basePosition);
-    expect(plan.opacityBoost).toBeGreaterThan(0);
-  });
-
-  it("keeps the rear net boundary vertices fixed during localized pocket deformation", async () => {
-    const sceneModule = await import("../src/three/goalkeeper-scene.js");
-    const halfHeight = GOAL_NET_GEOMETRY.rearHeight * 0.5;
-    const impact = { point: { x: 3.1, y: 1.9 }, radius: 1, depth: 0.16 };
-
-    expect(sceneModule.getNetPocketVertexDepthOffset(GOAL_NET_GEOMETRY.rearHalfWidth, halfHeight * 0.8, impact)).toBe(0);
-    expect(sceneModule.getNetPocketVertexDepthOffset(3.1, halfHeight, impact)).toBe(0);
-    expect(sceneModule.getNetPocketVertexDepthOffset(3.1, halfHeight * 0.8, impact)).toBeGreaterThan(0);
-  });
-
-  it("deforms the actual rear, side, and top net panels in their physical impact directions", async () => {
-    const sceneModule = await import("../src/three/goalkeeper-scene.js");
-
-    expect(sceneModule.getNetPanelVertexDisplacement).toBeTypeOf("function");
-    const middleZ = GOAL_NET_GEOMETRY.netPlaneZ + GOAL_NET_GEOMETRY.cageDepth * 0.5;
-    const sideHalfWidth = (GOAL_NET_GEOMETRY.halfWidth + GOAL_NET_GEOMETRY.rearHalfWidth) * 0.5;
-    const roofHeight = (GOAL_NET_GEOMETRY.height + GOAL_NET_GEOMETRY.rearHeight) * 0.5;
-    const common = { radius: 0.92, depth: 0.26, life: 0.92, strength: 0.86 };
-
-    const rear = sceneModule.getNetPanelVertexDisplacement(
-      "rear",
-      { x: 0.2, y: 1.2, z: GOAL_NET_GEOMETRY.netPlaneZ + GOAL_NET_GEOMETRY.cageDepth },
-      { ...common, panel: "rear", point: { x: 0.2, y: 1.2, z: GOAL_NET_GEOMETRY.netPlaneZ + GOAL_NET_GEOMETRY.cageDepth } },
-    );
-    const left = sceneModule.getNetPanelVertexDisplacement(
-      "left",
-      { x: -sideHalfWidth, y: 1.2, z: middleZ },
-      { ...common, panel: "left", point: { x: -sideHalfWidth, y: 1.2, z: middleZ } },
-    );
-    const right = sceneModule.getNetPanelVertexDisplacement(
-      "right",
-      { x: sideHalfWidth, y: 1.2, z: middleZ },
-      { ...common, panel: "right", point: { x: sideHalfWidth, y: 1.2, z: middleZ } },
-    );
-    const top = sceneModule.getNetPanelVertexDisplacement(
-      "top",
-      { x: 0, y: roofHeight, z: middleZ },
-      { ...common, panel: "top", point: { x: 0, y: roofHeight, z: middleZ } },
-    );
-    const rearRebound = sceneModule.getNetPanelVertexDisplacement(
-      "rear",
-      { x: 0.2, y: 1.2, z: GOAL_NET_GEOMETRY.netPlaneZ + GOAL_NET_GEOMETRY.cageDepth },
-      {
-        ...common,
-        panel: "rear",
-        point: { x: 0.2, y: 1.2, z: GOAL_NET_GEOMETRY.netPlaneZ + GOAL_NET_GEOMETRY.cageDepth },
-        depth: 0.08,
-        springDisplacement: -0.15,
-        rippleAmplitude: 0,
-      },
-    );
-
-    expect(rear.z).toBeGreaterThan(0.12);
-    expect(left.x).toBeLessThan(-0.1);
-    expect(right.x).toBeGreaterThan(0.1);
-    expect(top.y).toBeGreaterThan(0.1);
-    expect(rearRebound.z).toBeLessThan(-0.04);
-    expect(Math.abs(rear.x) + Math.abs(rear.y)).toBe(0);
-  });
-
-  it("keeps every panel edge attached to the goal frame during deformation", async () => {
-    const sceneModule = await import("../src/three/goalkeeper-scene.js");
-    const rearPlan = {
-      panel: "rear",
-      point: { x: 0, y: 1.2, z: GOAL_NET_GEOMETRY.netPlaneZ + GOAL_NET_GEOMETRY.cageDepth },
-      radius: 1.1,
-      depth: 0.28,
-      life: 0.9,
-      strength: 0.9,
-    };
-    const sidePlan = {
-      ...rearPlan,
-      panel: "left",
-      point: { x: -GOAL_NET_GEOMETRY.halfWidth, y: 1.2, z: GOAL_NET_GEOMETRY.netPlaneZ },
-    };
-
-    expect(sceneModule.getNetPanelVertexDisplacement(
-      "rear",
-      { x: GOAL_NET_GEOMETRY.rearHalfWidth, y: 1.2, z: rearPlan.point.z },
-      rearPlan,
-    )).toEqual({ x: 0, y: 0, z: 0 });
-    expect(sceneModule.getNetPanelVertexDisplacement(
-      "left",
-      { x: -GOAL_NET_GEOMETRY.halfWidth, y: 1.2, z: GOAL_NET_GEOMETRY.netPlaneZ },
-      sidePlan,
-    )).toEqual({ x: 0, y: 0, z: 0 });
-  });
-
-  it("plans a localized net pocket deformation around the ball impact", async () => {
-    const sceneModule = await import("../src/three/goalkeeper-scene.js");
-
-    expect(sceneModule.createNetPocketState).toBeTypeOf("function");
-    expect(sceneModule.triggerNetPocketState).toBeTypeOf("function");
-    expect(sceneModule.advanceNetPocketState).toBeTypeOf("function");
-    expect(sceneModule.getNetPocketFeedbackPlan).toBeTypeOf("function");
-
-    const state = sceneModule.createNetPocketState();
-    sceneModule.triggerNetPocketState(state, {
-      x: 1.2,
-      y: 1.45,
-      z: SHOT_3D.netPlaneZ,
-      strength: 0.86,
-    });
-
-    expect(state.life).toBe(1);
-    expect(state.point.x).toBeCloseTo(1.2);
-    expect(state.point.y).toBeCloseTo(1.45);
-
-    const plan = sceneModule.getNetPocketFeedbackPlan(state);
-    expect(plan.marker).toBe("feedback-net-pocket-deformation");
-    expect(plan.system).toBe("panel-aware-vertex-spring-net");
-    expect(plan.panel).toBe("rear");
-    expect(plan.patches).toEqual([]);
-    expect(plan.depth).toBeGreaterThan(0.16);
-    expect(plan.radius).toBeGreaterThanOrEqual(SCENE_TUNING.feedback.netRippleContactRadius);
-    expect(plan.rippleAmplitude).toBeGreaterThan(0.04);
-    expect(plan.life).toBe(1);
-
-    sceneModule.advanceNetPocketState(state);
-    expect(state.life).toBeLessThan(1);
-
-    expect(sceneModule.getNetPocketFeedbackPlan(sceneModule.createNetPocketState())).toBeNull();
-  });
-
-  it("retires detached cord shimmer because the real net surface now carries the impact", async () => {
-    const sceneModule = await import("../src/three/goalkeeper-scene.js");
-
-    expect(sceneModule.getNetCordTensionFeedbackPlan).toBeTypeOf("function");
-
-    const plan = sceneModule.getNetCordTensionFeedbackPlan(
-      {
-        point: { x: -0.68, y: 1.34, z: SHOT_3D.netPlaneZ },
-        life: 0.92,
-        strength: 0.88,
-      },
-      SCENE_TUNING.feedback,
-    );
-
-    expect(plan.marker).toBe("feedback-net-cord-tension-shimmer");
-    expect(plan.system).toBe("localized-net-cord-tension-shimmer");
-    expect(plan.segments).toEqual([]);
-
-    const quiet = sceneModule.getNetCordTensionFeedbackPlan({ life: 0, point: plan.point }, SCENE_TUNING.feedback);
-    expect(quiet).toBeNull();
-  });
-
   it("plans post and crossbar rebound highlights from frame contacts", async () => {
     const sceneModule = await import("../src/three/goalkeeper-scene.js");
 
@@ -1258,7 +930,7 @@ describe("goalkeeper 3D scene tuning", () => {
     });
 
     expect(crossbar.part).toBe("crossbar");
-    expect(crossbar.position.y).toBeCloseTo(2.44, 1);
+    expect(crossbar.position.y).toBeCloseTo(SHOT_3D.goalHeight, 1);
   });
 
   it("plans restrained court dust flecks for fresh rolling ground contact", async () => {

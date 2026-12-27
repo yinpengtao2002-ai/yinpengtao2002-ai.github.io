@@ -689,7 +689,8 @@ describe("three game runtime timing", () => {
 
     expect(caught.outcome).toBe("saved");
     expect(caught.lastContact).toEqual(gloveContact);
-    expect(caught.position.z).toBeLessThan(RAPIER_GOAL.backNetZ);
+    // The net gives, but it holds the ball.
+    expect(caught.position.z).toBeLessThan(RAPIER_GOAL.backNetZ + 0.75);
     expect(caught.velocity.z).toBeLessThanOrEqual(0);
     expect(caught.netContact).toMatchObject({
       type: "net",

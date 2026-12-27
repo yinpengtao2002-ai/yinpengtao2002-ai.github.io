@@ -129,17 +129,42 @@ export function reachPosture(dims, x0, z0, tx, ty, travelLimit = null) {
 const DIVE_SPEED = 4.4; // m/s across, at take-off
 const diveTime = (distance) => distance / (0.78 * DIVE_SPEED);
 
-// A dive plan: {x0, z0, side, tx, ty, t0 (start), kind}
+/**
+ * Which save belongs to a ball `lateral` metres to the side of him at height
+ * `y`: the feet and a step for what is near, the air for what is far.
+ * `hold` says whether it is one to keep; if not, he may use a boot, his fists
+ * or a single hand, which reaches further than two.
+ */
+export function chooseSave(lateral, y, hold = true) {
+  if (lateral < 0.72) {
+    if (y > (hold && lateral > 0.35 ? 1.3 : 1.72)) return { kind: hold ? "jump" : "punch" };
+    if (y < 0.5 && !hold && lateral > 0.22) return { kind: "leg" };
+    return { kind: y < 0.38 ? "smother" : "block" };
+  }
+  if (lateral < 1.25) {
+    if (y < 0.55) return { kind: hold ? "low-dive" : "leg" };
+    // A ball to keep at face height is taken with a hop, in front of the face.
+    if (y < (hold ? 1.2 : 1.6)) return { kind: "lunge" };
+    if (hold && y < 1.65 && lateral < 1.05) return { kind: "jump" };
+  }
+  const kind = y < 0.45 ? "low-dive" : y > 1.55 ? "high-dive" : "dive";
+  // The upper hand for a ball above him, the lower one along the grass.
+  if (hold || lateral < (y > 1.55 ? 1.9 : 2.3)) return { kind };
+  return { kind, reach: y > 1.05 ? "upper" : "lower" };
+}
+
+const REACH_TIME = { "low-dive": 0.34, "high-dive": 0.44, dive: 0.4, jump: 0.36, punch: 0.36, lunge: 0.32, leg: 0.26 };
+const LAND_TIME = { "low-dive": 0.62, "high-dive": 0.92, dive: 0.78, jump: 0.82, punch: 0.82 };
+
+// A dive plan: {x0, z0, side, tx, ty, t0 (start), kind, reach}. `options.margin`
+// (ball-difficulty.js) below zero: a ball he can only keep out, not hold.
 export function planKeeperDive(dims, x0, z0, target, startTime, options = {}) {
   const dx = target.x - x0;
   const lateral = Math.abs(dx);
   const side = dx === 0 ? (options.side || 1) : Math.sign(dx);
-  let kind = "dive";
-  if (lateral < 0.72 * dims.scale) kind = target.y > 1.72 ? "jump" : target.y < 0.38 ? "smother" : "block";
-  else if (target.y < 0.45) kind = "low-dive";
-  else if (target.y > 1.55) kind = "high-dive";
-  let reachT = kind === "low-dive" ? 0.34 : kind === "high-dive" ? 0.44 : kind === "dive" ? 0.4 : kind === "jump" ? 0.36 : 0.28;
-  let landT = kind === "low-dive" ? 0.62 : kind === "high-dive" ? 0.92 : kind === "dive" ? 0.78 : kind === "jump" ? 0.82 : 0.5;
+  const { kind, reach = null } = chooseSave(lateral / dims.scale, target.y, !(options.margin < 0));
+  let reachT = REACH_TIME[kind] ?? 0.28;
+  let landT = LAND_TIME[kind] ?? 0.5;
   // A keeper who has read the kick times the stretch to meet the ball.
   if (Number.isFinite(options.arrival)) {
     // A slow ball is waited for, not met in slow motion: he holds his set
@@ -164,6 +189,7 @@ export function planKeeperDive(dims, x0, z0, target, startTime, options = {}) {
     ty: clamp(target.y, 0.08, 2.9),
     t0: startTime,
     kind,
+    reach,
     reachT,
     landT,
     maxTravel: options.maxTravel ?? null,
@@ -182,7 +208,7 @@ export function keeperDive(dims, plan, t, outcome = null) {
   // He leaves from exactly the stance he was in (split step included).
   const ready = keeperReady(dims, x0, z0, plan.t0, plan.stance || {});
   if (a <= 0) return keeperReady(dims, x0, z0, t, plan.stance || {});
-  if (plan.kind === "block" || plan.kind === "jump" || plan.kind === "smother") {
+  if (!plan.kind.endsWith("dive")) {
     return leaveStance(standSavePose(dims, plan, a, ready, outcome), ready, plan, a);
   }
   const ext = reachPosture(dims, x0, z0, plan.tx, plan.ty, plan.maxTravel);
@@ -198,7 +224,7 @@ export function keeperDive(dims, plan, t, outcome = null) {
   const perp = V(-ext.up.y, ext.up.x, 0);
   const grip = {};
   for (const [k, sideK] of [["L", -1], ["R", 1]]) {
-    const spread = 0.115 * sideK * (s > 0 ? -1 : 1);
+    const spread = plan.reach ? 0 : 0.115 * sideK * (s > 0 ? -1 : 1);
     grip[k] = { pos: centre.clone().addScaledVector(perp, spread), palm: V(s * 0.15, 0.05, -1).addScaledVector(perp, -spread * 2).normalize() };
   }
   return leaveStance(divePose(dims, plan, a, ready, ext, grip, outcome), ready, plan, a);
@@ -306,6 +332,25 @@ function shuffleAt({ start, shuffles }, t) {
   return out;
 }
 
+const LATE_WINDOW = 0.8; // how long after the ball a dive still belongs to it
+const LATE_GAIN = 0.15; // metres nearer the ball's path that make it worth showing
+
+// The player often gets his gloves to the right place just after the ball has
+// gone by. Returns where and when they got nearest to its path, or null if
+// they were as near as they came, or he had already gone the other way.
+function lateReach(frames, arrival, final, ball) {
+  if (!ball) return null;
+  const aim = { x: clamp(ball.x, -REPLAY_REACH, REPLAY_REACH), y: ball.y };
+  const off = (g) => Math.hypot(clamp(g.x, -REPLAY_REACH, REPLAY_REACH) - aim.x, g.y - aim.y);
+  const gone = Math.abs(final.x) > 1.3;
+  if (gone && (Math.sign(final.x) !== Math.sign(aim.x) || Math.abs(aim.x) < Math.abs(final.x) - 0.3)) return null;
+  const after = frames.filter((f) => f.t > arrival && f.t <= arrival + LATE_WINDOW);
+  const best = Math.min(...after.map((f) => off(f.glove)));
+  if (!(best < off(final) - LATE_GAIN)) return null;
+  const there = after.find((f) => off(f.glove) <= best + 0.1);
+  return { t: Math.max(there.t, arrival + 0.1), glove: there.glove };
+}
+
 export function bakeGloveKeeper(dims, frames, options) {
   // frames: [{t, glove:{x,y,z}, ball?:{x,y,z}}]
   // options: {contactTime, outcomeTime, outcome, z0}
@@ -318,9 +363,11 @@ export function bakeGloveKeeper(dims, frames, options) {
   const contact = options.contactTime ?? frames[0].t;
   // When did the ball reach the keeper? That is where the hands mattered.
   let arrival = null;
+  let ball = null;
   for (const f of frames) {
     if (f.t >= contact && f.ball && f.ball.z >= z0 - 0.42 - 0.15) {
       arrival = f.t;
+      ball = f.ball;
       break;
     }
   }
@@ -331,6 +378,12 @@ export function bakeGloveKeeper(dims, frames, options) {
     return frames[i].glove;
   };
   let final = at(arrival);
+  // A beaten keeper still finishes his dive: too late, but all the way there.
+  const late = options.touch ? null : lateReach(frames, arrival, final, ball);
+  if (late) {
+    arrival = late.t;
+    final = late.glove;
+  }
   // If the gloves touched the ball, the hands must be exactly on that touch.
   if (options.touch) {
     arrival = options.touch.t;
@@ -389,8 +442,10 @@ export function bakeGloveKeeper(dims, frames, options) {
     maxTravel: Math.max(1.62 * dims.scale, Math.abs(final.x - x0) - 0.9),
     side: Math.sign(final.x - x0) || 1,
     stance: { splitAt },
+    // What the gloves could not keep, he keeps out some other way.
+    margin: options.touch?.held ? 1 : -1,
   });
-  return { frames: out, footwork, dive: plan, commit, arrival, z0, splitAt, options };
+  return { frames: out, footwork, dive: plan, commit, arrival, late: Boolean(late), z0, splitAt, options };
 }
 
 function sampleBaked(frames, t) {

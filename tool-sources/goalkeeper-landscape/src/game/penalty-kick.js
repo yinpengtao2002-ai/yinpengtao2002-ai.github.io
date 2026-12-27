@@ -6,8 +6,8 @@ import { holdMargin } from "./ball-difficulty.js";
 
 export const SPOT = Object.freeze({ x: 0, y: 0.11, z: -6.35 });
 export const GOAL_LINE_Z = 4.65;
-export const GOAL_HALF_WIDTH = 3.66;
-export const GOAL_HEIGHT = 2.44;
+export const GOAL_HALF_WIDTH = 3.72; // middle of the post, as 7.32 m is measured between their insides
+export const GOAL_HEIGHT = 2.5; // middle of the bar
 export const KEEPER_Z = GOAL_LINE_Z - 0.42;
 const GRAVITY = -9.81;
 
@@ -350,5 +350,5 @@ export function chooseAiDive(strikeResult, difficulty, random = Math.random, tel
   const delay = lerp(-0.08, 0.06, random()) + patience;
   // Time from the dive's start until the ball reaches the keeper's line.
   const arrival = Math.max(0.2, t - delay);
-  return { target: dive, delay, guessRight, stays, arrival: guessRight || stays ? arrival : undefined };
+  return { target: dive, delay, guessRight, stays, margin, arrival: guessRight || stays ? arrival : undefined };
 }

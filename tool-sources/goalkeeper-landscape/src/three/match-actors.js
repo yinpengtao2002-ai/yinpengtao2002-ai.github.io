@@ -42,6 +42,10 @@ export function buildReplayShots(rec, full = false) {
   const ballEnd = rec.frames.findLast?.((f) => f.t <= outcome)?.ball || rec.frames[rec.frames.length - 1].ball;
   const side = Math.sign(ballEnd.x || 1);
   const shots = [];
+  // A goal is followed until the ball has dropped out of the net, and a dive
+  // that came too late until his gloves are where they were going.
+  const late = rec.gloveKeeper?.late ? rec.gloveKeeper.arrival + 0.4 : 0;
+  const settled = rec.outcome === "goal" ? 0.7 : 0.5;
   // The tape also holds however long the taker stood there while the player
   // took aim, so the full run-up starts from his first step, not the first frame.
   const runUp = rec.live?.plan?.setTime ?? contact - 2.6;
@@ -50,7 +54,7 @@ export function buildReplayShots(rec, full = false) {
   shots.push({
     name: "主机位",
     from: Math.max(first, full ? runUp - 0.3 : contact - 2.6),
-    to: Math.min(last, Math.max(contact + 0.7, outcome + 0.5)),
+    to: Math.min(last, Math.max(contact + 0.7, outcome + settled, late)),
     speed: 1,
     camera: "broadcast",
   });
@@ -66,7 +70,7 @@ export function buildReplayShots(rec, full = false) {
   shots.push({
     name: "门前慢镜",
     from: Math.max(first, contact - 0.12),
-    to: Math.min(last, outcome + (full ? 0.9 : rec.keeperTouch?.held ? 0.85 : 0.55)),
+    to: Math.min(last, Math.max(outcome + (full ? 0.9 : rec.keeperTouch?.held ? 0.85 : 0.55), late)),
     speed: full ? 0.36 : 0.45,
     camera: "goal-front",
     side: -side,
@@ -452,7 +456,7 @@ export function createMatchActors(scene, { lean = false } = {}) {
     if (recording && recording.outcomeTime != null) finishRecording();
     if (!lastReplay) return null;
     const { shots, total } = buildReplayShots(lastReplay, full);
-    playback = { rec: lastReplay, shots, total, elapsed: 0, full, shotIndex: -1, netFired: new Set() };
+    playback = { rec: lastReplay, shots, total, elapsed: 0, full, shotIndex: -1 };
     for (const a of [awayShooter, homeShooter, aiKeeper, userKeeper]) a.root.visible = false;
     (lastReplay.role === "keeper" ? awayShooter : homeShooter).root.visible = true;
     (lastReplay.role === "keeper" ? userKeeper : aiKeeper).root.visible = true;
@@ -572,8 +576,11 @@ export function createMatchActors(scene, { lean = false } = {}) {
       // whole length. (From the goal line itself it is seen head-on, as a heap.)
       camPos.set(side * 4.6, 0.95, KEEPER_Z - 7.4);
       const held = smooth((t - (rec.keeperTouch?.t ?? rec.outcomeTime ?? t)) / 0.25);
-      camTarget.set(lerp(lerp(keeperPos.x, ball.x, 0.35) * 0.85, keeperPos.x, held), lerp(1.0, 0.8, held), KEEPER_Z - 0.3);
-      camera.fov = 24;
+      // Beaten, he shares the picture with the ball in the net, however far apart.
+      const beaten = rec.outcome === "goal" ? held : 0;
+      const after = lerp(keeperPos.x, (keeperPos.x + ball.x) / 2, beaten);
+      camTarget.set(lerp(lerp(keeperPos.x, ball.x, 0.35) * 0.85, after, held), lerp(1.0, 0.8 + 0.2 * beaten, held), KEEPER_Z - 0.3);
+      camera.fov = 24 + beaten * clamp((Math.abs(keeperPos.x - ball.x) - 2.4) * 3, 0, 10);
       lens = { focus: 10.5, range: 9, radius: 8 };
     } else if (shot.camera === "portrait") {
       // Close, low and on a long lens, drifting in; the ground melts behind him.
@@ -603,12 +610,6 @@ export function createMatchActors(scene, { lean = false } = {}) {
     camera.position.copy(camPos);
     camera.lookAt(camTarget);
     camera.updateProjectionMatrix();
-    // Net impulse when the replay ball first reaches the net.
-    let net = null;
-    if (a.net && !playback.netFired.has(a.net.eventId ?? "n")) {
-      playback.netFired.add(a.net.eventId ?? "n");
-      net = { ...a.net, eventId: "replay-" + playback.elapsed.toFixed(3) + "-" + (a.net.eventId ?? "n") };
-    }
     return {
       done: false,
       cut,
@@ -616,8 +617,9 @@ export function createMatchActors(scene, { lean = false } = {}) {
       shotIndex: index,
       shotCount: shots.length,
       progress: playback.elapsed / playback.total,
+      time: t,
       ball: { position: ball, quaternion: tmpQuat },
-      net,
+      net: b.net,
       slowMotion: shot.speed < 0.95,
       events,
     };

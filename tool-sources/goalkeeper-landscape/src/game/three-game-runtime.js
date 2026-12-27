@@ -528,7 +528,7 @@ function advanceLingeringBall(ball, dt) {
       velocity = rollingNetResult.velocity;
       angularVelocity = rollingNetResult.angularVelocity;
       netContact = rollingNetResult.netContact;
-      var rollingStop = stopByObstacle(previousPosition, position, velocity, radius);
+      var rollingStop = !netContact?.inside && stopByObstacle(previousPosition, position, velocity, radius);
       if (rollingStop) ({ position, velocity } = rollingStop);
       remaining -= h;
       continue;
@@ -587,7 +587,7 @@ function advanceLingeringBall(ball, dt) {
     velocity = netResult.velocity;
     angularVelocity = netResult.angularVelocity;
     netContact = netResult.netContact;
-    var stop = stopByObstacle(previousPosition, position, velocity, radius);
+    var stop = !netContact?.inside && stopByObstacle(previousPosition, position, velocity, radius);
     if (stop) ({ position, velocity } = stop);
 
     remaining -= h;
@@ -1083,7 +1083,7 @@ export async function createThreeGameRuntime(options) {
     var keeperPose = physics.getPenaltyPose();
     var dive = chooseAiDive(result, selectedDifficulty, Math.random);
     kick.dive = dive;
-    physics.drivePenaltyDive(dive.target, (keeperPose?.clock || 0) + dive.delay, { arrival: dive.arrival });
+    physics.drivePenaltyDive(dive.target, (keeperPose?.clock || 0) + dive.delay, { arrival: dive.arrival, margin: dive.margin });
     physics.launchShot(result.strike);
     handledContactAudio = null;
     audio.play("shot");

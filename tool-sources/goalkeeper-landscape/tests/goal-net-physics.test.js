@@ -1,314 +1,161 @@
 import { describe, expect, it } from "vitest";
 import {
-  GOAL_CAGE_POINTS,
-  GOAL_FRAME_SEGMENTS,
-  GOAL_RETURN_FRAME_SEGMENTS,
-  GOAL_NET_GRID,
-  GOAL_NET_GEOMETRY,
-  getGoalNetPocketVertex,
-  getGoalNetSurfacePoint,
-  getGoalRoofHeightAtZ,
-  getGoalSideHalfWidthAtZ,
-  resolveGoalNetCollision,
+  GOAL_CAGE_POINTS, GOAL_FRAME_SEGMENTS, GOAL_NET_GEOMETRY, GOAL_NET_GRID,
+  getGoalNetPocketVertex, getGoalRoofHeightAtZ, getGoalSideHalfWidthAtZ, getNetDepth, resolveGoalNetCollision,
 } from "../src/physics/goal-net-geometry.js";
+import { GOAL_HALF_WIDTH, GOAL_HEIGHT } from "../src/game/penalty-kick.js";
+import { GLOVE_3D } from "../src/input/glove-controller.js";
+import { SCENE_TUNING } from "../src/three/goalkeeper-scene.js";
 
-function makeNetCollisionState(overrides = {}) {
-  return {
-    previousPosition: { x: 0, y: 1.2, z: 5.28 },
-    position: { x: 0, y: 1.2, z: 5.52 },
-    velocity: { x: 0.4, y: 0.2, z: 12 },
-    angularVelocity: { x: -8, y: 10, z: 1 },
-    radius: 0.11,
-    sourceContact: { eventId: 7, type: "glove" },
-    ...overrides,
-  };
+const { netPlaneZ, cageDepth, frameRadius, halfWidth, height } = GOAL_NET_GEOMETRY;
+const REAR = GOAL_CAGE_POINTS.rearBottomLeft.z;
+const R = 0.11;
+
+// Lets a ball fly into the net and returns what it did there.
+function fly(position, velocity, { hz = 120, seconds = 3 } = {}) {
+  const dt = 1 / hz;
+  let angularVelocity = { x: 0, y: 6, z: 0 };
+  let netContact = null;
+  const path = [];
+  for (let i = 0; i < seconds * hz; i++) {
+    const previousPosition = position;
+    velocity = { ...velocity, y: velocity.y - 9.81 * dt };
+    position = { x: position.x + velocity.x * dt, y: position.y + velocity.y * dt, z: position.z + velocity.z * dt };
+    if (position.y < R) {
+      position.y = R;
+      velocity.y = velocity.y < -0.6 ? -velocity.y * 0.5 : 0;
+    }
+    ({ position, velocity, angularVelocity, netContact } = resolveGoalNetCollision(
+      { previousPosition, position, velocity, angularVelocity, radius: R, netContact, sourceContact: { eventId: 7 } }, dt));
+    path.push({ t: (i + 1) * dt, position, velocity, netContact });
+  }
+  return path;
 }
+const depthOf = (path) => Math.max(...path.map((f) => f.netContact?.depth || 0));
 
-function desiredSideHalfWidthAtZ(z) {
-  const depth = Math.max(0, Math.min(1, (z - GOAL_NET_GEOMETRY.netPlaneZ) / 0.92));
-  return GOAL_NET_GEOMETRY.halfWidth + (3.3 - GOAL_NET_GEOMETRY.halfWidth) * depth;
-}
+describe("the goal", () => {
+  it("has the opening the rules ask for and a stadium net two metres deep", () => {
+    expect(2 * (halfWidth - frameRadius)).toBeCloseTo(7.32, 6);
+    expect(height - frameRadius).toBeCloseTo(2.44, 6);
+    expect(frameRadius * 2).toBeLessThanOrEqual(0.12);
+    expect(cageDepth).toBeGreaterThanOrEqual(1.8);
+    expect(cageDepth).toBeLessThanOrEqual(2.4);
+    expect(GOAL_HALF_WIDTH).toBe(halfWidth);
+    expect(GOAL_HEIGHT).toBe(height);
+    expect(getGoalRoofHeightAtZ(REAR)).toBe(GOAL_NET_GEOMETRY.rearHeight);
+    expect(getGoalSideHalfWidthAtZ(REAR)).toBe(GOAL_NET_GEOMETRY.rearHalfWidth);
+  });
 
-describe("shared physical goal net", () => {
-  it("defines a compact freestanding training goal with a gently sloped roof", () => {
-    const rearZ = GOAL_NET_GEOMETRY.netPlaneZ + GOAL_NET_GEOMETRY.cageDepth;
+  it("leaves the player's own view and glove control as they were", () => {
+    expect(SCENE_TUNING.camera).toMatchObject({ fov: 26, position: { x: 0, y: 2.6, z: 16.4 }, lookAt: { x: 0, y: 1, z: -4 } });
+    expect(GLOVE_3D).toMatchObject({ goalHalfWidth: 3.66, goalHeight: 2.44 });
+    // The stretched net never comes near the camera behind it.
+    expect(REAR + 0.75).toBeLessThan(SCENE_TUNING.camera.position.z - 8);
+  });
 
-    expect(GOAL_NET_GEOMETRY.rearHeight).toBe(2.24);
-    expect(GOAL_NET_GEOMETRY.cageDepth).toBe(0.92);
-    expect(GOAL_NET_GEOMETRY.rearHalfWidth).toBe(3.3);
-    expect(GOAL_CAGE_POINTS.frontTopLeft).toEqual({
-      x: -GOAL_NET_GEOMETRY.halfWidth,
-      y: GOAL_NET_GEOMETRY.height,
-      z: GOAL_NET_GEOMETRY.netPlaneZ,
+  it("is only solid along the posts and the bar", () => {
+    expect(GOAL_FRAME_SEGMENTS.map((s) => s.name)).toEqual(["crossbar", "front-left-post", "front-right-post"]);
+  });
+
+  it("hangs its rear panel exactly on the edges of the box, in 12 cm meshes", () => {
+    const w = GOAL_NET_GEOMETRY.rearHalfWidth;
+    const h = GOAL_NET_GEOMETRY.rearHeight / 2;
+    for (const u of [-1, -0.5, 0, 0.5, 1]) {
+      for (const [x, y] of [[u * w, h], [u * w, -h], [w, u * h], [-w, u * h]]) {
+        const v = getGoalNetPocketVertex(x, y);
+        expect(v.x).toBeCloseTo(x, 8);
+        expect(v.y).toBeCloseTo(y, 8);
+        expect(v.z).toBeCloseTo(cageDepth - GOAL_NET_GEOMETRY.shellOffsetZ, 8);
+      }
+    }
+    for (const [length, cells] of [[2 * halfWidth, GOAL_NET_GRID.widthDivisions], [cageDepth, GOAL_NET_GRID.depthDivisions], [height, GOAL_NET_GRID.frontHeightDivisions]]) {
+      expect(length / cells).toBeCloseTo(0.12, 2);
+    }
+    expect(GOAL_NET_GRID.rearHeightDivisions).toBe(GOAL_NET_GRID.frontHeightDivisions);
+  });
+});
+
+describe("a ball in the net", () => {
+  const start = { x: 0.4, y: 1.3, z: netPlaneZ + 0.2 };
+
+  it("sinks in, is stopped, and drops down inside the goal", () => {
+    const path = fly(start, { x: 0, y: 1, z: 25 });
+    const hit = path.find((f) => f.netContact);
+    const deepest = path.reduce((a, b) => (b.position.z > a.position.z ? b : a));
+    expect(depthOf(path)).toBeGreaterThan(0.35);
+    // Not a wall: stopping takes it a few hundredths of a second and half a metre.
+    expect(deepest.t - hit.t).toBeGreaterThan(0.025);
+    expect(deepest.t - hit.t).toBeLessThan(0.15);
+    const after = path.filter((f) => f.t > deepest.t);
+    expect(Math.min(...after.map((f) => f.velocity.z))).toBeGreaterThan(-2.6);
+    expect(Math.min(...after.map((f) => f.velocity.z))).toBeLessThan(-0.8);
+    const end = path.at(-1);
+    expect(end.position.y).toBeLessThan(0.3);
+    expect(end.position.z).toBeGreaterThan(netPlaneZ + 0.6);
+    expect(end.position.z).toBeLessThan(REAR);
+    expect(end.netContact).toMatchObject({ eventId: "net:7", type: "net", panel: "rear", impactCount: 1, inside: true });
+  });
+
+  it("goes in deeper the harder it is hit, and never through", () => {
+    const depths = [6, 14, 22, 30, 40].map((z) => depthOf(fly(start, { x: 0, y: 1, z })));
+    for (let i = 1; i < depths.length; i++) expect(depths[i]).toBeGreaterThan(depths[i - 1]);
+    expect(depths.at(-1)).toBeLessThanOrEqual(0.76);
+    expect(depths[0]).toBeLessThan(depths[2] * 0.7);
+  });
+
+  it("does the same at any frame rate", () => {
+    const ends = [30, 60, 144].map((hz) => {
+      const path = fly(start, { x: 1, y: 1, z: 24 }, { hz });
+      return { depth: depthOf(path), z: path.at(-1).position.z };
     });
-    expect(GOAL_CAGE_POINTS.rearTopLeft).toEqual({
-      x: -GOAL_NET_GEOMETRY.rearHalfWidth,
-      y: GOAL_NET_GEOMETRY.rearHeight,
-      z: rearZ,
-    });
-    expect(GOAL_CAGE_POINTS.rearTopRight.x).toBe(GOAL_NET_GEOMETRY.rearHalfWidth);
-    expect(getGoalRoofHeightAtZ(GOAL_NET_GEOMETRY.netPlaneZ)).toBe(GOAL_NET_GEOMETRY.height);
-    expect(getGoalRoofHeightAtZ(rearZ)).toBe(GOAL_NET_GEOMETRY.rearHeight);
-  });
-
-  it("keeps the rear frame only slightly wider than the front frame on screen", () => {
-    const cameraZ = 9.35;
-    const frontDistance = cameraZ - GOAL_NET_GEOMETRY.netPlaneZ;
-    const rearDistance = cameraZ - GOAL_CAGE_POINTS.rearBottomLeft.z;
-    const projectedWidthRatio =
-      (GOAL_NET_GEOMETRY.rearHalfWidth / rearDistance) /
-      (GOAL_NET_GEOMETRY.halfWidth / frontDistance);
-
-    expect(projectedWidthRatio).toBeGreaterThanOrEqual(1.06);
-    expect(projectedWidthRatio).toBeLessThanOrEqual(1.15);
-  });
-
-  it("keeps rigid frame colliders on the legal front frame only", () => {
-    expect(GOAL_FRAME_SEGMENTS.map((segment) => segment.name)).toEqual([
-      "crossbar",
-      "front-left-post",
-      "front-right-post",
-    ]);
-    expect(GOAL_FRAME_SEGMENTS.every((segment) => segment.start && segment.end)).toBe(true);
-    expect(GOAL_FRAME_SEGMENTS.some((segment) => segment.name.includes("rear"))).toBe(false);
-    expect(GOAL_FRAME_SEGMENTS.some((segment) => segment.name.includes("rail"))).toBe(false);
-  });
-
-  it("defines the white return frame separately from rigid collision geometry", () => {
-    expect(GOAL_RETURN_FRAME_SEGMENTS.map((segment) => segment.name)).toEqual([
-      "top-left-return",
-      "top-right-return",
-      "rear-left-upright",
-      "rear-right-upright",
-      "bottom-left-return",
-      "bottom-right-return",
-      "rear-base-rail",
-    ]);
-    expect(GOAL_RETURN_FRAME_SEGMENTS).toHaveLength(7);
-    expect(GOAL_RETURN_FRAME_SEGMENTS.every((segment) => segment.visualOnly)).toBe(true);
-    expect(GOAL_RETURN_FRAME_SEGMENTS.every((segment) => segment.start && segment.end)).toBe(true);
-  });
-
-  it("keeps every rear net boundary vertex fixed to the shared rear frame", () => {
-    const halfWidth = GOAL_NET_GEOMETRY.rearHalfWidth;
-    const halfHeight = GOAL_NET_GEOMETRY.rearHeight * 0.5;
-    const rearDepth = GOAL_NET_GEOMETRY.cageDepth - GOAL_NET_GEOMETRY.shellOffsetZ;
-
-    [-halfHeight, -halfHeight * 0.5, 0, halfHeight * 0.5, halfHeight].forEach((localY) => {
-      [-halfWidth, halfWidth].forEach((localX) => {
-        const vertex = getGoalNetPocketVertex(localX, localY);
-        expect(vertex.x).toBeCloseTo(localX, 8);
-        expect(vertex.y).toBeCloseTo(localY, 8);
-        expect(vertex.z).toBeCloseTo(rearDepth, 8);
-      });
-    });
-
-    [-halfWidth, -halfWidth * 0.5, 0, halfWidth * 0.5, halfWidth].forEach((localX) => {
-      [-halfHeight, halfHeight].forEach((localY) => {
-        const vertex = getGoalNetPocketVertex(localX, localY);
-        expect(vertex.x).toBeCloseTo(localX, 8);
-        expect(vertex.y).toBeCloseTo(localY, 8);
-        expect(vertex.z).toBeCloseTo(rearDepth, 8);
-      });
-    });
-  });
-
-  it("derives every visible panel grid from one match-scale cell size", () => {
-    expect(GOAL_NET_GRID.targetCellSize).toBeGreaterThanOrEqual(0.12);
-    expect(GOAL_NET_GRID.targetCellSize).toBeLessThanOrEqual(0.16);
-    expect(GOAL_NET_GRID.widthDivisions).toBe(
-      Math.round((GOAL_NET_GEOMETRY.halfWidth * 2) / GOAL_NET_GRID.targetCellSize),
-    );
-    expect(GOAL_NET_GRID.depthDivisions).toBe(
-      Math.round(GOAL_NET_GEOMETRY.cageDepth / GOAL_NET_GRID.targetCellSize),
-    );
-    expect(GOAL_NET_GRID.rearHeightDivisions).toBe(
-      Math.round(GOAL_NET_GEOMETRY.rearHeight / GOAL_NET_GRID.targetCellSize),
-    );
-  });
-
-  it("tapers the side-net boundary from the front posts to the narrower rear frame", () => {
-    expect(typeof getGoalSideHalfWidthAtZ).toBe("function");
-    if (typeof getGoalSideHalfWidthAtZ !== "function") return;
-    expect(getGoalSideHalfWidthAtZ(GOAL_NET_GEOMETRY.netPlaneZ)).toBe(GOAL_NET_GEOMETRY.halfWidth);
-    expect(getGoalSideHalfWidthAtZ(GOAL_CAGE_POINTS.rearBottomLeft.z)).toBe(GOAL_NET_GEOMETRY.rearHalfWidth);
+    for (const end of ends) {
+      expect(Math.abs(end.depth - ends[1].depth)).toBeLessThan(0.08);
+      expect(Math.abs(end.z - ends[1].z)).toBeLessThan(0.3);
+    }
   });
 
   it.each([
-    {
-      panel: "rear",
-      previousPosition: { x: 0, y: 1, z: getGoalNetSurfacePoint({ x: 0, y: 1 }).z - 0.2 },
-      position: { x: 0, y: 1, z: getGoalNetSurfacePoint({ x: 0, y: 1 }).z + 0.04 },
-      velocity: { x: 0, y: 0, z: 16 },
-    },
-    {
-      panel: "left",
-      previousPosition: {
-        x: -desiredSideHalfWidthAtZ(GOAL_NET_GEOMETRY.netPlaneZ + 0.7) + 0.2,
-        y: 1,
-        z: GOAL_NET_GEOMETRY.netPlaneZ + 0.7,
-      },
-      position: {
-        x: -desiredSideHalfWidthAtZ(GOAL_NET_GEOMETRY.netPlaneZ + 0.82) - 0.04,
-        y: 1,
-        z: GOAL_NET_GEOMETRY.netPlaneZ + 0.82,
-      },
-      velocity: { x: -12, y: 0, z: 10 },
-    },
-    {
-      panel: "right",
-      previousPosition: {
-        x: desiredSideHalfWidthAtZ(GOAL_NET_GEOMETRY.netPlaneZ + 0.7) - 0.2,
-        y: 1,
-        z: GOAL_NET_GEOMETRY.netPlaneZ + 0.7,
-      },
-      position: {
-        x: desiredSideHalfWidthAtZ(GOAL_NET_GEOMETRY.netPlaneZ + 0.82) + 0.04,
-        y: 1,
-        z: GOAL_NET_GEOMETRY.netPlaneZ + 0.82,
-      },
-      velocity: { x: 12, y: 0, z: 10 },
-    },
-    {
-      panel: "top",
-      previousPosition: {
-        x: 0,
-        y: getGoalRoofHeightAtZ(GOAL_NET_GEOMETRY.netPlaneZ + 0.82) - 0.2,
-        z: GOAL_NET_GEOMETRY.netPlaneZ + 0.72,
-      },
-      position: {
-        x: 0,
-        y: getGoalRoofHeightAtZ(GOAL_NET_GEOMETRY.netPlaneZ + 0.82) + 0.04,
-        z: GOAL_NET_GEOMETRY.netPlaneZ + 0.82,
-      },
-      velocity: { x: 0, y: 12, z: 5 },
-    },
-  ])("resolves a swept ball against the $panel net panel", ({ panel, ...shot }) => {
-    const result = resolveGoalNetCollision(makeNetCollisionState(shot), 1 / 60);
-
-    expect(result.collided).toBe(true);
-    expect(result.panel).toBe(panel);
-    expect(result.netContact).toMatchObject({
-      panel,
-      impactCount: 1,
-      fresh: true,
-    });
+    ["left", { x: -3.2, y: 1, z: 5 }, { x: -12, y: 1, z: 14 }],
+    ["right", { x: 3.2, y: 1, z: 5 }, { x: 12, y: 1, z: 14 }],
+    ["top", { x: 0, y: 2, z: 5 }, { x: 0, y: 9, z: 14 }],
+  ])("is held by the %s panel too", (panel, position, velocity) => {
+    const path = fly(position, velocity);
+    expect(path.find((f) => f.netContact).netContact.panel).toBe(panel);
+    expect(depthOf(path)).toBeGreaterThan(0.03);
+    for (const f of path) {
+      for (const side of ["rear", "left", "right", "top"]) expect(getNetDepth(side, f.position, R)).toBeLessThan(0.76);
+    }
+    expect(path.at(-1).position.y).toBeLessThan(0.7);
   });
 
-  it("catches a straight goal-bound ball when the tapered side net closes around it", () => {
-    const previousPosition = {
-      x: 3.35,
-      y: 1.1,
-      z: GOAL_NET_GEOMETRY.netPlaneZ + 0.15,
-    };
-    const position = {
-      x: 3.35,
-      y: 1.1,
-      z: GOAL_CAGE_POINTS.rearBottomRight.z - 0.06,
-    };
-    const radius = 0.11;
-
-    expect(getGoalSideHalfWidthAtZ(previousPosition.z) - (previousPosition.x + radius)).toBeGreaterThan(0);
-    expect(getGoalSideHalfWidthAtZ(position.z) - (position.x + radius)).toBeLessThan(0);
-
-    const result = resolveGoalNetCollision(makeNetCollisionState({
-      previousPosition,
-      position,
-      velocity: { x: 0, y: 0, z: 14 },
-      radius,
-    }), 1 / 60);
-
-    expect(result.collided).toBe(true);
-    expect(result.panel).toBe("right");
-    expect(result.position.x).toBeLessThan(position.x);
-    expect(result.velocity.x).toBeLessThan(0);
-    expect(result.velocity.z).toBeLessThan(14);
+  it("stays in the goal wherever it goes in", () => {
+    for (let x = -3.5; x <= 3.5; x += 0.7) {
+      for (const y of [0.12, 0.9, 1.7, 2.3]) {
+        for (const z of [9, 24]) {
+          const end = fly({ x, y, z: netPlaneZ + 0.12 }, { x: x * 1.8, y: 1.2, z }).at(-1);
+          expect(Math.abs(end.position.x), `${x},${y},${z}`).toBeLessThan(halfWidth + 0.1);
+          expect(end.position.z).toBeGreaterThan(netPlaneZ);
+          expect(end.position.z).toBeLessThan(REAR + 0.1);
+          expect(end.position.y).toBeLessThan(1);
+        }
+      }
+    }
   });
 
-  it("selects one panel and emits one contact when a ball reaches a net seam", () => {
-    const z = GOAL_NET_GEOMETRY.netPlaneZ + 0.78;
-    const roof = getGoalRoofHeightAtZ(z);
-    const sideHalfWidth = desiredSideHalfWidthAtZ(z);
-    const first = resolveGoalNetCollision(makeNetCollisionState({
-      previousPosition: {
-        x: sideHalfWidth - 0.2,
-        y: roof - 0.2,
-        z: z - 0.1,
-      },
-      position: {
-        x: sideHalfWidth + 0.04,
-        y: roof + 0.04,
-        z,
-      },
-      velocity: { x: 12, y: 12, z: 5 },
-    }), 1 / 60);
-
-    expect(first.collided).toBe(true);
-    expect(["right", "top"]).toContain(first.panel);
-    expect(first.netContact.impactCount).toBe(1);
-
-    const second = resolveGoalNetCollision(makeNetCollisionState({
-      previousPosition: first.position,
-      position: {
-        x: first.position.x + 0.01,
-        y: first.position.y + 0.01,
-        z: first.position.z + 0.01,
-      },
-      velocity: first.velocity,
-      angularVelocity: first.angularVelocity,
-      netContact: first.netContact,
-    }), 1 / 120);
-
-    expect(second.collided).toBe(false);
-    expect(second.netContact.eventId).toBe(first.netContact.eventId);
-    expect(second.netContact.impactCount).toBe(1);
+  it("flies past the outside of the posts and over the bar without touching anything", () => {
+    for (const position of [{ x: halfWidth + 0.4, y: 1.2, z: 4.5 }, { x: 0, y: height + 0.6, z: 4.5 }]) {
+      const path = fly(position, { x: 0, y: 1.5, z: 20 }, { seconds: 0.12 });
+      expect(path.every((f) => f.netContact === null)).toBe(true);
+      expect(path.at(-1).velocity.z).toBe(20);
+    }
   });
 
-  it("does not create an invisible net wall outside the posts or above the crossbar", () => {
-    const outsidePost = makeNetCollisionState({
-      previousPosition: { x: GOAL_NET_GEOMETRY.halfWidth + 0.04, y: 1.2, z: 5.28 },
-      position: { x: GOAL_NET_GEOMETRY.halfWidth + 0.04, y: 1.2, z: 5.52 },
-    });
-    const aboveCrossbar = makeNetCollisionState({
-      previousPosition: { x: 0, y: GOAL_NET_GEOMETRY.height + 0.04, z: 5.28 },
-      position: { x: 0, y: GOAL_NET_GEOMETRY.height + 0.04, z: 5.52 },
-    });
-
-    const postResult = resolveGoalNetCollision(outsidePost, 1 / 60);
-    const crossbarResult = resolveGoalNetCollision(aboveCrossbar, 1 / 60);
-
-    expect(postResult.collided).toBe(false);
-    expect(postResult.velocity).toEqual(outsidePost.velocity);
-    expect(crossbarResult.collided).toBe(false);
-    expect(crossbarResult.velocity).toEqual(aboveCrossbar.velocity);
-  });
-
-  it("keeps one stable physical contact while the ball rebounds from the pocket", () => {
-    const surface = getGoalNetSurfacePoint({ x: 0, y: 1.2 });
-    const first = resolveGoalNetCollision(makeNetCollisionState({
-      previousPosition: { x: 0, y: 1.2, z: surface.z - 0.22 },
-      position: { x: 0, y: 1.2, z: surface.z - 0.06 },
-    }), 1 / 60);
-
-    expect(first.collided).toBe(true);
-    expect(first.netContact).toMatchObject({
-      eventId: "net:7",
-      impactCount: 1,
-      fresh: true,
-    });
-
-    const next = resolveGoalNetCollision({
-      ...makeNetCollisionState(),
-      previousPosition: first.position,
-      position: { ...first.position, z: first.position.z - 0.03 },
-      velocity: first.velocity,
-      angularVelocity: first.angularVelocity,
-      netContact: first.netContact,
-    }, 1 / 60);
-
-    expect(next.collided).toBe(false);
-    expect(next.netContact.eventId).toBe(first.netContact.eventId);
-    expect(next.netContact.impactCount).toBe(1);
-    expect(next.netContact.fresh).toBe(false);
+  it("comes off the side netting and lands on the roof from outside", () => {
+    const side = fly({ x: 4.7, y: 0.9, z: 4.7 }, { x: -9, y: 0, z: 12 }, { seconds: 1 });
+    expect(side.some((f) => f.netContact?.panel === "right" && !f.netContact.inside)).toBe(true);
+    expect(side.every((f) => f.position.x > halfWidth || f.position.z > REAR)).toBe(true);
+    const roof = fly({ x: 1, y: 4, z: 4.8 }, { x: 0, y: -4, z: 2 }, { seconds: 1.5 });
+    expect(roof.at(-1).position.y).toBeGreaterThan(GOAL_NET_GEOMETRY.rearHeight);
+    expect(roof.at(-1).netContact).toMatchObject({ panel: "top", inside: false });
   });
 });

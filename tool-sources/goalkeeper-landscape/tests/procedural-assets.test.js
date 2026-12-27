@@ -5,20 +5,12 @@ import {
   createFootballMaterial,
   createFootballTexture,
   createGloveMesh,
-  createGoalAndNet,
   createShooterModel,
   getClassicFootballPanelLayout,
   getMatchdayAssetPolishProfile,
   getStadiumScoreboardPlan,
   updateShooterModel,
 } from "../src/three/procedural-assets.js";
-import {
-  GOAL_CAGE_POINTS,
-  GOAL_FRAME_SEGMENTS,
-  GOAL_NET_GRID,
-  GOAL_NET_GEOMETRY,
-  getGoalRoofHeightAtZ,
-} from "../src/physics/goal-net-geometry.js";
 import { getGloveThumbLayout } from "../src/config/glove-anatomy.js";
 
 function collectByName(root, pattern) {
@@ -526,7 +518,6 @@ describe("procedural 3D assets", () => {
   it("exposes a reusable broadcast matchday polish profile across scene assets", () => {
     const profile = getMatchdayAssetPolishProfile();
     const field = createFieldGroup();
-    const goal = createGoalAndNet();
     const glove = createGloveMesh("right");
     const football = createFootballMaterial();
 
@@ -543,7 +534,6 @@ describe("procedural 3D assets", () => {
     ]));
 
     expect(field.userData.polishSystem).toBe(profile.system);
-    expect(goal.group.userData.polishSystem).toBe(profile.system);
     expect(glove.userData.polishSystem).toBe(profile.system);
     expect(football.userData.polishSystem).toBe(profile.system);
   });
@@ -656,62 +646,8 @@ describe("procedural 3D assets", () => {
     expect(collectByName(field, /^field-touchline-shadow-/)).toHaveLength(0);
   });
 
-  it("models a white freestanding training goal without separate poles or cables", () => {
-    const goal = createGoalAndNet();
-
-    expect(goal.group.userData.assetSystem).toBe("professional-freestanding-training-goal-kit");
-    expect(goal.group.userData.goalConstructionSystem).toBe("integrated-white-tube-return-frame");
-    expect(goal.group.userData.netPocketSystem).toBe("localized-net-pocket-deformation");
-    expect(goal.net.userData.deformationSystem).toBe("localized-net-pocket-deformation");
-    expect(goal.net.geometry.attributes.position.count).toBeGreaterThanOrEqual(120);
-    expect(collectByName(goal.group, /^goal-frame-(left-post|right-post|crossbar)$/)).toHaveLength(3);
-    expect(collectByName(goal.group, /^goal-frame-return-/)).toHaveLength(7);
-    expect(collectByName(goal.group, /^goal-net-support-post-/)).toHaveLength(0);
-    expect(collectByName(goal.group, /^goal-net-support-cable-/)).toHaveLength(0);
-    expect(collectByName(goal.group, /^goal-net-ground-rope-/)).toHaveLength(0);
-    expect(collectByName(goal.group, /^goal-brand-trim-/)).toHaveLength(0);
-    expect(collectByName(goal.group, /^goal-frame-crossbar-sleeve-/)).toHaveLength(0);
-    expect(collectByName(goal.group, /^goal-depth-stanchion-/)).toHaveLength(0);
-    expect(collectByName(goal.group, /^goal-net-continuous-pocket-shell$/)).toHaveLength(1);
-    expect(collectByName(goal.group, /^goal-net-anchor-/)).toHaveLength(0);
-    expect(goal.net.name).toBe("goal-net-back-panel");
-    expect(goal.grid.name).toBe("goal-net-back-grid");
-
-    const renderedSegments = [];
-    goal.group.traverse((node) => {
-      if (node.name.startsWith("goal-frame-") && node.userData.goalFrameSegment) renderedSegments.push(node);
-    });
-    expect(GOAL_FRAME_SEGMENTS.map((segment) => segment.name).sort()).toEqual([
-      "crossbar",
-      "front-left-post",
-      "front-right-post",
-    ]);
-    expect(renderedSegments).toHaveLength(3);
-    renderedSegments.forEach((object) => {
-      const segment = GOAL_FRAME_SEGMENTS.find((item) => item.name === object.userData.goalFrameSegment);
-      expect(segment).toBeTruthy();
-      expect(object.userData.segmentStart).toEqual(segment.start);
-      expect(object.userData.segmentEnd).toEqual(segment.end);
-    });
-  });
-
-  it("keeps rounded front-frame caps and adds slim integrated return rails", () => {
-    const goal = createGoalAndNet();
-
-    expect(goal.group.userData.frameDetailSystem).toBe("rounded-posts-with-tensioned-net");
-    expect(collectByName(goal.group, /^goal-frame-post-cap-/).length).toBeGreaterThanOrEqual(4);
-    const returnRails = collectByName(goal.group, /^goal-frame-return-/);
-    expect(returnRails).toHaveLength(7);
-    expect(returnRails.every((rail) => rail.userData.visualOnly === true)).toBe(true);
-    expect(returnRails.every((rail) => rail.userData.goalFrameSegment === undefined)).toBe(true);
-    expect(returnRails.every((rail) => rail.material.color.getHexString() === "e8eeeb")).toBe(true);
-    expect(collectByName(goal.group, /^goal-net-cage-seam-/)).toHaveLength(0);
-    expect(collectByName(goal.group, /^goal-net-tension-cord-/)).toHaveLength(0);
-  });
-
-  it("keeps near-camera goal hardware restrained while preserving glove and ball finish", () => {
+  it("keeps the pitch plain while preserving glove and ball finish", () => {
     const field = createFieldGroup();
-    const goal = createGoalAndNet();
     const glove = createGloveMesh("right");
     const ballTexture = createFootballTexture();
 
@@ -722,11 +658,6 @@ describe("procedural 3D assets", () => {
     expect(collectByName(field, /^field-surface-panel-/)).toHaveLength(0);
     expect(collectByName(field, /^field-depth-band-/)).toHaveLength(0);
 
-    expect(goal.group.userData.netHardwareSystem).toBe("integrated-frame-bound-net");
-    expect(collectByName(goal.group, /^goal-net-bottom-weight-/)).toHaveLength(0);
-    expect(collectByName(goal.group, /^goal-net-label-tab-/)).toHaveLength(0);
-    expect(collectByName(goal.group, /^goal-frame-net-clip-/)).toHaveLength(0);
-    expect(collectByName(goal.group, /^goal-net-ground-rope-/)).toHaveLength(0);
 
     expect(glove.userData.materialSystem).toBe("continuous-latex-palm-textile-backhand-silicone-strike-zones");
     expect(collectByName(glove, /^glove-vent-perforation-/)).toHaveLength(0);
@@ -784,184 +715,6 @@ describe("procedural 3D assets", () => {
     expect(ballMaterial.emissiveIntensity).toBe(0);
   });
 
-  it("uses one continuous low-occlusion 120mm square match net", () => {
-    const goal = createGoalAndNet();
-    const pocketShells = collectByName(goal.group, /^goal-net-continuous-pocket-shell$/);
-
-    expect(goal.group.userData.netContinuitySystem).toBe("continuous-ball-priority-pocket-shell");
-    expect(pocketShells).toHaveLength(1);
-
-    const shell = pocketShells[0];
-    const positions = shell.geometry.getAttribute("position");
-    const depths = Array.from({ length: positions.count }, (_, index) => positions.getZ(index));
-    const depthRange = Math.max(...depths) - Math.min(...depths);
-
-    expect(shell.geometry.type).toBe("PlaneGeometry");
-    expect(positions.count).toBeGreaterThanOrEqual(200);
-    expect(depthRange).toBeGreaterThanOrEqual(0.08);
-    expect(depthRange).toBeLessThanOrEqual(0.16);
-    expect(shell.material.type).toBe("ShaderMaterial");
-    expect(shell.material.transparent).toBe(true);
-    expect(shell.material.depthWrite).toBe(false);
-    expect(shell.material.forceSinglePass).toBe(true);
-    expect(shell.material.userData.centerVisibilityFloor).toBeGreaterThanOrEqual(0.04);
-    expect(shell.material.userData.centerVisibilityFloor).toBeLessThanOrEqual(0.08);
-    expect(shell.material.userData.visibilityProfile).toBe("soft-center-fade-no-cutout");
-    expect(shell.material.uniforms.netOpacity.value).toBeLessThanOrEqual(0.13);
-    expect(shell.material.opacity).toBeLessThanOrEqual(0.13);
-    expect(shell.material.userData.meshPattern).toBe("professional-square-120mm-knotted-net");
-    expect(shell.material.uniforms.netMap.value.userData.alphaMeshPattern).toBe("professional-square-120mm-knotted-net");
-    expect(shell.material.uniforms.netMap.value.userData.cellsAcross).toBe(GOAL_NET_GRID.widthDivisions);
-    expect(shell.material.uniforms.netMap.value.userData.cellsHigh).toBe(GOAL_NET_GRID.rearHeightDivisions);
-    expect(shell.userData.crossesKeeperSightline).toBe(true);
-    expect(shell.userData.hasShotWindowCutout).toBe(false);
-    expect(shell.userData.ballPriorityRenderOrder).toBeGreaterThan(shell.renderOrder);
-    expect(goal.dynamicNetDetails.some((detail) => detail.name === shell.name)).toBe(true);
-  });
-
-  it("gives the freestanding training net a modest rearward roof slope", () => {
-    const rearRoofHeight = getGoalRoofHeightAtZ(GOAL_CAGE_POINTS.rearTopLeft.z);
-
-    expect(GOAL_NET_GRID.targetCellSize).toBeCloseTo(0.12, 3);
-    expect(rearRoofHeight).toBeGreaterThanOrEqual(2.2);
-    expect(rearRoofHeight).toBeLessThanOrEqual(GOAL_NET_GEOMETRY.height);
-    expect(GOAL_NET_GEOMETRY.height - rearRoofHeight).toBeLessThanOrEqual(0.24);
-  });
-
-  it("keeps all four visible net panels inside the shared cage envelope", () => {
-    const goal = createGoalAndNet();
-    const panels = [];
-    goal.group.updateMatrixWorld(true);
-    goal.group.traverse((node) => {
-      if (node.userData.goalNetPanel) panels.push(node);
-    });
-
-    expect(goal.group.userData.netFrameAttachmentSystem).toBe("frame-bound-continuous-net-seam");
-    expect(panels.map((panel) => panel.userData.goalNetPanel).sort()).toEqual(["left", "rear", "right", "top"]);
-    panels.forEach((panel) => {
-      expect(panel.userData.anchoredPanel).toBe(true);
-      const positions = panel.geometry.getAttribute("position");
-      for (let index = 0; index < positions.count; index += 1) {
-        const point = new THREE.Vector3().fromBufferAttribute(positions, index).applyMatrix4(panel.matrixWorld);
-        expect(point.x).toBeGreaterThanOrEqual(-GOAL_NET_GEOMETRY.halfWidth - 0.0001);
-        expect(point.x).toBeLessThanOrEqual(GOAL_NET_GEOMETRY.halfWidth + 0.0001);
-        expect(point.y).toBeGreaterThanOrEqual(-0.0001);
-        expect(point.z).toBeGreaterThanOrEqual(GOAL_NET_GEOMETRY.netPlaneZ - 0.0001);
-        expect(point.z).toBeLessThanOrEqual(GOAL_CAGE_POINTS.rearBottomLeft.z + 0.0001);
-        expect(point.y).toBeLessThanOrEqual(getGoalRoofHeightAtZ(point.z) + 0.0001);
-      }
-    });
-  });
-
-  it("uses the shared grid scale for the rear, side, and roof panels", () => {
-    const goal = createGoalAndNet();
-    const left = goal.group.getObjectByName("goal-net-panel-left");
-    const right = goal.group.getObjectByName("goal-net-panel-right");
-    const top = goal.group.getObjectByName("goal-net-panel-top");
-    const rear = goal.group.getObjectByName("goal-net-continuous-pocket-shell");
-
-    expect(left.type).toBe("Mesh");
-    expect(right.type).toBe("Mesh");
-    expect(top.type).toBe("Mesh");
-    expect(left.material.map.userData.alphaMeshPattern).toBe("professional-square-120mm-knotted-net");
-    expect(right.material.map).toBe(left.material.map);
-    expect(top.material.map).toBe(left.material.map);
-    expect(left.userData.netGridDivisions).toEqual({
-      depth: GOAL_NET_GRID.depthDivisions,
-      height: GOAL_NET_GRID.frontHeightDivisions,
-    });
-    expect(right.userData.netGridDivisions).toEqual(left.userData.netGridDivisions);
-    expect(top.userData.netGridDivisions).toEqual({
-      depth: GOAL_NET_GRID.depthDivisions,
-      width: GOAL_NET_GRID.widthDivisions,
-    });
-    expect(rear.material.uniforms.netMap.value.userData.cellsAcross).toBe(GOAL_NET_GRID.widthDivisions);
-    expect(rear.material.uniforms.netMap.value.userData.cellsHigh).toBe(GOAL_NET_GRID.rearHeightDivisions);
-    expect(left.material.opacity).toBeLessThanOrEqual(0.18);
-    expect(right.material.opacity).toBeLessThanOrEqual(0.18);
-    expect(top.material.opacity).toBeLessThanOrEqual(0.16);
-    expect(top.geometry.getAttribute("position").count).toBeGreaterThan(100);
-
-    const topPositions = top.geometry.getAttribute("position");
-    const centerIndex = Array.from({ length: topPositions.count }, (_, index) => index)
-      .reduce((best, index) => {
-        const distance = Math.abs(topPositions.getX(index)) +
-          Math.abs(topPositions.getZ(index) - (GOAL_NET_GEOMETRY.netPlaneZ + GOAL_NET_GEOMETRY.cageDepth * 0.5));
-        return distance < best.distance ? { index, distance } : best;
-      }, { index: 0, distance: Infinity }).index;
-    expect(topPositions.getY(centerIndex)).toBeLessThan(
-      getGoalRoofHeightAtZ(topPositions.getZ(centerIndex)) - 0.04,
-    );
-  });
-
-  it("removes decorative side-net fibers that protrude beyond the posts", () => {
-    const goal = createGoalAndNet();
-
-    expect(collectByName(goal.group, /^goal-net-side-cheek-lace-/)).toHaveLength(0);
-    expect(collectByName(goal.group, /^goal-net-side-return-cord-/)).toHaveLength(0);
-    expect(collectByName(goal.group, /^goal-net-side-depth-cord-/)).toHaveLength(0);
-  });
-
-  it("keeps the finished goal net within a mobile-safe draw and animation budget", () => {
-    const goal = createGoalAndNet();
-    let objectCount = 0;
-    let transparentObjectCount = 0;
-
-    goal.group.traverse((node) => {
-      objectCount += 1;
-      const materials = node.material ? (Array.isArray(node.material) ? node.material : [node.material]) : [];
-      if (materials.some((material) => material.transparent)) transparentObjectCount += 1;
-    });
-
-    expect(goal.group.userData.netPerformanceSystem).toBe("single-shell-mobile-net-budget");
-    expect(goal.group.userData.retiredNetLayerCount).toBe(0);
-    expect(objectCount).toBeLessThanOrEqual(36);
-    expect(transparentObjectCount).toBeLessThanOrEqual(16);
-    expect(goal.dynamicNetDetails).toHaveLength(4);
-  });
-
-  it("keeps the freestanding training goal clean and free of decorative hardware", () => {
-    const goal = createGoalAndNet();
-
-    expect(goal.group.userData.frameAssemblySystem).toBe("slim-white-portable-goal-frame");
-    expect(goal.group.userData.goalEquipmentPolishSystem).toBe("clean-training-ground-goal-equipment");
-    expect(collectByName(goal.group, /^goal-frame-corner-collar-/)).toHaveLength(0);
-    expect(collectByName(goal.group, /^goal-frame-ground-foot-pad-/)).toHaveLength(0);
-    expect(collectByName(goal.group, /^goal-net-tie-strap-/)).toHaveLength(0);
-    expect(collectByName(goal.group, /^goal-depth-hinge-bracket-/)).toHaveLength(0);
-    expect(collectByName(goal.group, /^goal-frame-fastener-bolt-/)).toHaveLength(0);
-    expect(collectByName(goal.group, /^goal-frame-crossbar-sleeve-/)).toHaveLength(0);
-    expect(collectByName(goal.group, /^goal-net-rope-tensioner-/)).toHaveLength(0);
-    expect(collectByName(goal.group, /^goal-frame-ground-shadow-pad-/)).toHaveLength(0);
-  });
-
-  it("registers woven net details as a reusable reactive asset layer", () => {
-    const goal = createGoalAndNet();
-
-    expect(goal.group.userData.dynamicNetDetailSystem).toBe("reactive-woven-net-detail-kit");
-    expect(goal.dynamicNetDetails).toHaveLength(4);
-    expect(goal.dynamicNetDetails.some((detail) => detail.name === "goal-net-continuous-pocket-shell")).toBe(true);
-    expect(goal.dynamicNetDetails.some((detail) => detail.name.startsWith("goal-net-side-cheek-lace-"))).toBe(false);
-    expect(goal.dynamicNetDetails.some((detail) => detail.name === "goal-net-panel-left")).toBe(true);
-    expect(goal.dynamicNetDetails.some((detail) => detail.name === "goal-net-panel-top")).toBe(true);
-    expect(
-      goal.dynamicNetDetails
-        .filter((detail) => detail.object.userData.goalNetPanel)
-        .every((detail) => detail.anchoredPanel),
-    ).toBe(true);
-    expect(goal.dynamicNetDetails.some((detail) => detail.name.startsWith("goal-net-matchday-edge-lace-"))).toBe(false);
-    expect(goal.dynamicNetDetails.every((detail) => detail.object.userData.dynamicNetDetailSystem)).toBe(true);
-  });
-
-  it("adds goalmouth contact shadows and a shaped pocket so the goal has readable space", () => {
-    const goal = createGoalAndNet();
-
-    expect(goal.group.userData.depthReadabilitySystem).toBe("goal-net-depth-contact-shadow-kit");
-    expect(collectByName(goal.group, /^goal-frame-contact-shadow-/).length).toBeGreaterThanOrEqual(3);
-    expect(collectByName(goal.group, /^goal-net-continuous-pocket-shell$/)).toHaveLength(1);
-    expect(collectByName(goal.group, /^goal-frame-return-rear-base-rail$/)).toHaveLength(1);
-  });
-
   it("adds close-range glove protection ridges and ball surface storytelling details", () => {
     const glove = createGloveMesh("left");
     const ballTexture = createFootballTexture();
@@ -975,9 +728,8 @@ describe("procedural 3D assets", () => {
     expect(ballTexture.userData.valveSystem).toBe("painted-rubber-air-valve");
   });
 
-  it("keeps match-use wear off the field while preserving goal and launcher wear", () => {
+  it("keeps match-use wear off the field while preserving launcher wear", () => {
     const field = createFieldGroup();
-    const goal = createGoalAndNet();
     const launcher = createShooterModel();
 
     const shotLaneCompression = collectByName(field, /^field-shot-lane-compression-/);
@@ -988,10 +740,6 @@ describe("procedural 3D assets", () => {
     expect(keeperStanceScuffs).toHaveLength(0);
     expect(bootScuffs).toHaveLength(0);
 
-    expect(goal.group.userData.matchUseDetailSystem).toBe("clean-match-goal-no-decorative-wear");
-    expect(collectByName(goal.group, /^goal-frame-ball-mark-/)).toHaveLength(0);
-    expect(collectByName(goal.group, /^goal-net-bottom-soil-smudge-/)).toHaveLength(0);
-    expect(collectByName(goal.group, /^goal-net-peg-shadow-/)).toHaveLength(0);
 
     expect(launcher.group.userData.matchUseDetailSystem).toBe("clean-launcher-contact-shadow-layer");
     expect(collectByName(launcher.group, /^launcher-wheel-tread-shadow-/)).toHaveLength(2);
@@ -1001,24 +749,15 @@ describe("procedural 3D assets", () => {
 
   it("uses reusable rounded-box geometry on near-field props instead of hard prototype cubes", () => {
     const field = createFieldGroup();
-    const goal = createGoalAndNet();
     const launcher = createShooterModel();
 
     expect(field.userData.geometryPolishSystem).toBe("three-rounded-box-beveled-prop-kit");
-    expect(goal.group.userData.geometryPolishSystem).toBe("three-rounded-box-beveled-prop-kit");
     expect(launcher.group.userData.geometryPolishSystem).toBe("three-rounded-box-beveled-prop-kit");
 
     const roundedFieldProps = [
       ...collectByName(field, /^training-lane-launcher-service-pad$/),
       ...collectByName(field, /^training-lane-ball-rack-base$/),
       ...collectByName(field, /^training-lane-control-cabinet$/),
-    ];
-    const roundedGoalProps = [
-      ...collectByName(goal.group, /^goal-brand-trim-/),
-      ...collectByName(goal.group, /^goal-frame-crossbar-sleeve-/),
-      ...collectByName(goal.group, /^goal-frame-ground-foot-pad-/),
-      ...collectByName(goal.group, /^goal-net-rope-tensioner-/),
-      ...collectByName(goal.group, /^goal-depth-hinge-bracket-/),
     ];
     const roundedLauncherProps = [
       ...collectByName(launcher.group, /^launcher-body$/),
@@ -1028,8 +767,7 @@ describe("procedural 3D assets", () => {
       ...collectByName(launcher.group, /^launcher-kick-pad$/),
     ];
 
-    const allRoundedProps = [...roundedFieldProps, ...roundedGoalProps, ...roundedLauncherProps];
-    expect(roundedGoalProps).toHaveLength(0);
+    const allRoundedProps = [...roundedFieldProps, ...roundedLauncherProps];
     expect(roundedFieldProps).toHaveLength(3);
     expect(roundedLauncherProps).toHaveLength(5);
     expect(allRoundedProps.every((prop) => prop.geometry?.type === "RoundedBoxGeometry")).toBe(true);

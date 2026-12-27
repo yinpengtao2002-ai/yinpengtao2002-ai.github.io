@@ -194,7 +194,8 @@ function getGoalLineCrossing(previousPosition, position, lineZ = RAPIER_GOAL.net
 
 function isWholeBallInsideGoalMouth(point, radius) {
   var margin = Math.max(0.06, radius * 0.9);
-  return Math.abs(point.x) <= RAPIER_GOAL.halfWidth - margin && point.y >= margin && point.y <= RAPIER_GOAL.height - margin;
+  // Bouncing on the line it can be pressed a little into the turf: still in.
+  return Math.abs(point.x) <= RAPIER_GOAL.halfWidth - margin && point.y >= 0 && point.y <= RAPIER_GOAL.height - margin;
 }
 
 function getVisualPocketContact(previousPosition, ballPosition, gloveTarget, ballRadius) {
@@ -613,13 +614,14 @@ class RapierGoalkeeperWorld {
       // post and goal-line contacts on the original competitive solver settings.
       this.ballBody.setSoftCcdPrediction(this.ballRadius * .8);
     }
+    if (wasGoal) this.bounceOffTurf(previousVelocity);
     this.resolveNetContact(previousPosition || this.previousBallPosition, dt);
     this.resolveBoardContact(previousPosition || this.previousBallPosition, previousVelocity);
     this.previousBallPosition = vector(this.ballBody.translation());
   }
 
   resolveBoardContact(previousPosition, previousVelocity) {
-    if (!previousPosition || this.outcome === "goal") return;
+    if (!previousPosition || this.outcome === "goal" || this.netContact?.inside) return;
     const position = vector(this.ballBody.translation());
     if (position.z < 5 && position.z > -90 && Math.abs(position.x) < 20) return;
     const net = stopBehindNet(previousPosition, position, this.ballBody.linvel(), this.ballRadius);
@@ -635,8 +637,17 @@ class RapierGoalkeeperWorld {
     });
   }
 
+  // The predicted contact above can swallow a bounce whole, depending on where
+  // in the tick it falls. Dropping out of the net, the ball always gets one.
+  bounceOffTurf(before) {
+    const velocity = this.ballBody.linvel();
+    if (before.y > -0.6 || this.ballBody.translation().y > this.ballRadius + 0.02) return;
+    if (velocity.y < before.y * 0.9 || velocity.y > -before.y * 0.45) return;
+    this.ballBody.setLinvel({ x: velocity.x, y: -before.y * 0.45, z: velocity.z }, true);
+  }
+
   resolveNetContact(previousPosition, dt) {
-    if (!this.ballBody || (this.outcome !== "goal" && this.outcome !== "saved")) return;
+    if (!this.ballBody || (!["goal", "saved", "missed"].includes(this.outcome))) return;
     var result = resolveGoalNetCollision(
       {
         previousPosition,
@@ -646,7 +657,6 @@ class RapierGoalkeeperWorld {
         radius: this.ballRadius,
         netContact: this.netContact,
         sourceContact: this.lastContact,
-        trapInsideGoal: this.outcome === "goal",
       },
       dt,
     );
