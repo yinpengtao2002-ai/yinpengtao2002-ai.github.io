@@ -65,8 +65,14 @@ test("retired finance models send old links to the model library", async ({ requ
   }
 });
 
+test("the retired word cards send old links to tools and thinking", async ({ request }) => {
+  const response = await request.get("/tools/study-cards/");
+  expect(response.status()).toBe(200);
+  expect(new URL(response.url()).pathname).toBe("/thinking-lab/");
+});
+
 test("retired pages are gone", async ({ request }) => {
-  for (const path of ["/Lucas/", "/finance/chart-candidates-demo/", "/api/lucas/stock-decision/", "/api/private-tool-access/", "/api/tools/finance-ai-assistant/"]) {
+  for (const path of ["/Lucas/", "/finance/chart-candidates-demo/", "/api/lucas/stock-decision/", "/api/private-tool-access/", "/api/tools/finance-ai-assistant/", "/api/tools/study-cards/"]) {
     expect((await request.get(path)).status(), path).toBe(404);
   }
 });

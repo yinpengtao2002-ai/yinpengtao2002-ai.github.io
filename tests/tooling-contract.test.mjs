@@ -228,14 +228,11 @@ test("interactive viewport media queries use named breakpoint constants", async 
   const breakpoints = await readRequiredProjectFile("../src/lib/responsive/breakpoints.ts");
   const viewportHook = await readRequiredProjectFile("../src/lib/useLowMotionMode.ts");
   const mouseTrail = await readRequiredProjectFile("../src/components/ui/MouseTrail.tsx");
-  const studyCardsTool = await readRequiredProjectFile("../src/app/tools/study-cards/StudyCardsTool.tsx");
 
   assert.match(breakpoints, /SITE_MOBILE_BREAKPOINT_PX\s*=\s*768/);
   assert.match(breakpoints, /SITE_MOBILE_QUERY/);
   assert.match(breakpoints, /TOUCH_POINTER_QUERY/);
   assert.match(breakpoints, /TOUCH_OR_MOBILE_QUERY/);
-  assert.match(breakpoints, /STUDY_CARDS_MOBILE_PRACTICE_QUERY/);
-  assert.match(breakpoints, /STUDY_CARDS_RESULT_PORTRAIT_QUERY/);
 
   assert.match(viewportHook, /TOUCH_OR_MOBILE_QUERY/);
   assert.doesNotMatch(viewportHook, /MOBILE_LIKE_QUERY/);
@@ -243,10 +240,6 @@ test("interactive viewport media queries use named breakpoint constants", async 
 
   assert.match(mouseTrail, /TOUCH_POINTER_QUERY/);
   assert.doesNotMatch(mouseTrail, /matchMedia\("\(pointer: coarse\), \(hover: none\)"\)/);
-
-  assert.match(studyCardsTool, /STUDY_CARDS_MOBILE_PRACTICE_QUERY/);
-  assert.match(studyCardsTool, /STUDY_CARDS_RESULT_PORTRAIT_QUERY/);
-  assert.doesNotMatch(studyCardsTool, /matchMedia\("\(max-width:\s*(?:760|900)px\)/);
 });
 
 test("spreadsheet parser uses the patched SheetJS npm alias and matching browser asset", () => {

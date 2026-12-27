@@ -13,18 +13,6 @@ export const subtitleWorkbenchContent: ContentItem = {
   source: "hosted-tool",
 };
 
-export const studyCardsContent: ContentItem = {
-  id: 9002,
-  slug: "study-cards",
-  title: "AI 单词卡",
-  description: "把英文文章或单词清单转换成可以逐张背诵的单词卡。",
-  date: "2026-06-02",
-  category: "工具",
-  href: "/tools/study-cards",
-  content: "",
-  source: "hosted-tool",
-};
-
 export const goalkeeperLandscapeContent: ContentItem = {
   id: 9003,
   slug: "goalkeeper-landscape",
@@ -42,7 +30,6 @@ export const goalkeeperLandscapeContent: ContentItem = {
  * so a new public tool needs one entry here (plus a route chrome rule if it is full-screen).
  */
 export const hostedToolContent: ContentItem[] = [
-  studyCardsContent,
   subtitleWorkbenchContent,
   goalkeeperLandscapeContent,
 ];

@@ -96,14 +96,8 @@ Current models:
 ## AI Configuration
 
 - The site AI assistant (floating button, `ChatWidget`, `/api/chat`) was removed at the user's request; do not bring it back unless asked. `git log -- src/components/ChatWidget.tsx` finds the last version.
-- `/api/tools/study-cards` is the only AI feature left and reads `src/lib/ai/providers.ts`. Chat-completions requests are shaped once by `providerRequestInit` in `src/lib/ai/callProvider.ts`; answers use `callFirstConfiguredProvider`.
-- The primary provider is GPT (`gpt-5.5`) through `AI_PRIMARY_API_KEY`, `AI_PRIMARY_API_URL`, and optional `AI_PRIMARY_MODEL`; the default URL is `https://api.dstopology.com`, normalized to `/v1/chat/completions`.
-- DeepSeek (`deepseek-v4-pro`) stays as the fallback model and requires its own `DEEPSEEK_API_KEY`; it uses `DEEPSEEK_API_URL`, defaulting to `https://api.deepseek.com/chat/completions`.
-- Provider order defaults to `primary,deepseek` and can be overridden explicitly with `AI_PROVIDER_ORDER`.
-- Production public AI routes use Upstash when `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN` are configured, but fall back to process memory limiting when they are missing or temporarily unavailable. Strict access-code routes can set `requirePersistentBackend: true` and still fail closed.
-- Do not hard-code real AI secrets in the repo. Configure production keys in Vercel environment variables.
-- Do not reintroduce the old generic fallback variables (`CHAT_API_URL` / `CHAT_API_KEY`); that key path is deprecated.
-- On 2026-04-28, `z-ai/glm-5.1` and `z-ai/glm5` timed out through 8848AI, so do not restore them as defaults without retesting.
+- AI 单词卡 (`/tools/study-cards`, its two API routes, `src/lib/ai/` and the rate limiter) was the last AI feature. It was removed on 2026-12-27 at the user's request; the old URL redirects to `/thinking-lab/`. The site now has no API routes and needs no AI keys. `git log -- src/app/tools/study-cards` finds the last version.
+- Do not hard-code real secrets in the repo. Configure production keys in Vercel environment variables.
 
 ## Markdown Inventory
 

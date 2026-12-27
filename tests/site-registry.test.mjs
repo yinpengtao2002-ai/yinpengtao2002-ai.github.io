@@ -56,10 +56,6 @@ test("full-screen finance workbenches swap site navigation and decorations for t
   }
 });
 
-test("study cards hide the site navigation", () => {
-  assert.deepEqual(chromeOf("/tools/study-cards/"), { navigation: false, decorations: false });
-});
-
 test("immersive apps own the whole viewport", () => {
   for (const pathname of ["/tools/goalkeeper-landscape/", "/tools/subtitle-workbench/"]) {
     assert.deepEqual(chromeOf(pathname), HIDDEN, pathname);

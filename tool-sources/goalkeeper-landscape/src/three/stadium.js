@@ -801,14 +801,13 @@ const BC = ["BC 经济性分析", "净收入 · 毛利 · EBIT", "bars"];
 const UNIT = ["单车归因", "结构效应 · 费率效应", "steps"];
 const CHARTS = ["图表制作工具", "柱状图 · 条形排名 · 气泡图", "bubbles"];
 const BUDGET = ["部门预算看板", "验收预算 · 实绩", "ring"];
-const CARDS = ["AI 单词卡", "STUDY CARDS", "cards"];
 const SUBTITLES = ["字幕工作台", "SUBTITLE WORKBENCH", "lines"];
 const MODELS = ["财务模型", "FINANCE MODELS", "steps"];
 const GAME = ["守门小游戏", "PENALTY SHOOTOUT", "glove"];
 const BOARD_PAGES = [
   // [background, text, mark, panel]
   [[NAVY, CREAM, YELLOW, NAME], [CREAM, INK, RED, BC], [RED, CREAM, YELLOW, SITE], [YELLOW, INK, NAVY, UNIT], [GREEN, CREAM, YELLOW, CHARTS]],
-  [[CREAM, INK, GREEN, BUDGET], [RED, CREAM, YELLOW, CARDS], [INK, CREAM, YELLOW, SITE], [SKY, INK, NAVY, SUBTITLES], [NAVY, CREAM, SKY, MODELS]],
+  [[CREAM, INK, GREEN, BUDGET], [RED, CREAM, YELLOW, GAME], [INK, CREAM, YELLOW, SITE], [SKY, INK, NAVY, SUBTITLES], [NAVY, CREAM, SKY, MODELS]],
   [[YELLOW, INK, RED, BC], [NAVY, CREAM, YELLOW, GAME], [CREAM, INK, NAVY, NAME], [GREEN, CREAM, YELLOW, UNIT], [RED, CREAM, CREAM, CHARTS]],
   [[INK, CREAM, RED, SITE], [SKY, INK, NAVY, BC], [YELLOW, INK, GREEN, BUDGET], [NAVY, CREAM, RED, UNIT], [CREAM, INK, RED, NAME]],
 ];
@@ -847,11 +846,6 @@ const BOARD_MARKS = {
     ctx.beginPath();
     ctx.arc(0, 0, 19, -Math.PI / 2, Math.PI * 1.05);
     ctx.stroke();
-  },
-  cards(ctx) {
-    ctx.lineWidth = 5;
-    ctx.strokeRect(-24, -20, 32, 38);
-    ctx.fillRect(-10, -10, 34, 36);
   },
   lines(ctx) {
     ctx.fillRect(-26, -18, 52, 9);

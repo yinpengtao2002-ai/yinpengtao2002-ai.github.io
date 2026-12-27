@@ -53,11 +53,6 @@ export const ROUTE_CHROME_RULES: readonly RouteChromeRule[] = Object.freeze([
         chrome: { navigation: false, decorations: false },
     },
     {
-        name: "study-cards",
-        prefixes: ["/tools/study-cards"],
-        chrome: { navigation: false, decorations: false },
-    },
-    {
         // Immersive apps own the whole viewport.
         name: "immersive-app",
         prefixes: ["/tools/goalkeeper-landscape", "/tools/subtitle-workbench"],

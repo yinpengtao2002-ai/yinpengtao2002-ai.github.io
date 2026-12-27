@@ -7,7 +7,7 @@ test("home backup list states subtitle access and the tools list stays visible",
   await expect(page.getByRole("listitem").filter({ hasText: "字幕工作台" })).toContainText("需工作区密码");
   await page.goto(`/thinking-lab/?category=${encodeURIComponent("工具")}`);
   const tools = page.getByRole("complementary", { name: "快捷工具" });
-  await expect(tools.getByRole("link")).toHaveCount(3);
+  await expect(tools.getByRole("link")).toHaveCount(2);
   for (const link of await tools.getByRole("link").all()) {
     await expect(link).toBeInViewport({ ratio: 0.9 });
   }
@@ -20,7 +20,7 @@ test.describe("server-rendered directory", () => {
   test("tools and articles are readable and categories navigate without scripts", async ({ page }) => {
     await page.goto("/thinking-lab/");
     await expect(page.getByRole("heading", { name: "工具与思考" })).toBeVisible();
-    await expect(page.getByRole("complementary", { name: "快捷工具" }).getByRole("link")).toHaveCount(3);
+    await expect(page.getByRole("complementary", { name: "快捷工具" }).getByRole("link")).toHaveCount(2);
     const reading = page.getByRole("region", { name: "思考内容" });
     const articles = reading.getByRole("article");
     const categories = await articles.locator(".thinking-article-type").allTextContents();

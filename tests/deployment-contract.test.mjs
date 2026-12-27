@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
+import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -18,26 +18,11 @@ test("Vercel is the only supported production build target", async () => {
   assert.doesNotMatch(readme, /npm run build:static|STATIC_EXPORT=true/);
 });
 
-test("AI environment documentation matches the server configuration", async () => {
+test("the site has no API routes left and documents no AI keys", async () => {
   const readme = await readFile(path.join(root, "README.md"), "utf8");
   const envExample = await readFile(path.join(root, ".env.example"), "utf8");
-  const documented = `${readme}\n${envExample}`;
-
-  for (const variable of [
-    "AI_PROVIDER_ORDER",
-    "AI_PRIMARY_API_KEY",
-    "AI_PRIMARY_API_URL",
-    "AI_PRIMARY_MODEL",
-    "DEEPSEEK_API_KEY",
-    "DEEPSEEK_API_URL",
-    "UPSTASH_REDIS_REST_URL",
-    "UPSTASH_REDIS_REST_TOKEN",
-  ]) {
-    assert.match(documented, new RegExp(`\\b${variable}\\b`), `${variable} must be documented`);
-  }
-
-  assert.doesNotMatch(readme, /CHAT_API_KEY|CHAT_API_URL|CHAT_MODEL(?:_FALLBACK)?/);
-  assert.doesNotMatch(envExample, /reuses the primary NewAPI connection/);
+  await assert.rejects(readdir(path.join(root, "src/app/api")), /ENOENT/);
+  assert.doesNotMatch(`${readme}\n${envExample}`, /CHAT_API_KEY|AI_PRIMARY|DEEPSEEK|UPSTASH/);
 });
 
 test("patched Next, Sharp and DOMPurify versions are pinned", async () => {

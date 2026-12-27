@@ -1,11 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
-import {
-  enforceRateLimit,
-  getRateLimitBackendStatus,
-  resetRateLimitForTests,
-} from "../src/lib/security/rate-limit.ts";
 
 async function readProjectFile(path) {
   return readFile(new URL(`../${path}`, import.meta.url), "utf8");
@@ -87,111 +82,9 @@ test("subtitle workbench no longer needs an external iframe exception", async ()
   assert.doesNotMatch(nextConfig, /source:\s*"\/tools\/subtitle-workbench\/:path\*"/);
 });
 
-test("AI-facing API routes apply abuse-control rate limits before provider calls", async () => {
-  const routeFiles = [
-    "src/app/api/tools/study-cards/route.ts",
-    "src/app/api/tools/study-cards/pronunciation/route.ts",
-  ];
-
-  for (const path of routeFiles) {
-    const source = await readProjectFile(path);
-    assert.match(source, /enforceRateLimit/, `${path} should call enforceRateLimit`);
-    assert.match(source, /await enforceRateLimit/, `${path} should await persistent rate limiting`);
-    assert.match(source, /rateLimitError/, `${path} should return a rate-limit response`);
-  }
-});
-
 test("legacy finance AI access endpoint is removed", async () => {
   await assert.rejects(
     () => readProjectFile("src/app/api/tools/finance-ai-assistant/access/route.ts"),
     /ENOENT/,
   );
-});
-
-test("rate limiter buckets requests by route and forwarded client IP", async () => {
-  resetRateLimitForTests();
-  const request = new Request("https://yinpengtao.cn/api/test", {
-    method: "POST",
-    headers: {
-      "x-forwarded-for": "203.0.113.10, 10.0.0.1",
-    },
-  });
-
-  assert.equal(await enforceRateLimit(request, { keyPrefix: "contract", limit: 2, windowMs: 60_000 }), null);
-  assert.equal(await enforceRateLimit(request, { keyPrefix: "contract", limit: 2, windowMs: 60_000 }), null);
-
-  const rejected = await enforceRateLimit(request, { keyPrefix: "contract", limit: 2, windowMs: 60_000 });
-  assert.ok(rejected);
-  assert.equal(rejected.status, 429);
-  assert.equal(rejected.headers.get("Retry-After"), "60");
-  assert.equal(rejected.headers.get("X-RateLimit-Limit"), "2");
-  assert.equal(rejected.headers.get("X-RateLimit-Remaining"), "0");
-
-  const payload = await rejected.json();
-  assert.equal(payload.errorCode, "rate_limited");
-  assert.equal(typeof payload.requestId, "string");
-  assert.equal(payload.retryAfter, 60);
-});
-
-test("public production rate limiting falls back to memory while strict gates can still require Upstash", async () => {
-  assert.deepEqual(getRateLimitBackendStatus({ NODE_ENV: "production" }), { mode: "memory" });
-  assert.deepEqual(getRateLimitBackendStatus({ NODE_ENV: "production" }, { requirePersistentBackend: true }), {
-    mode: "unavailable",
-    reason: "missing_upstash_configuration",
-  });
-  assert.deepEqual(getRateLimitBackendStatus({
-    NODE_ENV: "production",
-    UPSTASH_REDIS_REST_URL: "https://example.upstash.io",
-    UPSTASH_REDIS_REST_TOKEN: "token",
-  }), { mode: "upstash" });
-  assert.deepEqual(getRateLimitBackendStatus({ NODE_ENV: "test" }), { mode: "memory" });
-
-  const previousEnv = {
-    NODE_ENV: process.env.NODE_ENV,
-    UPSTASH_REDIS_REST_URL: process.env.UPSTASH_REDIS_REST_URL,
-    UPSTASH_REDIS_REST_TOKEN: process.env.UPSTASH_REDIS_REST_TOKEN,
-  };
-
-  try {
-    process.env.NODE_ENV = "production";
-    delete process.env.UPSTASH_REDIS_REST_URL;
-    delete process.env.UPSTASH_REDIS_REST_TOKEN;
-    resetRateLimitForTests();
-
-    const request = new Request("https://yinpengtao.cn/api/test", {
-      method: "POST",
-      headers: { "x-forwarded-for": "203.0.113.20" },
-    });
-
-    assert.equal(await enforceRateLimit(request, { keyPrefix: "public-contract", limit: 2, windowMs: 60_000 }), null);
-
-    const strictResponse = await enforceRateLimit(request, {
-      keyPrefix: "strict-contract",
-      limit: 2,
-      windowMs: 60_000,
-      requirePersistentBackend: true,
-    });
-    assert.ok(strictResponse);
-    assert.equal(strictResponse.status, 503);
-    assert.equal((await strictResponse.json()).errorCode, "rate_limit_unavailable");
-  } finally {
-    for (const [key, value] of Object.entries(previousEnv)) {
-      if (typeof value === "undefined") {
-        delete process.env[key];
-      } else {
-        process.env[key] = value;
-      }
-    }
-  }
-});
-
-test("rate limiter uses one Redis script for atomic increment and TTL", async () => {
-  const source = await readProjectFile("src/lib/security/rate-limit.ts");
-  assert.match(source, /UPSTASH_REDIS_REST_URL/);
-  assert.match(source, /UPSTASH_REDIS_REST_TOKEN/);
-  assert.match(source, /redis\.call\('INCR'/);
-  assert.match(source, /redis\.call\('PEXPIRE'/);
-  assert.match(source, /redis\.call\('PTTL'/);
-  assert.match(source, /requirePersistentBackend/);
-  assert.match(source, /missing_upstash_configuration/);
 });

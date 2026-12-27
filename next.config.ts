@@ -200,6 +200,7 @@ const nextConfig: NextConfig = {
         permanent: true,
       },
       ...RETIRED_FINANCE_PATHS.map((source) => ({ source, destination: "/finance/", permanent: true })),
+      { source: "/tools/study-cards", destination: "/thinking-lab/", permanent: true },
       { source: "/video", destination: "/vedio/", permanent: false },
       {
         source: "/tools/goalkeeper-landscape-lab",

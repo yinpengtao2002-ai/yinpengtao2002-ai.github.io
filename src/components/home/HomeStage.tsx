@@ -20,7 +20,6 @@ const LINKEDIN_URL = "https://www.linkedin.com/in/lucasyin2002/";
 const MORE_LINKS: Array<{ label: string; href: string; external?: boolean; note?: string }> = [
   { label: "全部文章", href: "/thinking-lab" },
   { label: "全部模型", href: "/finance" },
-  { label: "AI 单词卡", href: "/tools/study-cards" },
   { label: "字幕工作台", href: "/tools/subtitle-workbench", external: true, note: "需工作区密码" },
   { label: "部门预算看板", href: "/design/", external: true },
 ];

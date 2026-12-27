@@ -2,7 +2,7 @@
 
 这是 Lucas Yin 的个人网站工程，内容包括个人首页、AI 工作流、财务模型和工具，以及日常随笔。
 
-Vercel 是唯一受支持的生产目标，负责页面、API、安全 Header、重定向。GitHub Pages 是遗留发布面；本仓库不再生成或维护静态导出产物，现有外部 Pages 设置需由仓库管理员另行关闭。
+Vercel 是唯一受支持的生产目标，负责页面、安全 Header、重定向。GitHub Pages 是遗留发布面；本仓库不再生成或维护静态导出产物，现有外部 Pages 设置需由仓库管理员另行关闭。
 
 分层、各类数据的单一来源，以及新增模型、工具或接口时要改哪些地方，见 [docs/architecture.md](docs/architecture.md)。
 
@@ -66,7 +66,7 @@ src/lib/data/generated/content.ts
 
 ## 环境变量
 
-这些变量通常放在 Vercel 的项目环境变量里。公开 AI 接口在缺少 Upstash 时使用实例内限流。
+这些变量通常放在 Vercel 的项目环境变量里。
 
 本地调试时可以复制 `.env.example`：
 
@@ -83,26 +83,6 @@ NOTION_FINANCE_DATABASE_ID
 ```
 
 每个数据库只有一个数据源时，脚本会自动选取。一个数据库包含多个数据源时，可用 `NOTION_AI_DATA_SOURCE_ID` 或 `NOTION_FINANCE_DATA_SOURCE_ID` 指定对应的数据源。配置了同步的栏目若拉取失败，构建会返回错误，并保留上次生成的文件。
-
-AI Provider：
-
-```text
-AI_PROVIDER_ORDER
-AI_PRIMARY_API_KEY
-AI_PRIMARY_API_URL
-AI_PRIMARY_MODEL
-AI_PRIMARY_TTS_MODEL
-AI_PRIMARY_TTS_VOICE
-DEEPSEEK_API_KEY
-DEEPSEEK_API_URL
-```
-
-生产限流：
-
-```text
-UPSTASH_REDIS_REST_URL
-UPSTASH_REDIS_REST_TOKEN
-```
 
 ## 单车指标变动归因模型
 
@@ -136,4 +116,3 @@ npm run build:vercel
 - 如果 `npm run build` 触发内容生成，但本地没有 Notion 密钥，脚本会保留已有 Notion 内容。
 - 如果要发布最新 Notion 文章，请确保部署平台设置了 Notion 相关环境变量。
 - 如果只想检查网站能不能正常打包，优先运行 `npm run build:vercel`。
-- 生产发布前确认 Upstash 的两个变量已经在 Vercel Production 环境配置。

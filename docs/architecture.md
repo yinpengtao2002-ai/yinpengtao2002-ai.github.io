@@ -11,28 +11,24 @@
 │   └─ PageTransition：路由进入动画，包着各页面
 ├─ 页面（src/app/**/page.tsx，默认是 Server Component）
 │   ├─ 内容页：首页、财务模型库、工具与思考、文章阅读
-│   └─ 全屏工具：单车归因、单词卡、守门游戏
+│   └─ 全屏工具：单车归因、守门游戏
 └─ 嵌入式工具：public/ 下的静态应用（单车归因 iframe、/checkmi/、/design/、/charts/）
 
-服务端（Vercel Functions，Node.js 运行时）
-├─ src/app/api/**/route.ts：只做传输——限流、校验、鉴权、组装响应
-└─ src/lib/**：业务逻辑——AI provider 层、安全、内容数据
+src/lib/**：内容数据、站点配置、模型清单
 ```
 
-没有 Proxy（原 Middleware），目前也没有需要鉴权的接口。以后加的话，在 Route Handler 内部自己校验。
+没有 Proxy（原 Middleware），也没有 API 接口：最后一个（AI 单词卡）2026-12-27 随工具一起删了。以后再加接口，限流和校验写在 Route Handler 内部。
 
 ## 单一事实来源
 
 | 事实 | 唯一来源 | 由它派生 |
 | --- | --- | --- |
-| 生产域名 | `src/lib/site/config.ts`（`SITE_URL` / `siteUrl()`） | metadataBase、站点地图、文章 OG 地址、单词卡本地开发代理 |
+| 生产域名 | `src/lib/site/config.ts`（`SITE_URL` / `siteUrl()`） | metadataBase、站点地图、文章 OG 地址 |
 | 路由外壳（导航 / 装饰效果） | `src/lib/site/route-chrome.ts` | `ClientShell`、`SiteNavigation` |
 | 财务模型 | `src/lib/finance/model-registry.json` | 模型库卡片、生成内容、站点地图 |
-| 托管工具（单词卡、字幕工作台、守门游戏） | `src/lib/data/thinkingLabContent.ts` 的 `hostedToolContent` | 工具与思考列表、站点地图 |
+| 托管工具（字幕工作台、守门游戏） | `src/lib/data/thinkingLabContent.ts` 的 `hostedToolContent` | 工具与思考列表、站点地图 |
 | 文章 | Notion → `scripts/generate-content.js` → `src/lib/data/generated/content.ts` | 文章路由、站点地图 |
 | 联系方式 | `src/lib/config/site.ts` | 首页联系区 |
-| AI provider 配置 | `src/lib/ai/providers.ts` | 所有 AI 接口 |
-| chat completions 请求格式 | `src/lib/ai/callProvider.ts` 的 `providerRequestInit` | `callFirstConfiguredProvider` |
 
 新增内容时，优先往这些来源里加一条，而不是在页面或组件里再手写一份列表。
 
@@ -50,28 +46,23 @@
 2. `hostedToolContent` 加一条（会进入工具与思考列表和站点地图）。
 3. 全屏或沉浸式工具在 `route-chrome.ts` 里加一条规则。
 
-**AI 接口**
-1. provider 配置只从 `getChatProviders()` / `getSpeechProvider()` 取。
-2. 调用用 `callFirstConfiguredProvider`。
-3. 路由里先 `await enforceRateLimit`，再校验请求体，最后才调用 provider；在 `vercel.json` 打开 `supportsCancellation`，并把 `req.signal` 传下去。
-
 ## 约定
 
-- **能被 `node --test` 直接导入**：`src/lib` 里的业务模块和 API 路由用相对路径加 `.ts` 后缀互相导入，JSON 用 `with { type: "json" }`，类型导入写 `import type`。这样测试可以直接调用真实代码，不必读源码文本。
+- **能被 `node --test` 直接导入**：`src/lib` 里的业务模块用相对路径加 `.ts` 后缀互相导入，JSON 用 `with { type: "json" }`，类型导入写 `import type`。这样测试可以直接调用真实代码，不必读源码文本。
 - **路由外壳规则**按顺序匹配，第一条命中的生效：`exact` 只匹配一个页面（首页用它换成自己的导航）；`prefixes` 是原始路径前缀，所以以某个前缀开头的相邻路由也会命中；`below` 只匹配某个栏目下的子页面，不匹配栏目首页。
 
 ## 测试策略
 
-- **优先写行为测试**：导入真实模块，调用 `getRouteChrome()`、`sitemap()`，或者用模拟的 `fetch` 调用 Route Handler 的 `POST`/`GET`。例子见 `tests/site-registry.test.mjs`、`tests/ai-provider-call-contract.test.mjs`。
+- **优先写行为测试**：导入真实模块，调用 `getRouteChrome()`、`sitemap()`。例子见 `tests/site-registry.test.mjs`。
 - **源码文本测试只用于无法运行的约束**，比如 CSS token、文案、依赖版本。它们锁住的是写法而不是行为，重构时要连同测试一起改，所以不要再为能运行的逻辑新增这类测试。
 - `npm run check` 是完整门禁：lint、类型检查、单测和守门游戏测试、依赖审计、守门游戏构建、生产构建、函数包体积检查、Playwright 端到端测试，最后 `git diff --exit-code` 确认构建没有改动已提交的文件。
 
 ## 已知技术债与路线图
 
-第一阶段（本次）：路由外壳注册表、统一站点地址、注册表驱动聊天卡片、移除 middleware、AI 流式层下沉到 `src/lib/ai/`。
+第一阶段（本次）：路由外壳注册表、统一站点地址、注册表驱动聊天卡片、移除 middleware。
 
 第二阶段：
-- 拆分 `src/app/globals.css`（约 3800 行）：单词卡、文章阅读的样式移到各自路由，让每个页面只下载自己用到的样式。拆分时需要逐页截图对比，因为样式顺序会变。
+- 拆分 `src/app/globals.css`（约 1600 行）：文章阅读的样式移到自己的路由，让每个页面只下载自己用到的样式。拆分时需要逐页截图对比，因为样式顺序会变。
 - `/thinking-lab` 目前因为读取 `searchParams` 而每次请求都要服务端渲染；改成静态页面，在客户端读取分类筛选。
 - 内容生成改为输出 JSON，不再用手写的括号解析器回读上一次生成的 TS 文件；slug 覆盖表从脚本里移到数据文件。
 - 统一嵌入式工具的接入方式：静态 iframe、Vite 构建产物、外部同步产物和正则打包的 HTML 现在各有一套版本号和缓存处理。

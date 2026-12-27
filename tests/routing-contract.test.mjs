@@ -106,7 +106,6 @@ test("thinking lab is a compact two-column index with article chips and quick to
   assert.match(thinkingClient, /thinking-index-shell/);
   assert.match(thinkingClient, /thinking-filter-chips/);
   assert.match(thinkingClient, /快捷工具/);
-  assert.match(thinkingClient, /英文文章 → 单词卡/);
   assert.match(thinkingClient, /视频\/音频 → 字幕总结/);
   assert.doesNotMatch(thinkingClient, /thinking-tool-detail/);
   assert.doesNotMatch(thinkingClient, />适合</);
@@ -143,7 +142,7 @@ test("goalkeeper landscape game is exposed as a thinking lab tool", async () => 
     new URL("../public/tools/goalkeeper-landscape/manifest.webmanifest", import.meta.url),
     "utf8"
   ));
-  const gameScriptPath = new URL("../public/tools/goalkeeper-landscape/assets/index-CFyVihf3.js", import.meta.url);
+  const gameScriptPath = new URL("../public/tools/goalkeeper-landscape/assets/index-Cs_Sz8Jj.js", import.meta.url);
   const gameScript = await stat(gameScriptPath);
   const gameScriptSource = await readFile(gameScriptPath, "utf8");
   const gameStylePath = new URL("../public/tools/goalkeeper-landscape/assets/index-BW7Th9dj.css", import.meta.url);
@@ -165,7 +164,7 @@ test("goalkeeper landscape game is exposed as a thinking lab tool", async () => 
   assert.match(goalkeeperPage, /GOALKEEPER_SCRIPT_SRC/);
   assert.match(goalkeeperPage, /GOALKEEPER_STYLESHEET_HREF/);
   assert.match(goalkeeperPage, /manifest:\s*"\/tools\/goalkeeper-landscape\/manifest\.webmanifest"/);
-  assert.match(goalkeeperRuntime, /index-CFyVihf3\.js/);
+  assert.match(goalkeeperRuntime, /index-Cs_Sz8Jj\.js/);
   assert.match(goalkeeperRuntime, /goalkeeperRuntime/);
   assert.match(goalkeeperRuntime, /dispose\?\.\(\)/);
   assert.match(goalkeeperRuntime, /goalkeeperActiveMountId/);
@@ -237,7 +236,7 @@ test("goalkeeper landscape game is exposed as a thinking lab tool", async () => 
   assert.match(thinkingClient, /横屏守门挑战/);
   assert.deepEqual({ ...getRouteChrome("/tools/goalkeeper-landscape/") }, { navigation: false, decorations: false });
   assert.ok(sitemapUrls.includes(sitePageUrl("/tools/goalkeeper-landscape")));
-  assert.match(gameIndex, /\/tools\/goalkeeper-landscape\/assets\/index-CFyVihf3\.js/);
+  assert.match(gameIndex, /\/tools\/goalkeeper-landscape\/assets\/index-Cs_Sz8Jj\.js/);
   assert.match(gameIndex, /\/tools\/goalkeeper-landscape\/assets\/index-BW7Th9dj\.css/);
   assert.match(gameIndex, /\/tools\/goalkeeper-landscape\/manifest\.webmanifest/);
   assert.equal(gameManifest.display, "fullscreen");
