@@ -8,7 +8,7 @@ test("goalkeeper starts when opened from the thinking lab", async ({ page }) => 
   });
 
   await page.goto("/thinking-lab/");
-  await page.locator('a[href="/tools/goalkeeper-landscape/"]').click();
+  await page.locator('li > a[href="/tools/goalkeeper-landscape/"]').click();
   await page.waitForURL("**/tools/goalkeeper-landscape/");
   await expect.poll(
     () => page.evaluate(() => Boolean(Reflect.get(window, "goalkeeperRuntime"))),
@@ -32,11 +32,15 @@ for (const { href, heading } of [
     });
 
     await page.goto("/finance/");
-    await expect(page.locator(".finance-model-card")).toHaveCount(4);
+    await expect(page.getByRole("listitem")).toHaveCount(4);
     await page.waitForLoadState("networkidle");
     expect(early, "the library must not prefetch the standalone document").toEqual([]);
 
-    await page.locator(`a[href="${href}"]`).click();
+    // 第一下换到它，第二下打开
+    const name = page.locator(`li > a[href="${href}"]`);
+    await name.click();
+    await expect(name).toHaveAttribute("aria-current", "true");
+    await name.click();
     await page.waitForURL(`**${href}`);
     await expect(page).toHaveTitle(heading);
     await expect(page.locator("body")).toContainText(/示例数据|模拟数据/);
@@ -48,7 +52,7 @@ test("unit attribution renders its sample chart from the model library", async (
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
   await page.goto("/finance/");
-  await page.locator('a[href="/finance/margin-analysis/"]').click();
+  await page.locator('li > a[href="/finance/margin-analysis/"]').click();
   await page.waitForURL("**/finance/margin-analysis/");
   await expect(page.frameLocator("iframe").locator("#chart .total").first()).toBeVisible({ timeout: 30_000 });
   expect(errors).toEqual([]);

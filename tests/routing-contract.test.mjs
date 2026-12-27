@@ -5,7 +5,6 @@ import { readFile, stat } from "node:fs/promises";
 const nextConfig = await readFile(new URL("../next.config.ts", import.meta.url), "utf8");
 const sitemap = await readFile(new URL("../src/app/sitemap.ts", import.meta.url), "utf8");
 const globals = await readFile(new URL("../src/app/globals.css", import.meta.url), "utf8");
-const thinkingClient = await readFile(new URL("../src/components/thinking/ThinkingLabIndex.tsx", import.meta.url), "utf8");
 const thinkingLabContent = await readFile(new URL("../src/lib/data/thinkingLabContent.ts", import.meta.url), "utf8");
 const subtitleWorkbenchPage = await readFile(
   new URL("../src/app/tools/subtitle-workbench/page.tsx", import.meta.url),
@@ -64,8 +63,7 @@ test("subtitle workbench route opens the hosted app directly instead of embeddin
   assert.equal(sitemapUrls.includes(sitePageUrl("/tools/subtitle-workbench")), false);
   assert.match(thinkingLabContent, /href:\s*"\/tools\/subtitle-workbench"/);
   assert.match(thinkingLabContent, /title:\s*"视频字幕与总结工作台"/);
-  assert.doesNotMatch(thinkingClient, /thinking-tool-entry/);
-  assert.deepEqual({ ...getRouteChrome("/tools/subtitle-workbench/") }, { navigation: false, decorations: false });
+  assert.deepEqual({ ...getRouteChrome("/tools/subtitle-workbench/") }, { decorations: false, transition: true });
 });
 
 test("margin analysis iframe carries a static asset version", () => {
@@ -74,55 +72,6 @@ test("margin analysis iframe carries a static asset version", () => {
     marginAnalysisPage,
     /src=\{`\/tools\/margin-analysis\/index\.html\?v=\$\{MARGIN_ANALYSIS_TOOL_VERSION\}`\}/
   );
-});
-
-test("thinking lab separates usable tools from reading content", () => {
-  assert.match(thinkingClient, /thinking-main-grid/);
-  assert.match(thinkingClient, /thinking-content-panel/);
-  assert.match(thinkingClient, /thinking-tools-panel/);
-  assert.match(thinkingClient, /toolItems/);
-  assert.match(thinkingClient, /contentItems/);
-  assert.match(thinkingClient, /打开工具/);
-  assert.match(thinkingClient, /阅读/);
-  assert.match(thinkingClient, /thinking-tool-card/);
-  assert.match(thinkingClient, /thinking-article-card/);
-  assert.doesNotMatch(thinkingClient, /style=\{\{/);
-  assert.match(globals, /\.thinking-main-grid\s*\{/);
-  assert.match(globals, /\.thinking-content-panel\s*\{/);
-  assert.match(globals, /\.thinking-tools-panel\s*\{/);
-  assert.match(globals, /\.thinking-tool-card\s*\{/);
-  assert.match(globals, /\.thinking-article-card\s*\{/);
-  assert.doesNotMatch(thinkingClient, /thinking-filters/);
-  assert.doesNotMatch(thinkingClient, /thinking-mobile-filters/);
-  assert.doesNotMatch(thinkingClient, /thinking-article-head/);
-  assert.doesNotMatch(globals, /\.thinking-filters\s*\{/);
-  assert.doesNotMatch(globals, /\.thinking-article-head/);
-});
-
-test("thinking lab is a compact two-column index with article chips and quick tools", () => {
-  assert.match(thinkingClient, /TOOLS & THINKING/);
-  assert.match(thinkingClient, /className="thinking-index-title"/);
-  assert.match(thinkingClient, /AI 工具、创作片段与思考记录。/);
-  assert.match(thinkingClient, /thinking-index-shell/);
-  assert.match(thinkingClient, /thinking-filter-chips/);
-  assert.match(thinkingClient, /快捷工具/);
-  assert.match(thinkingClient, /视频\/音频 → 字幕总结/);
-  assert.doesNotMatch(thinkingClient, /thinking-tool-detail/);
-  assert.doesNotMatch(thinkingClient, />适合</);
-  assert.doesNotMatch(thinkingClient, />解决</);
-  assert.match(
-    globals,
-    /\.thinking-index-shell\s*\{[^}]*width:\s*min\(100%\s*-\s*48px,\s*1160px\)/s
-  );
-  assert.match(
-    globals,
-    /\.thinking-main-grid\s*\{[^}]*grid-template-columns:\s*minmax\(0,\s*7fr\)\s*minmax\(280px,\s*3fr\)/s
-  );
-  assert.match(
-    globals,
-    /\.thinking-index-hero\s*\{[^}]*min-height:\s*clamp\(120px,\s*18vh,\s*160px\)/s
-  );
-  assert.doesNotMatch(globals, /\.thinking-tool-detail\s*\{/);
 });
 
 test("goalkeeper landscape game is exposed as a thinking lab tool", async () => {
@@ -232,9 +181,7 @@ test("goalkeeper landscape game is exposed as a thinking lab tool", async () => 
   assert.match(goalkeeperPage, /id="penaltyOpponentKicks"/);
   assert.match(thinkingLabContent, /href:\s*"\/tools\/goalkeeper-landscape"/);
   assert.match(thinkingLabContent, /title:\s*"守门小游戏"/);
-  assert.match(thinkingClient, /\"goalkeeper-landscape\":\s*Gamepad2/);
-  assert.match(thinkingClient, /横屏守门挑战/);
-  assert.deepEqual({ ...getRouteChrome("/tools/goalkeeper-landscape/") }, { navigation: false, decorations: false });
+  assert.deepEqual({ ...getRouteChrome("/tools/goalkeeper-landscape/") }, { decorations: false, transition: true });
   assert.ok(sitemapUrls.includes(sitePageUrl("/tools/goalkeeper-landscape")));
   assert.match(gameIndex, /\/tools\/goalkeeper-landscape\/assets\/index-BBse5pQ_\.js/);
   assert.match(gameIndex, /\/tools\/goalkeeper-landscape\/assets\/index-BW7Th9dj\.css/);

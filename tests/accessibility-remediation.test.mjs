@@ -27,13 +27,3 @@ test("the root layout owns the only main landmark in the Next application", asyn
     assert.doesNotMatch(source, /<\/?main(?:\s|>)/, path.relative(root, file));
   }
 });
-
-test("mobile site navigation manages focus, Escape, dynamic labels, and current page state", async () => {
-  const source = await readFile(path.join(root, "src/components/layout/SiteNavigation.tsx"), "utf8");
-  assert.match(source, /aria-label=\{open \? "关闭网站导航" : "打开网站导航"\}/);
-  assert.match(source, /event\.key === "Escape"/);
-  assert.match(source, /firstMobileLinkRef\.current\?\.focus/);
-  assert.match(source, /mobileToggleRef\.current\?\.focus/);
-  assert.match(source, /aria-current=\{active \? "page" : undefined\}/);
-});
-

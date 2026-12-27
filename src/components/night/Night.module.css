@@ -1,0 +1,494 @@
+.page {
+  --cream: #f8ecd2;
+  --edge: 20px;
+  /* 叠起来排时海面由 .stage::after 画 */
+  --horizon: 100%;
+  position: relative;
+  isolation: isolate;
+  min-height: 100vh;
+  min-height: 100svh;
+  overflow: hidden;
+  padding: 96px var(--edge) calc(40px + env(safe-area-inset-bottom, 0px));
+  background: #0a1f55;
+  color: var(--cream);
+  font: 400 16px/1.6 "PingFang SC", "HarmonyOS Sans SC", "Microsoft YaHei", sans-serif;
+}
+
+.page ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.page a {
+  color: inherit;
+  text-decoration: none;
+}
+
+.page a:focus-visible {
+  border-radius: 3px;
+  outline: 2px solid currentColor;
+  outline-offset: 4px;
+}
+
+.clause {
+  display: inline-block;
+}
+
+.head h1 {
+  font: inherit;
+  font-size: 38px;
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+.head p {
+  margin-top: 8px;
+  opacity: 0.85;
+}
+
+/* 亮着的东西站在水里：上面这截在水面收住，下面是倒影 */
+.stage {
+  position: relative;
+  margin-top: 26px;
+  container-type: inline-size;
+  touch-action: pan-y;
+}
+
+/* 屏幕照亮四周的光；单独画，换的时候不会在水面被切出一条边 */
+.stage::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 40%;
+  background: rgb(255 214 140 / 0.2);
+  filter: blur(60px);
+}
+
+/* 叠起来排的时候，海面跟着东西站的位置走 */
+.stage::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  top: 86%;
+  right: calc(var(--edge) * -1);
+  left: calc(var(--edge) * -1);
+  height: 300vh;
+  background: linear-gradient(#0b2566, #050f33 90vh);
+}
+
+.above,
+.below {
+  position: relative;
+  aspect-ratio: 1.6;
+}
+
+.above {
+  clip-path: inset(-10px -10px 0);
+}
+
+.below {
+  position: absolute;
+  top: calc(100% + 2px);
+  right: 0;
+  left: 0;
+  overflow: hidden;
+  aspect-ratio: 3.4;
+  opacity: 0.42;
+  -webkit-mask: linear-gradient(#000, transparent);
+  mask: linear-gradient(#000, transparent);
+}
+
+.item {
+  position: absolute;
+  inset: 0;
+  visibility: hidden;
+  transform: translateY(103%);
+  transition: transform 0.36s cubic-bezier(0.5, 0, 0.9, 0.6), visibility 0s 0.36s;
+  will-change: transform;
+}
+
+.item > a {
+  display: block;
+  height: 100%;
+}
+
+.below .item {
+  bottom: auto;
+  aspect-ratio: 1.6;
+  transform: translateY(-103%);
+}
+
+.item[data-on] {
+  visibility: visible;
+  transform: none;
+  transition: transform 0.62s cubic-bezier(0.16, 0.9, 0.3, 1) 0.2s, visibility 0s;
+}
+
+.mirror {
+  height: 100%;
+  transform: scaleY(-1);
+  filter: url(#night-ripple) blur(0.6px);
+}
+
+.screen {
+  display: block;
+  height: 100%;
+}
+
+.screen img {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  border: max(4px, 1cqw) solid var(--cream);
+  border-radius: 1.7cqw;
+}
+
+/* 摊开的书：左页书名，右页是正文开头 */
+.book {
+  position: relative;
+  box-sizing: border-box;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  height: 100%;
+  padding: 1.1cqw 1.2cqw 1.3cqw;
+  border-radius: 1cqw;
+  background: #b4543a;
+  color: #2a2318;
+  font-family: "Songti SC", "Noto Serif SC", "Source Han Serif SC", SimSun, serif;
+}
+
+.item:nth-child(even) .book {
+  background: #3f7a5c;
+}
+
+.cover,
+.text,
+.blank i {
+  position: relative;
+  overflow: hidden;
+  background: linear-gradient(90deg, #f7ecd3 76%, #e4d2ae 95%, #c5ad83);
+  border-radius: 0.5cqw 0 0 0.5cqw;
+}
+
+.text,
+.blank i + i {
+  background: linear-gradient(270deg, #f9efd8 72%, #ecdcba 94%, #cdb68d);
+  border-radius: 0 0.5cqw 0.5cqw 0;
+}
+
+.cover {
+  display: flex;
+  flex-direction: column;
+  padding: 11cqw 5cqw 4.4cqw;
+}
+
+.cover strong {
+  font-size: 5cqw;
+  font-weight: 600;
+  line-height: 1.36;
+}
+
+.cover span:not(.clause) {
+  margin-top: 2.2cqw;
+  font-size: 1.95cqw;
+}
+
+.cover time {
+  margin-top: auto;
+  font-size: 1.95cqw;
+}
+
+.cover span:not(.clause),
+.cover time {
+  color: #6d5c40;
+}
+
+.text {
+  padding: 5cqw 4.8cqw 0 5.4cqw;
+  font-size: 1.95cqw;
+  line-height: 1.95;
+  text-align: justify;
+}
+
+.text p {
+  text-indent: 2em;
+}
+
+.text > div {
+  height: 100%;
+  -webkit-mask: linear-gradient(#000 62%, transparent 94%);
+  mask: linear-gradient(#000 62%, transparent 94%);
+}
+
+/* 名字 */
+.list {
+  position: relative;
+  margin-top: 21vw;
+}
+
+.label {
+  margin: 0;
+  font: inherit;
+  font-size: 14px;
+  letter-spacing: 0.08em;
+  opacity: 0.72;
+}
+
+.list section + section {
+  margin-top: 18px;
+  padding-top: 18px;
+  border-top: 1px solid rgb(248 236 210 / 0.22);
+}
+
+.page .name {
+  display: inline-block;
+  padding: 7px 0;
+  font-size: 22px;
+  font-weight: 600;
+  line-height: 1.4;
+  opacity: 0.62;
+  transition: opacity 0.3s;
+}
+
+.entry[data-on] .name {
+  opacity: 1;
+}
+
+.more {
+  display: grid;
+  grid-template-rows: 0fr;
+  visibility: hidden;
+  opacity: 0;
+  transition: grid-template-rows 0.45s cubic-bezier(0.3, 0.7, 0.2, 1), opacity 0.2s, visibility 0s 0.45s;
+}
+
+.more > div {
+  min-height: 0;
+  overflow: hidden;
+}
+
+.entry[data-on] .more {
+  grid-template-rows: 1fr;
+  visibility: visible;
+  opacity: 1;
+  transition: grid-template-rows 0.45s cubic-bezier(0.3, 0.7, 0.2, 1), opacity 0.35s 0.15s, visibility 0s;
+}
+
+.more p {
+  opacity: 0.88;
+}
+
+.page .action {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin: 6px 0 12px;
+  padding: 3px 0;
+  border-bottom: 1.5px solid;
+}
+
+.action svg {
+  width: 15px;
+  height: 15px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.hint {
+  display: none;
+}
+
+@media (hover: hover) {
+  .page .name:hover {
+    opacity: 1;
+  }
+}
+
+/* 书小的时候，字要相对大一些 */
+@container (max-width: 440px) {
+  .cover {
+    padding: 9cqw 4cqw 4cqw;
+  }
+
+  .cover strong {
+    font-size: 6.4cqw;
+  }
+
+  .cover span:not(.clause),
+  .cover time {
+    font-size: 3cqw;
+  }
+
+  .text {
+    padding: 4.4cqw 3.4cqw 0 4cqw;
+    font-size: 3.05cqw;
+    line-height: 1.75;
+  }
+}
+
+/* 竖着的平板 */
+@media (min-width: 600px) and (max-aspect-ratio: 6/5) {
+  .page {
+    --edge: clamp(32px, 6vw, 72px);
+    padding-top: 100px;
+    font-size: 19px;
+  }
+
+  .head h1 {
+    font-size: 52px;
+  }
+
+  .list {
+    margin-top: 14vw;
+  }
+
+  .label {
+    font-size: 17px;
+  }
+
+  .page .name {
+    font-size: 30px;
+  }
+}
+
+/* 横着的屏幕：名字在左，东西在右，一屏放下 */
+@media (min-width: 600px) and (min-height: 340px) and (min-aspect-ratio: 6/5) {
+  .page {
+    --edge: clamp(32px, 4.4vw, 72px);
+    --horizon: 63%;
+    height: 100vh;
+    height: 100svh;
+    min-height: 0;
+    padding: 0;
+  }
+
+  .head,
+  .list,
+  .hint {
+    position: absolute;
+    left: var(--edge);
+  }
+
+  .head {
+    top: max(14svh, 60px);
+    width: 21.4vw;
+  }
+
+  .head h1 {
+    font-size: min(3.75vw, 7.4svh);
+  }
+
+  .head p {
+    margin-top: 1.1svh;
+    font-size: clamp(14px, min(1.18vw, 2.3svh), 22px);
+  }
+
+  .stage {
+    position: absolute;
+    right: max(6vw, 40px);
+    bottom: 26svh;
+    width: min(60vw, (74svh - 98px) * 1.6);
+    margin: 0;
+    touch-action: none;
+  }
+
+  .stage::after {
+    display: none;
+  }
+
+  .below {
+    height: calc(26svh - 2px);
+    aspect-ratio: auto;
+  }
+
+  .list {
+    /* 一行名字的高度：名字多了就收紧，总能放进水面上下这一截 */
+    --row: min(3.35vw, 6.1svh, 49svh / (var(--rows) + 2.2));
+    top: 38svh;
+    width: 27vw;
+    margin: 0;
+  }
+
+  .label {
+    font-size: clamp(12px, var(--row) * 0.32, 18px);
+    line-height: calc(var(--row) * 0.62);
+  }
+
+  .list section + section {
+    margin-top: calc(var(--row) * 0.3);
+    padding-top: calc(var(--row) * 0.34);
+    width: 20vw;
+  }
+
+  .list section + section > ul {
+    width: 27vw;
+  }
+
+  .page .name {
+    padding: 0;
+    font-size: clamp(15px, var(--row) * 0.54, 36px);
+    line-height: var(--row);
+    white-space: nowrap;
+  }
+
+  .more {
+    font-size: clamp(13px, var(--row) * 0.32, 20px);
+    line-height: 1.55;
+  }
+
+  .page .action {
+    gap: 7px;
+    margin: 0.5svh 0 1.2svh;
+    padding: 2px 0;
+  }
+}
+
+@media (min-width: 600px) and (min-height: 480px) and (min-aspect-ratio: 6/5) and (hover: hover) {
+  .hint {
+    bottom: 4.4svh;
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    font-size: clamp(13px, 1vw, 17px);
+    opacity: 0.8;
+    transition: opacity 0.6s;
+  }
+
+  .hint[data-done] {
+    opacity: 0;
+  }
+
+  .hint svg {
+    width: 15px;
+    height: 21px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.5;
+    stroke-linecap: round;
+  }
+
+  .hint path {
+    animation: roll 1.8s ease-in-out infinite;
+  }
+}
+
+@keyframes roll {
+  0%, 20% { transform: none; }
+  60%, 100% { transform: translateY(5px); opacity: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .item,
+  .item[data-on],
+  .more,
+  .entry[data-on] .more,
+  .hint path {
+    transition: none;
+    animation: none;
+  }
+}

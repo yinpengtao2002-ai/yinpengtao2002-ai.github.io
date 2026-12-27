@@ -6,7 +6,7 @@
       "summary": "上传两期数据，拆解单车指标变化中的结构效应和费率效应，判断变化来源。",
       "href": "/finance/margin-analysis",
       "date": "2026-01-01",
-      "accent": "blue",
+      "card": { "name": "单车归因", "line": "比较两期的单车指标，看变化来自结构还是费率。" },
       "previewImage": "/images/product-stage/unit-attribution-preview.webp",
       "previewAlt": "单车指标变动归因模型的结构效应、费率效应、瀑布拆解与维度下钻预览",
       "aiGuide": {
@@ -53,7 +53,7 @@
       "standalone": true,
       "noindex": true,
       "date": "2026-09-07",
-      "accent": "green",
+      "card": { "line": "测算一款车全周期的收入、毛利和 EBIT。" },
       "previewImage": "/images/product-stage/checkmi-preview.webp",
       "previewAlt": "BC 经济性分析的销量、净收入、毛利率、EBIT 率和各版型 EBIT 对比",
       "aiGuide": {
@@ -82,8 +82,8 @@
         "pitfalls": ["国内数据只保存在当前页面会话里，刷新或关闭就会清空，需要的结果先导出 Excel；海外历史记录存在当前浏览器里。", "飞书取数和导出到飞书要用公司电脑上的本机版本，网站上请用“导入 Excel”和导出 Excel。", "损益表模板里成本和费用按底表符号填写，通常为负数；批量调整里则按支出正数填写。", "成本明细空白表示未填写，和明确填 0 的含义不同。"],
         "faq": [
           {
-            "question": "它和利润敏感性分析有什么区别？",
-            "answer": "利润敏感性分析用一组汇总假设快速看变量影响；BC 经济性分析按版型和年度搭建整个项目生命周期的损益，再比较不同情景。"
+            "question": "海外的损益表怎么生成？",
+            "answer": "导入一张海外总表，会按国家生成各自的损益表；也可以看分组和全部国家的合计。"
           }
         ]
       }
@@ -95,7 +95,7 @@
       "href": "/design",
       "standalone": true,
       "date": "2026-12-24",
-      "accent": "orange",
+      "card": { "line": "看部门预算执行到哪了，从总数一路点到合同。" },
       "previewImage": "/images/product-stage/budget-dashboard-preview.webp",
       "previewAlt": "部门预算看板的年度预算执行、项目生命周期 BR 和月度滚动预算",
       "aiGuide": {
@@ -128,8 +128,8 @@
         "pitfalls": ["BR 按项目生命周期累计，验收按发生日期归入年度，两者不能直接相减。", "切换到更早年度时，生命周期 BR 仍然取截至快照日的全部流水。", "预测缺失会显示未知，和明确的 0 不是一回事。"],
         "faq": [
           {
-            "question": "它和预算实际对比模型有什么区别？",
-            "answer": "预算实际对比模型解释销量、收入和利润的差异；部门预算看板跟踪部门费用类预算的验收进度、BR 占用和合同明细。"
+            "question": "能看销量、收入和利润的预算差异吗？",
+            "answer": "不能。部门预算看板只跟踪部门费用类预算的验收进度、BR 占用和合同明细。"
           }
         ]
       }
@@ -141,7 +141,7 @@
       "href": "/charts",
       "standalone": true,
       "date": "2026-12-22",
-      "accent": "blue",
+      "card": { "line": "从 Excel 粘贴数据，选一种图表，导出图片。" },
       "previewImage": "/images/product-stage/chart-maker-preview.webp",
       "previewAlt": "图表制作工具的数据表格和生成的两期对比柱图",
       "aiGuide": {

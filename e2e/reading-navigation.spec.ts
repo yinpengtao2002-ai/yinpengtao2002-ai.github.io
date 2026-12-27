@@ -1,44 +1,18 @@
 import { expect, test } from "@playwright/test";
 
-test.use({ viewport: { width: 390, height: 844 } });
+test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
 
-test("home backup list states subtitle access and the tools list stays visible", async ({ page }) => {
+test("the password for the subtitle tool is mentioned before opening it", async ({ page }) => {
   await page.goto("/");
   await expect(page.getByRole("listitem").filter({ hasText: "字幕工作台" })).toContainText("需工作区密码");
-  await page.goto(`/thinking-lab/?category=${encodeURIComponent("工具")}`);
-  const tools = page.getByRole("complementary", { name: "快捷工具" });
-  await expect(tools.getByRole("link")).toHaveCount(2);
-  for (const link of await tools.getByRole("link").all()) {
-    await expect(link).toBeInViewport({ ratio: 0.9 });
-  }
-  await expect(tools.getByRole("link", { name: /字幕/ })).toContainText("需工作区密码");
-});
-
-test.describe("server-rendered directory", () => {
-  test.use({ javaScriptEnabled: false });
-
-  test("tools and articles are readable and categories navigate without scripts", async ({ page }) => {
-    await page.goto("/thinking-lab/");
-    await expect(page.getByRole("heading", { name: "工具与思考" })).toBeVisible();
-    await expect(page.getByRole("complementary", { name: "快捷工具" }).getByRole("link")).toHaveCount(2);
-    const reading = page.getByRole("region", { name: "思考内容" });
-    const articles = reading.getByRole("article");
-    const categories = await articles.locator(".thinking-article-type").allTextContents();
-    if (!categories.length) await expect(reading.getByText("暂无已发布文章。")).toBeVisible();
-    for (const category of new Set(categories)) {
-      const filter = reading.getByRole("link", { name: new RegExp(`^${category}`) });
-      await filter.click();
-      await expect(filter).toHaveAttribute("aria-current", "page");
-      await expect(articles).toHaveCount(categories.filter((value) => value === category).length);
-      for (const article of await articles.all()) await expect(article).toContainText(category);
-    }
-  });
+  await page.goto("/thinking-lab/");
+  await page.getByRole("link", { name: "字幕工作台" }).tap();
+  await expect(page.getByText("需要密码。")).toBeVisible();
 });
 
 test("a shared section opens at its heading", async ({ page }) => {
   await page.goto("/thinking-lab/");
-  const articleUrls = await page.getByRole("region", { name: "思考内容" })
-    .getByRole("article").getByRole("link")
+  const articleUrls = await page.getByRole("region", { name: "文章" }).locator("li > a")
     .evaluateAll((links) => links.map((link) => (link as HTMLAnchorElement).href));
   const sections = page.getByRole("navigation", { name: "文章目录" }).locator('a[href^="#section-"]');
   let hasHeadings = false;

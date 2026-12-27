@@ -1,17 +1,17 @@
 "use client";
 
-import { motion, useAnimationControls } from "framer-motion";
+import { motion, useAnimationControls, useReducedMotion } from "framer-motion";
 import { usePathname } from "next/navigation";
 import { useEffect, type ReactNode } from "react";
-import { useViewportProfile } from "@/lib/useLowMotionMode";
+import { getRouteChrome } from "@/lib/site/route-chrome";
 
 export default function PageTransition({ children }: { children: ReactNode }) {
     const pathname = usePathname() || "/";
-    const { prefersReducedMotion } = useViewportProfile();
+    const prefersReducedMotion = useReducedMotion();
     const controls = useAnimationControls();
 
     useEffect(() => {
-        if (pathname === "/" || prefersReducedMotion) {
+        if (!getRouteChrome(pathname).transition || prefersReducedMotion) {
             controls.set({ opacity: 1, y: 0 });
         } else {
             controls.set({ opacity: 0, y: 12 });

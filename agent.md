@@ -36,10 +36,11 @@ Read `docs/architecture.md` first: it maps the layers, the single sources of tru
 - `public/model-nav.js`: the rail on the left of every model page (a button on phones) that switches between models. `scripts/add-model-nav.mjs` adds it to the standalone pages; it runs before every build and in `sync-checkmi.mjs`, so replacing a page as a whole is safe. When a model is added or removed, update the list in it (`tests/model-nav.test.mjs` compares it with the registry).
 - `/charts/`: the user's own single-file chart tool, served from `public/charts/index.html` by a rewrite. Replace the file as a whole; do not edit it in place.
 - `src/app/layout.tsx`: site metadata and global shell.
-- `src/app/finance/page.tsx`: finance model listing page.
-- `src/lib/site/route-chrome.ts`: the only place that decides whether a route shows site navigation and decorations such as the mouse trail. `ClientShell` and `SiteNavigation` read it; do not add path lists to components.
+- `src/app/finance/page.tsx` and `src/app/thinking-lab/page.tsx`: the two index pages. Both are data for `src/components/night/Night.tsx`: a moonlit sea with one lit thing at a time. Tools and models are screens with a real screenshot; articles are open books showing their first paragraphs, listed under their own heading so nobody takes them for tools. The mouse wheel, arrow keys and swipes go through all of them in a loop (`src/lib/site/wheelSteps.ts` turns one push into one step, trackpad coasting included), but only while the page needs no scrolling. Hovering never changes anything. A name is a real link: the first click switches to it, the next one opens it. Screens wider than 6:5 show names on the left and the lit thing on the right; everything else stacks them. `NightSky.tsx` is the sky, moon and sea, shared with the 404 page. The screenshots come from `scripts/capture-previews.mjs`: retake them after changing a tool's interface.
+- `src/components/layout/SiteBar.tsx`: the plain navigation of every page except the homepage. It must sit exactly where the homepage's own navigation does (`e2e/night.spec.ts` compares them).
+- `src/lib/site/route-chrome.ts`: the only place that decides which routes get decorations such as the mouse trail and the opening fade. `ClientShell` and `PageTransition` read it; do not add path lists to components.
 - `src/lib/site/config.ts`: canonical origin (`SITE_URL`, `siteUrl()`); never hard-code `https://yinpengtao.cn` elsewhere.
-- `src/components/finance/ToolBackButton.tsx`: shared back button for full-screen tools.
+- `src/components/finance/ModelNav.tsx`: puts the same rail on models that are Next routes.
 - `src/lib/data/generated/content.ts`: generated article/model index. Do not edit by hand.
 - `content/`: local Markdown content sources used by `scripts/generate-content.js`.
 - `docs/finance-model-inventory.md`: 财务模型清单，记录模型路由、源码、图表和交互模式。每次财务模型内容变化都要同步更新。
@@ -52,7 +53,7 @@ Finance tools live under `/finance` or as standalone static pages (`/checkmi/`, 
 
 - a route in `src/app/finance/<slug>/page.tsx`;
 - accessible no-JS fallback copy through a hidden `ProjectDescription` and `<noscript>`;
-- the shared `ToolBackButton`;
+- the shared `ModelNav` rail;
 - local vendor assets where possible instead of CDN scripts;
 - focused tests when calculation logic is complex.
 
@@ -88,7 +89,7 @@ Current models:
 ## Behavior Rules To Preserve
 
 - Back buttons should use `router.back()` when browser history exists, with a sensible fallback.
-- Which global UI a route gets (navigation, decorations) is data in `src/lib/site/route-chrome.ts`. Full-screen finance workbenches and immersive apps hide both; thinking-lab articles hide navigation only.
+- What the shell adds to a route (decorations, opening fade) is data in `src/lib/site/route-chrome.ts`. Navigation is not: each page draws its own.
 - The public site is intentionally single-theme light mode. Do not reintroduce a dark-mode toggle or `data-theme="dark"` styling unless the user explicitly asks for it.
 - Do not revert user changes or generated work unless the user explicitly asks.
 - Keep mobile and desktop in one responsive implementation when feasible.

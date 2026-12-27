@@ -167,9 +167,6 @@ test("site publishes explicit icons for mobile home-screen bookmarks", async () 
 });
 
 test("legacy animation and hero dead code stays out of the app surface", async () => {
-  const layoutBarrel = await readRequiredProjectFile("../src/components/layout/index.ts");
-
-  assert.doesNotMatch(layoutBarrel, /Hero/);
   await assertProjectFileMissing("../src/components/ParticleField.tsx");
   await assertProjectFileMissing("../src/components/TypewriterText.tsx");
   await assertProjectFileMissing("../src/components/layout/Hero.tsx");
@@ -200,8 +197,9 @@ test("unused legacy UI primitives and feature shells stay removed", async () => 
   await assertProjectFileMissing("../src/components/ui/ThinkingSubtitle.tsx");
   await assertProjectFileMissing("../src/components/ui/index.ts");
 
-  const layoutBarrel = await readRequiredProjectFile("../src/components/layout/index.ts");
-  assert.doesNotMatch(layoutBarrel, /PageLayout|Section/);
+  await assertProjectFileMissing("../src/components/layout/SiteNavigation.tsx");
+  await assertProjectFileMissing("../src/components/finance/FinanceModelLibrary.tsx");
+  await assertProjectFileMissing("../src/components/thinking/ThinkingLabIndex.tsx");
   assert.doesNotMatch(globals, /\.artifact-(?:card|window|code|chart|image)/);
   assert.doesNotMatch(globals, /\.card-hover/);
 });
@@ -222,24 +220,6 @@ test("TypeScript extension imports are explicit without suppressing the type sys
   }));
 
   assert.deepEqual(filesWithSuppressedExtensionImports, []);
-});
-
-test("interactive viewport media queries use named breakpoint constants", async () => {
-  const breakpoints = await readRequiredProjectFile("../src/lib/responsive/breakpoints.ts");
-  const viewportHook = await readRequiredProjectFile("../src/lib/useLowMotionMode.ts");
-  const mouseTrail = await readRequiredProjectFile("../src/components/ui/MouseTrail.tsx");
-
-  assert.match(breakpoints, /SITE_MOBILE_BREAKPOINT_PX\s*=\s*768/);
-  assert.match(breakpoints, /SITE_MOBILE_QUERY/);
-  assert.match(breakpoints, /TOUCH_POINTER_QUERY/);
-  assert.match(breakpoints, /TOUCH_OR_MOBILE_QUERY/);
-
-  assert.match(viewportHook, /TOUCH_OR_MOBILE_QUERY/);
-  assert.doesNotMatch(viewportHook, /MOBILE_LIKE_QUERY/);
-  assert.doesNotMatch(viewportHook, /max-width:\s*768px/);
-
-  assert.match(mouseTrail, /TOUCH_POINTER_QUERY/);
-  assert.doesNotMatch(mouseTrail, /matchMedia\("\(pointer: coarse\), \(hover: none\)"\)/);
 });
 
 test("spreadsheet parser uses the patched SheetJS npm alias and matching browser asset", () => {

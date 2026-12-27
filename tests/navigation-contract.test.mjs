@@ -2,10 +2,6 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 
-const navigation = await readFile(
-  new URL("../src/components/layout/SiteNavigation.tsx", import.meta.url),
-  "utf8"
-);
 const layout = await readFile(
   new URL("../src/app/layout.tsx", import.meta.url),
   "utf8"
@@ -27,19 +23,21 @@ const globals = await readFile(
   "utf8"
 );
 
-test("thinking lab list page keeps global navigation even with a trailing slash", async () => {
-  const { getRouteChrome } = await import("../src/lib/site/route-chrome.ts");
-  assert.equal(getRouteChrome("/thinking-lab/").navigation, true);
-  assert.equal(getRouteChrome("/thinking-lab").navigation, true);
-  assert.equal(getRouteChrome("/thinking-lab/moonlight-ferry/").navigation, false);
-  assert.match(navigation, /getRouteChrome\(pathname\)\.navigation/);
+test("pages outside the homepage share one plain navigation that needs no script", async () => {
+  const read = (path) => readFile(new URL(path, import.meta.url), "utf8");
+  const siteBar = await read("../src/components/layout/SiteBar.tsx");
+  assert.doesNotMatch(siteBar, /"use client"/);
+  for (const href of ["/finance", "/thinking-lab", "/#contact"]) assert.ok(siteBar.includes(`"${href}"`), href);
+  for (const page of ["../src/components/night/Night.tsx", "../src/app/not-found.tsx"]) {
+    assert.match(await read(page), /<SiteBar/, page);
+  }
 });
 
 test("root layout wraps pages with a restrained route transition", () => {
   assert.match(layout, /import PageTransition from "@\/components\/layout\/PageTransition"/);
   assert.match(layout, /<PageTransition>\{children\}<\/PageTransition>/);
   assert.match(pageTransition, /usePathname/);
-  assert.match(pageTransition, /pathname === "\/"/);
+  assert.match(pageTransition, /getRouteChrome\(pathname\)\.transition/);
   assert.match(pageTransition, /prefersReducedMotion/);
   assert.match(pageTransition, /y:\s*12/);
   assert.doesNotMatch(pageTransition, /x:\s*["'{-]/);
@@ -48,35 +46,6 @@ test("root layout wraps pages with a restrained route transition", () => {
 test("root layout lets Framer Motion follow the user reduced-motion preference globally", () => {
   assert.match(layout, /import \{ MotionConfig \} from "framer-motion"/);
   assert.match(layout, /<MotionConfig\s+reducedMotion="user">[\s\S]*<PageTransition>\{children\}<\/PageTransition>[\s\S]*<\/MotionConfig>/);
-});
-
-test("site navigation is SSR-capable and exposed through a header landmark", () => {
-  assert.match(clientShell, /import SiteNavigation from "@\/components\/layout\/SiteNavigation"/);
-  assert.doesNotMatch(
-    clientShell,
-    /dynamic\(\(\) => import\("@\/components\/layout\/SiteNavigation"\)[\s\S]*?ssr:\s*false/
-  );
-  assert.equal((navigation.match(/<header\s+aria-label="网站导航"/g) || []).length, 2);
-  assert.match(navigation, /<header\s+aria-label="网站导航"[\s\S]*<button/);
-  assert.match(navigation, /<header\s+aria-label="网站导航"[\s\S]*<nav\s+aria-label="网站导航"/);
-});
-
-test("site navigation uses page links instead of scroll-tracked homepage sections", () => {
-  assert.match(navigation, /sectionId:\s*"home"/);
-  assert.match(navigation, /href:\s*"\/finance"[\s\S]*activePath:\s*"\/finance"/);
-  assert.match(navigation, /href:\s*"\/thinking-lab"[\s\S]*activePath:\s*"\/thinking-lab"/);
-  assert.doesNotMatch(navigation, /href:\s*"\/#finance"/);
-  assert.doesNotMatch(navigation, /href:\s*"\/#thinking"/);
-  assert.match(navigation, /sectionId:\s*"contact"/);
-  assert.doesNotMatch(navigation, /IntersectionObserver/);
-  assert.doesNotMatch(navigation, /activeSectionId/);
-  assert.doesNotMatch(navigation, /hashSectionId/);
-  assert.doesNotMatch(navigation, /pendingSectionRef/);
-  assert.doesNotMatch(navigation, /syncActiveSectionFromScroll/);
-  assert.doesNotMatch(navigation, /window\.addEventListener\("scroll"/);
-  assert.match(navigation, /scrollToSection\("contact"\)/);
-  assert.match(navigation, /home-nav-active-pill/);
-  assert.match(navigation, /layoutId="home-nav-active-pill"/);
 });
 
 test("site keeps a single light theme without a dark-mode toggle", () => {
@@ -101,14 +70,3 @@ test("decorative mouse trail respects reduced motion and avoids expensive blend 
   assert.doesNotMatch(mouseTrail, /mix-blend-multiply/);
 });
 
-test("mobile entry cards avoid hover-only tap traps", () => {
-  assert.match(globals, /\.thinking-article-card\s*\{[^}]*touch-action:\s*manipulation/s);
-  assert.match(globals, /\.thinking-tool-card\s*\{[^}]*touch-action:\s*manipulation/s);
-  assert.match(globals, /\.finance-model-card-link\s*\{[^}]*touch-action:\s*manipulation/s);
-  assert.match(globals, /@media\s*\(hover:\s*hover\)\s*and\s*\(pointer:\s*fine\)\s*\{[\s\S]*\.thinking-article-card:hover/s);
-  assert.match(globals, /@media\s*\(hover:\s*hover\)\s*and\s*\(pointer:\s*fine\)\s*\{[\s\S]*\.thinking-tool-card:hover/s);
-  assert.match(globals, /@media\s*\(hover:\s*hover\)\s*and\s*\(pointer:\s*fine\)\s*\{[\s\S]*\.finance-model-card:hover/s);
-  assert.doesNotMatch(globals, /^\.thinking-article-card:hover/m);
-  assert.doesNotMatch(globals, /^\.thinking-tool-card:hover/m);
-  assert.doesNotMatch(globals, /^\.finance-model-card:hover/m);
-});

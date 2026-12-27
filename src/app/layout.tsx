@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { MotionConfig } from "framer-motion";
 import "./globals.css";
 import ClientShell from "@/components/ClientShell";
@@ -62,6 +62,9 @@ export const metadata: Metadata = {
   },
 };
 
+/** 手机浏览器顶栏的颜色，各页可以自己换 */
+export const viewport: Viewport = { themeColor: "#faf9f5" };
+
 export default function RootLayout({
   children,
 }: Readonly<{
@@ -70,7 +73,6 @@ export default function RootLayout({
   return (
     <html lang="zh-CN">
       <head>
-        <meta name="theme-color" content="#faf9f5" />
         <meta name="baidu-site-verification" content="codeva-GJRFTAT57B" />
         <meta name="baidu-site-verification" content="codeva-9201I1Yt1V" />
       </head>

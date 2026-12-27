@@ -1,16 +1,14 @@
 /**
- * Route chrome policy: the one place that decides which global UI the root
- * layout draws around a route.
+ * Route chrome policy: the one place that decides what the root layout adds
+ * to a route. Navigation is not part of it: every page draws its own.
  *
- * - navigation:  the floating site navigation (SiteNavigation)
  * - decorations: purely decorative effects such as the mouse trail
+ * - transition:  the short fade when a route opens (PageTransition)
  *
  * Rules are checked in order and the first match wins.
  * - `exact` matches one page only, with or without the trailing slash.
  * - `prefixes` match the raw pathname with `startsWith`, so a prefix also
  *   covers sibling routes that extend it.
- * - `below` matches pages nested under a section but not the section index
- *   itself, with or without the trailing slash.
  *
  * A new full-screen tool only needs a rule here. Private routes keep the
  * default chrome and stay out of this file, so it never becomes a discovery
@@ -20,14 +18,13 @@
 import { withoutTrailingSlash } from "./paths.ts";
 
 export type RouteChrome = {
-    readonly navigation: boolean;
     readonly decorations: boolean;
+    readonly transition: boolean;
 };
 
 type RouteChromeMatcher =
     | { readonly exact: string }
-    | { readonly prefixes: readonly string[] }
-    | { readonly below: string };
+    | { readonly prefixes: readonly string[] };
 
 export type RouteChromeRule = RouteChromeMatcher & {
     readonly name: string;
@@ -35,34 +32,39 @@ export type RouteChromeRule = RouteChromeMatcher & {
 };
 
 export const DEFAULT_ROUTE_CHROME: RouteChrome = Object.freeze({
-    navigation: true,
     decorations: true,
+    transition: true,
 });
 
 export const ROUTE_CHROME_RULES: readonly RouteChromeRule[] = Object.freeze([
     {
-        // The homepage stage draws its own navigation in the colour of each scene.
+        // The homepage stage is a full scene of its own.
         name: "home",
         exact: "/",
-        chrome: { navigation: false, decorations: false },
+        chrome: { decorations: false, transition: false },
+    },
+    {
+        // One night scene shared by both index pages; it has its own motion.
+        name: "finance-night",
+        exact: "/finance",
+        chrome: { decorations: false, transition: false },
+    },
+    {
+        name: "thinking-lab-night",
+        exact: "/thinking-lab",
+        chrome: { decorations: false, transition: false },
     },
     {
         // Full-screen finance workbenches bring their own console and back button.
         name: "finance-workbench",
         prefixes: ["/finance/margin-analysis"],
-        chrome: { navigation: false, decorations: false },
+        chrome: { decorations: false, transition: true },
     },
     {
         // Immersive apps own the whole viewport.
         name: "immersive-app",
         prefixes: ["/tools/goalkeeper-landscape", "/tools/subtitle-workbench"],
-        chrome: { navigation: false, decorations: false },
-    },
-    {
-        // Article pages use the reader's own back navigation; the index keeps the site navigation.
-        name: "thinking-lab-article",
-        below: "/thinking-lab",
-        chrome: { navigation: false, decorations: true },
+        chrome: { decorations: false, transition: true },
     },
 ]);
 
@@ -70,10 +72,7 @@ export function routeChromeRuleMatches(rule: RouteChromeRule, pathname: string) 
     if ("exact" in rule) {
         return withoutTrailingSlash(pathname) === withoutTrailingSlash(rule.exact);
     }
-    if ("prefixes" in rule) {
-        return rule.prefixes.some((prefix) => pathname.startsWith(prefix));
-    }
-    return withoutTrailingSlash(pathname).startsWith(`${rule.below}/`);
+    return rule.prefixes.some((prefix) => pathname.startsWith(prefix));
 }
 
 export function getRouteChromeRule(pathname: string | null | undefined) {

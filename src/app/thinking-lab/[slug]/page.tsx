@@ -68,7 +68,7 @@ export default async function ThinkingArticlePage({ params }: PageProps) {
       <ArticleReader
         article={article}
         sectionLabel="Tools & Thinking"
-        backHref="/thinking-lab"
+        backHref="/thinking-lab#articles"
       />
     </>
   );

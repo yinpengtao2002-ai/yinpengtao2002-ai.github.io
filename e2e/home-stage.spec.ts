@@ -17,7 +17,7 @@ test("homepage navigation opens the pages, scrolls to the contacts, and every wo
   }
   await nav.getByRole("link", { name: "联系我", exact: true }).click();
   await expect(page.getByRole("heading", { name: "联系我", exact: true })).toBeInViewport({ timeout: 10_000 });
-  for (const [name, href] of [["打开工具", "/charts/"], ["全部文章", "/thinking-lab/"], ["全部模型", "/finance/"]]) {
+  for (const [name, href] of [["打开工具", "/charts/"], ["全部文章", "/thinking-lab/#articles"], ["全部模型", "/finance/"]]) {
     await expect(page.getByRole("link", { name, exact: true })).toHaveAttribute("href", href);
   }
 });

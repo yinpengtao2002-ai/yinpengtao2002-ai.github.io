@@ -1,11 +1,12 @@
-import type { Metadata } from "next";
-import FinanceModelLibrary from "@/components/finance/FinanceModelLibrary";
+import type { Metadata, Viewport } from "next";
 import JsonLd from "@/components/seo/JsonLd";
+import Night from "@/components/night/Night";
 import { financeModels } from "@/lib/finance/modelRegistry";
 import { collectionJsonLd, dateUpdateMeta } from "@/lib/site/structuredData";
 
 const TITLE = "财务模型";
 const DESCRIPTION = "Lucas Yin 自己搭建并持续打磨的财务模型和分析工具。";
+const COUNT = "零一两三四五六七八九十"[financeModels.length];
 const dateMeta = dateUpdateMeta(...financeModels.map((model) => model.date));
 
 export const metadata: Metadata = {
@@ -15,24 +16,31 @@ export const metadata: Metadata = {
   other: dateMeta,
 };
 
+export const viewport: Viewport = { themeColor: "#081a4d" };
+
 export default function FinancePage() {
   return (
-    <div className="finance-index-page">
+    <>
       <JsonLd data={collectionJsonLd({ title: TITLE, description: DESCRIPTION, href: "/finance", date: dateMeta.dateUpdate })} />
-      <div className="home-shell finance-index-shell">
-        <section className="finance-index-hero" aria-labelledby="finance-index-title">
-          <p className="finance-index-eyebrow">
-            FINANCE MODELS
-          </p>
-          <h1 id="finance-index-title" className="finance-index-title">
-            财务模型
-          </h1>
-          <p className="finance-index-intro">
-            这里收录的是我自己搭建并持续打磨的财务模型和分析工具，欢迎大家使用。
-          </p>
-        </section>
-        <FinanceModelLibrary compact />
-      </div>
-    </div>
+      <Night
+        path="/finance"
+        title={TITLE}
+        intro={`自己搭的${COUNT}个模型，打开就有示例数据，可以直接试。`}
+        groups={[{
+          id: "models",
+          items: financeModels.map(({ slug, title, href, standalone, previewImage, previewAlt, card }) => ({
+            kind: "screen",
+            id: slug,
+            name: card.name ?? title,
+            href,
+            standalone,
+            picture: previewImage,
+            alt: previewAlt,
+            line: card.line,
+            action: "打开模型",
+          })),
+        }]}
+      />
+    </>
   );
 }

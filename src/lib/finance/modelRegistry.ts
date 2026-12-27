@@ -1,9 +1,6 @@
 // The import attribute lets `node --test` load the registry directly, as bundlers do.
 import registry from "./model-registry.json" with { type: "json" };
 
-export type FinanceModelAccent = "orange" | "blue" | "green";
-export type FinanceModelStatus = "testing";
-
 export interface FinanceModelGuide {
   purpose: string;
   scenarios: string[];
@@ -30,8 +27,8 @@ export interface FinanceModelItem {
   /** Listed in the model library but kept out of the sitemap and llms.txt. */
   noindex?: boolean;
   date: string;
-  accent: FinanceModelAccent;
-  status?: FinanceModelStatus;
+  /** Its entry in the model library: one line of copy, and a shorter name when the title is long. */
+  card: { line: string; name?: string };
   previewImage: string;
   previewAlt: string;
   aiGuide: FinanceModelGuide;

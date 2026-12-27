@@ -2,25 +2,23 @@ import { expect, test } from "@playwright/test";
 
 test.use({ viewport: { width: 390, height: 844 } });
 
-test("mobile navigation supports focus, Escape and the current-page state", async ({ page }) => {
-  await page.goto("/finance/");
-
-  const toggle = page.getByRole("button", { name: "打开网站导航" });
-  await toggle.click();
-
-  const closeToggle = page.getByRole("button", { name: "关闭网站导航" });
-  await expect(closeToggle).toBeVisible();
-  await expect(page.getByRole("link", { name: "首页" })).toBeFocused();
-  await expect(page.getByRole("link", { name: "财务模型" })).toHaveAttribute("aria-current", "page");
-
-  await page.keyboard.press("Escape");
-  await expect(page.getByRole("button", { name: "打开网站导航" })).toBeFocused();
+test("the phone navigation keeps every page in reach and marks the current one", async ({ page }) => {
+  for (const [path, label] of [["/finance/", "财务模型"], ["/thinking-lab/", "工具与思考"]]) {
+    for (const width of [320, 390]) {
+      await page.setViewportSize({ width, height: 640 });
+      await page.goto(path);
+      const nav = page.getByRole("navigation", { name: "网站导航" });
+      for (const link of await nav.getByRole("link").all()) await expect(link).toBeInViewport({ ratio: 1 });
+      await expect(nav.getByRole("link", { name: label })).toHaveAttribute("aria-current", "page");
+    }
+  }
 });
 
 test("mobile production routes do not overflow or log console errors", async ({ page }) => {
   const routes = [
     "/",
     "/finance/",
+    "/thinking-lab/",
     "/finance/margin-analysis/",
   ];
 

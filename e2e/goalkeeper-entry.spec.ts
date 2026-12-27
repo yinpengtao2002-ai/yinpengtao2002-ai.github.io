@@ -85,13 +85,13 @@ test("goalkeeper serves one module URL across two in-document visits and starts 
   const stamp=await page.evaluate(()=>performance.timeOrigin);
   const urls=new Set<string>();
   for(let i=0;i<2;i++){
-    await page.locator('a[href="/tools/goalkeeper-landscape/"]').click();
+    await page.locator('li > a[href="/tools/goalkeeper-landscape/"]').click();
     await expect(page.locator("#stage")).toHaveAttribute("data-keeper-load","ready",{timeout:30000});
     urls.add(await page.locator('script[type="module"][src*="/goalkeeper-landscape/assets/"]').evaluate(node=>(node as HTMLScriptElement).src));
     await page.locator("#startButton").click();
     await expect(page.locator("#stage")).toHaveAttribute("data-game-active","true");
     await page.goBack();
-    await expect(page.locator('a[href="/tools/goalkeeper-landscape/"]')).toBeVisible();
+    await expect(page.locator('li > a[href="/tools/goalkeeper-landscape/"]')).toBeVisible();
     expect(await page.evaluate(()=>({runtime:!!Reflect.get(window,"goalkeeperRuntime"),stamp:performance.timeOrigin}))).toEqual({runtime:false,stamp});
   }
   expect(urls.size).toBe(1);

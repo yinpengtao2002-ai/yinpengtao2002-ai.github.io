@@ -10,8 +10,6 @@ const stageStyles = await read("../src/components/home/HomeStage.module.css");
 const stageScene = await read("../src/components/home/stage/scene.js");
 const stageFilm = await read("../src/components/home/stage/film.js");
 const stageShared = await read("../src/components/home/stage/shared.js");
-const thinkingLab = await read("../src/components/thinking/ThinkingLabIndex.tsx");
-const thinkingLabContent = await read("../src/lib/data/thinkingLabContent.ts");
 const siteConfigSource = await read("../src/lib/config/site.ts");
 const globals = await read("../src/app/globals.css");
 const poses = await import("../src/components/home/stage/poses.js");
@@ -153,7 +151,8 @@ test("contact screen reads Lucas contact details from site config", () => {
   assert.doesNotMatch(siteConfigSource, /phone|殷鹏焘|Yinpengtao/);
 });
 
-test("visitor-facing copy avoids redesign-process language", () => {
+test("visitor-facing copy avoids redesign-process language", async () => {
+  const pages = await Promise.all(["finance/page.tsx", "thinking-lab/page.tsx", "not-found.tsx"].map((file) => read(`../src/app/${file}`)));
   const banned = [
     "合并成",
     "改造",
@@ -167,35 +166,8 @@ test("visitor-facing copy avoids redesign-process language", () => {
   ];
 
   for (const word of banned) {
-    assert.doesNotMatch(`${homeStage}\n${thinkingLab}`, new RegExp(word), `Found visitor-facing process word: ${word}`);
+    assert.doesNotMatch([homeStage, ...pages].join("\n"), new RegExp(word), `Found visitor-facing process word: ${word}`);
   }
-});
-
-test("thinking lab separates tools from source-backed reading categories", () => {
-  assert.match(thinkingLab, /THINKING_CATEGORY_ORDER = \["全部", "AI创作", "思考记录"\]/);
-  assert.match(thinkingLab, /function getDisplayCategory/);
-  assert.match(thinkingLab, /item\.source === "hosted-tool"/);
-  assert.match(thinkingLab, /toolItems/);
-  assert.match(thinkingLab, /contentItems/);
-  assert.match(thinkingLab, /item\.legacyCategory === "ai"/);
-  assert.match(thinkingLab, /item\.legacyCategory === "finance"/);
-  assert.match(thinkingLab, /thinking-main-grid/);
-  assert.match(thinkingLab, /thinking-content-panel/);
-  assert.match(thinkingLab, /thinking-tools-panel/);
-  assert.match(thinkingLab, /thinking-filter-chips/);
-  assert.match(thinkingLab, /thinking-tool-card/);
-  assert.match(thinkingLab, /thinking-article-card/);
-  assert.doesNotMatch(thinkingLab, /thinking-filters/);
-  assert.doesNotMatch(thinkingLab, /thinking-mobile-filters/);
-  assert.doesNotMatch(thinkingLab, /thinking-article-head/);
-  assert.match(thinkingLab, /打开工具/);
-  assert.match(thinkingLab, /阅读/);
-  assert.doesNotMatch(thinkingLab, /thinking-index-list/);
-  assert.doesNotMatch(thinkingLab, /new Set\(articles\.map\(getCategory\)\)/);
-  assert.doesNotMatch(thinkingLab, /category \|\| "思考记录"/);
-  assert.match(thinkingLabContent, /category:\s*"工具"/);
-  assert.match(thinkingLabContent, /source:\s*"hosted-tool"/);
-  assert.doesNotMatch(thinkingLabContent, /category:\s*"AI 工作流",\s*\n\s*href:\s*"\/tools\/subtitle-workbench"/);
 });
 
 test("the phone's opening ball follows the 3D route", async () => {

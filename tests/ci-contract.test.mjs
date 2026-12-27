@@ -52,5 +52,5 @@ test("Playwright suite covers security, charts and mobile regressions", async ()
   assert.match(regressions, /unit attribution renders its sample chart/);
   assert.match(mobile, /390/);
   assert.match(mobile, /scrollWidth/);
-  assert.match(mobile, /Escape/);
+  assert.match(mobile, /aria-current/);
 });

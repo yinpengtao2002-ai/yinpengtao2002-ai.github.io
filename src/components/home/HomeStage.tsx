@@ -18,7 +18,7 @@ const LINKEDIN_URL = "https://www.linkedin.com/in/lucasyin2002/";
 
 /** 收在最后一屏的入口。external 的是独立页面，要整页打开。 */
 const MORE_LINKS: Array<{ label: string; href: string; external?: boolean; note?: string }> = [
-  { label: "全部文章", href: "/thinking-lab" },
+  { label: "全部文章", href: "/thinking-lab#articles" },
   { label: "全部模型", href: "/finance" },
   { label: "字幕工作台", href: "/tools/subtitle-workbench", external: true, note: "需工作区密码" },
   { label: "部门预算看板", href: "/design/", external: true },

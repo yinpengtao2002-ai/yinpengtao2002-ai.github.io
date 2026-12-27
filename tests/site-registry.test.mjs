@@ -29,70 +29,44 @@ async function listSourceFiles(directory) {
   return nested.flat();
 }
 
-function chromeOf(pathname) {
-  const { navigation, decorations } = getRouteChrome(pathname);
-  return { navigation, decorations };
-}
+const chromeOf = (pathname) => ({ ...getRouteChrome(pathname) });
 
-const HIDDEN = { navigation: false, decorations: false };
+test("pages get the decorations and the opening fade by default", () => {
+  for (const pathname of ["/thinking-lab/moonlight-ferry/", "/thinking-lab/moonlight-ferry", "/unknown/"]) {
+    assert.deepEqual(chromeOf(pathname), { decorations: true, transition: true }, pathname);
+  }
+  assert.deepEqual({ ...DEFAULT_ROUTE_CHROME }, { decorations: true, transition: true });
+});
 
-test("public pages get the full site chrome by default", () => {
-  for (const pathname of ["/finance/", "/finance", "/thinking-lab/", "/thinking-lab"]) {
-    assert.deepEqual(chromeOf(pathname), { ...DEFAULT_ROUTE_CHROME }, `${pathname} should keep the full chrome`);
+test("the homepage stage and the two night pages bring their own scene and entrance", () => {
+  for (const pathname of ["/", undefined, null, "", "/finance/", "/finance", "/thinking-lab/", "/thinking-lab"]) {
+    assert.deepEqual(chromeOf(pathname), { decorations: false, transition: false }, String(pathname));
   }
 });
 
-test("the homepage stage draws its own navigation", () => {
-  for (const pathname of ["/", undefined, null, ""]) {
-    assert.deepEqual(chromeOf(pathname), { navigation: false, decorations: false }, String(pathname));
-  }
-});
-
-test("full-screen finance workbenches swap site navigation and decorations for their own console", () => {
-  for (const slug of ["margin-analysis"]) {
-    for (const pathname of [`/finance/${slug}`, `/finance/${slug}/`]) {
-      assert.deepEqual(chromeOf(pathname), { navigation: false, decorations: false }, pathname);
-    }
-  }
-});
-
-test("immersive apps own the whole viewport", () => {
-  for (const pathname of ["/tools/goalkeeper-landscape/", "/tools/subtitle-workbench/"]) {
-    assert.deepEqual(chromeOf(pathname), HIDDEN, pathname);
+test("full-screen workbenches and immersive apps stay free of decorations", () => {
+  for (const pathname of ["/finance/margin-analysis", "/finance/margin-analysis/", "/tools/goalkeeper-landscape/", "/tools/subtitle-workbench/"]) {
+    assert.deepEqual(chromeOf(pathname), { decorations: false, transition: true }, pathname);
   }
   // Prefixes match the raw pathname, so routes that extend a prefix share its chrome.
-  assert.deepEqual(chromeOf("/tools/goalkeeper-landscape-lab/"), HIDDEN);
-});
-
-test("thinking lab articles hide site navigation but the index keeps it, with or without a trailing slash", () => {
-  for (const article of ["/thinking-lab/moonlight-ferry/", "/thinking-lab/moonlight-ferry"]) {
-    assert.deepEqual(chromeOf(article), { navigation: false, decorations: true }, article);
-  }
-  assert.equal(getRouteChrome("/thinking-lab/").navigation, true);
-  assert.equal(getRouteChrome("/thinking-lab").navigation, true);
-  assert.equal(getRouteChromeRule("/thinking-lab/")?.name, undefined);
+  assert.equal(chromeOf("/tools/goalkeeper-landscape-lab/").decorations, false);
 });
 
 test("every route chrome rule is reachable and named", () => {
   const names = ROUTE_CHROME_RULES.map((rule) => rule.name);
   assert.equal(new Set(names).size, names.length, "rule names should be unique");
   for (const rule of ROUTE_CHROME_RULES) {
-    const sample = "exact" in rule ? rule.exact : "prefixes" in rule ? `${rule.prefixes[0]}/` : `${rule.below}/example/`;
+    const sample = "exact" in rule ? rule.exact : `${rule.prefixes[0]}/`;
     assert.equal(getRouteChromeRule(sample)?.name, rule.name, `${rule.name} should win for ${sample}`);
   }
 });
 
-test("the site shell reads route chrome from the registry instead of keeping its own path lists", async () => {
-  const shell = await readFile(path.join(root, "src/components/ClientShell.tsx"), "utf8");
-  const navigation = await readFile(path.join(root, "src/components/layout/SiteNavigation.tsx"), "utf8");
-
-  for (const source of [shell, navigation]) {
-    assert.match(source, /getRouteChrome\(/);
-    assert.doesNotMatch(source, /pathname\.startsWith\("\/(?:finance|tools|thinking-lab)\//);
+test("the shell and the page transition read the registry instead of keeping their own path lists", async () => {
+  for (const file of ["src/components/ClientShell.tsx", "src/components/layout/PageTransition.tsx"]) {
+    const source = await readFile(path.join(root, file), "utf8");
+    assert.match(source, /getRouteChrome\(/, file);
+    assert.doesNotMatch(source, /["'`]\/(?:finance|tools|thinking-lab)/, file);
   }
-  assert.match(shell, /chrome\.decorations && <MouseTrail \/>/);
-  // Navigation stays mounted so its viewport profile survives route changes.
-  assert.match(shell, /^\s*<SiteNavigation \/>/m);
 });
 
 test("private and internal routes stay out of the route registry and the sitemap", async () => {

@@ -1,36 +1,20 @@
 import Link from "next/link";
-import { ArrowRight, Home } from "lucide-react";
+import SiteBar from "@/components/layout/SiteBar";
+import NightSky from "@/components/night/NightSky";
+import styles from "./not-found.module.css";
 
-const NOT_FOUND_LINKS = [
-  { href: "/finance", label: "财务模型", description: "BC 经济性分析、单车归因、预算看板和图表制作" },
-  { href: "/thinking-lab", label: "工具与思考", description: "AI 工具、创作片段与思考记录" },
-];
-
+/** 和两张目录页同一片海，只是什么都没亮。 */
 export default function NotFound() {
   return (
-    <div className="not-found-page">
-      <section className="not-found-shell" aria-labelledby="not-found-title">
-        <p className="not-found-code">404</p>
-        <h1 id="not-found-title" className="not-found-title">这一页暂时找不到了</h1>
-        <p className="not-found-copy">链接可能已经调整，或者地址输入有误。可以回到首页，或者从下面的入口继续浏览。</p>
-
-        <Link href="/" className="not-found-home">
-          <Home aria-hidden="true" />
-          回到首页
-        </Link>
-
-        <div className="not-found-links">
-          {NOT_FOUND_LINKS.map((link) => (
-            <Link key={link.href} href={link.href} className="not-found-link">
-              <span>
-                <strong>{link.label}</strong>
-                <span>{link.description}</span>
-              </span>
-              <ArrowRight aria-hidden="true" />
-            </Link>
-          ))}
-        </div>
-      </section>
+    <div className={styles.page}>
+      <NightSky />
+      <SiteBar night />
+      <h1>这一页找不到了</h1>
+      <p>链接可能改过，或者地址输错了。</p>
+      <Link href="/">
+        回到首页
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 8h11M9 3.5 13.5 8 9 12.5" /></svg>
+      </Link>
     </div>
   );
 }
