@@ -1,7 +1,5 @@
 .page {
-  --moon-left: 62vw;
-  position: relative;
-  isolation: isolate;
+  --disc-left: 62vw;
   display: flex;
   min-height: 100vh;
   min-height: 100svh;
@@ -9,8 +7,6 @@
   align-items: flex-start;
   justify-content: flex-end;
   padding: 96px clamp(20px, 4.4vw, 72px) 6.5vh;
-  background: #0a1f55;
-  color: #f8ecd2;
   font: 400 clamp(17px, 1.35vw, 21px) / 1.65 "PingFang SC", "HarmonyOS Sans SC", "Microsoft YaHei", sans-serif;
 }
 
@@ -32,8 +28,8 @@
   margin-top: 26px;
   padding: 11px 22px;
   border-radius: 99px;
-  background: #f8ecd2;
-  color: #0a1f55;
+  background: var(--ink);
+  color: var(--paper);
   font-size: 16px;
   font-weight: 500;
   line-height: 1.4;
@@ -41,7 +37,7 @@
 }
 
 .page p + a:focus-visible {
-  outline: 2px solid #f8ecd2;
+  outline: 2px solid currentColor;
   outline-offset: 3px;
 }
 

@@ -19,9 +19,10 @@ test("finance registry contains the approved model routes", () => {
     ["budget-dashboard", "chart-maker", "checkmi", "margin-analysis"]
   );
   for (const model of registry.models) {
-    assert.match(model.href, model.standalone ? /^\/(?:checkmi|design|charts)$/ : /^\/finance\/[a-z-]+$/);
+    assert.match(model.href, model.standalone ? /^\/(?:design|charts)$/ : /^\/(?:checkmi|finance\/[a-z-]+)$/);
     assert.equal(typeof model.summary, "string");
     assert.ok(model.summary.length >= 18, `${model.slug} summary should be visitor-facing`);
+    if (model.slug === "checkmi") continue; // 只展示，不公开
     assert.ok(Array.isArray(model.aiGuide.steps), `${model.slug} needs AI guide steps`);
     assert.ok(model.aiGuide.steps.length >= 3, `${model.slug} needs at least three usage steps`);
   }

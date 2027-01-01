@@ -3,13 +3,14 @@
  * 改了界面之后运行：
  *   npm run build && npm run start -- -p 3100
  *   node scripts/capture-previews.mjs [地址] [只拍哪几个]
+ * BC 经济性分析已经不公开，页面里没有东西可拍，沿用 2026-12-26 那张。
  * 字幕工作台不在这个仓库里，要先在本机跑起来、放进示例字幕，再加上 SUBTITLE_URL=http://127.0.0.1:端口。
  */
 import { chromium } from "@playwright/test";
 import sharp from "sharp";
 
 const OUT = new URL("../public/images/product-stage/", import.meta.url);
-/** 和页面上那块屏幕同是 1.6:1（Night.module.css 的 .above），放上去不用再裁。 */
+/** 和页面上那块屏幕同是 1.6:1（Sea.module.css 的 .above），放上去不用再裁。 */
 const FRAME = { width: 1024, height: 640, scale: 2 };
 const hide = (...selectors) => `${selectors.join(",")}{display:none!important}`;
 
@@ -22,8 +23,6 @@ const chartStyle = async (page) => {
   await page.locator("#tabs button", { hasText: "数据" }).click();
 };
 
-const BC_EXTRAS = [".control-deck", ".maintenance-note", ".project-assumptions", ".operating-kpi-comparison", ".operating-metrics~.panel", ".model-comparison-toolbar"];
-const BC_TIGHT = ".operating-metrics~*,.model-analysis,.model-comparison{margin-top:0!important;padding-top:0!important}";
 const CHART_EXTRAS = ["#top", "#dock", "#tabs", ".xl-tools", ".xl-fbar", ".xl-foot", "#seriesBar", "#status", "#resizeHandle"];
 
 /** 守门小游戏：踢一个点球，拍助跑的那一下。 */
@@ -46,10 +45,6 @@ const PAGES = {
   "unit-attribution": {
     path: "/tools/margin-analysis/index.html",
     css: `${hide(".top")}main{padding-top:16px}.hero{margin-bottom:6px}`,
-  },
-  checkmi: {
-    path: "/checkmi/",
-    css: `${hide(...BC_EXTRAS, ".model-matrix-panel")}${BC_TIGHT}.workspace{padding-top:22px!important}.operating-metrics{margin:26px 0 2px!important}`,
   },
   "budget-dashboard": {
     path: "/design/",

@@ -96,17 +96,6 @@ const goalkeeperHeaders = [
   ...sharedSecurityHeaders,
 ];
 
-// The standalone BC dashboard can read user-selected HTTPS JSON data sources.
-// Keep this capability scoped to /checkmi; the rest of the site stays same-origin.
-const checkmiHeaders = [
-  ...denyFramingHeaders.filter((header) => header.key !== "Content-Security-Policy"),
-  {
-    key: "Content-Security-Policy",
-    value: contentSecurityPolicy.replace("connect-src 'self'", "connect-src 'self' https:"),
-  },
-  { key: "X-Robots-Tag", value: "noindex, nofollow, noarchive" },
-];
-
 // 已下线的财务模型，旧链接永久跳转到模型库，让搜索引擎尽快换掉旧网址
 const RETIRED_FINANCE_PATHS = [
   "/finance/perspective-bi",
@@ -157,10 +146,6 @@ const nextConfig: NextConfig = {
         headers: sameOriginFrameHeaders,
       },
       {
-        source: "/checkmi/:path*",
-        headers: checkmiHeaders,
-      },
-      {
         // 操作视频只凭链接访问，不进导航、站点地图和搜索引擎
         source: "/vedio/:path*",
         headers: [{ key: "X-Robots-Tag", value: "noindex, nofollow, noarchive" }],
@@ -170,7 +155,6 @@ const nextConfig: NextConfig = {
 
   async rewrites() {
     return [
-      { source: "/checkmi/", destination: "/checkmi/index.html" },
       { source: "/design/", destination: "/design/index.html" },
       { source: "/charts/", destination: "/charts/index.html" },
       { source: "/vedio/", destination: "/vedio/index.html" },

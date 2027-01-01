@@ -215,7 +215,7 @@ function getFinanceRegistryContent() {
         description: model.summary,
         date: model.date,
         href: model.href,
-        content: [
+        content: !model.aiGuide ? '' : [
             model.aiGuide.purpose,
             '',
             '使用步骤：',

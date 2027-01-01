@@ -38,8 +38,8 @@ test("pages get the decorations and the opening fade by default", () => {
   assert.deepEqual({ ...DEFAULT_ROUTE_CHROME }, { decorations: true, transition: true });
 });
 
-test("the homepage stage and the two night pages bring their own scene and entrance", () => {
-  for (const pathname of ["/", undefined, null, "", "/finance/", "/finance", "/thinking-lab/", "/thinking-lab"]) {
+test("the homepage stage and the sea pages bring their own scene and entrance", () => {
+  for (const pathname of ["/", undefined, null, "", "/finance/", "/finance", "/thinking-lab/", "/thinking-lab", "/checkmi/"]) {
     assert.deepEqual(chromeOf(pathname), { decorations: false, transition: false }, String(pathname));
   }
 });

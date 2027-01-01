@@ -28,7 +28,7 @@ test("pages outside the homepage share one plain navigation that needs no script
   const siteBar = await read("../src/components/layout/SiteBar.tsx");
   assert.doesNotMatch(siteBar, /"use client"/);
   for (const href of ["/finance", "/thinking-lab", "/#contact"]) assert.ok(siteBar.includes(`"${href}"`), href);
-  for (const page of ["../src/components/night/Night.tsx", "../src/app/not-found.tsx"]) {
+  for (const page of ["../src/components/sea/Sea.tsx", "../src/app/not-found.tsx"]) {
     assert.match(await read(page), /<SiteBar/, page);
   }
 });

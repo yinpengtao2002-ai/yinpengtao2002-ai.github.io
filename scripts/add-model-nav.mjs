@@ -5,7 +5,7 @@
 import { readFile, writeFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 
-export const MODEL_NAV_PAGES = ["checkmi", "charts", "design"];
+export const MODEL_NAV_PAGES = ["charts", "design"];
 const TAG = '<script src="/model-nav.js" defer data-auto></script>\n';
 
 /** 去掉导航，得到上游原本的页面，用来核对发布的文件。 */

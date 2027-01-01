@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-const PAGES = [["/checkmi/", "BC 经济性"], ["/finance/margin-analysis/", "单车归因"], ["/charts/", "图表制作"], ["/design/", "预算看板"]];
+const PAGES = [["/finance/margin-analysis/", "单车归因"], ["/charts/", "图表制作"], ["/design/", "预算看板"]];
 
 test("every model page switches straight to the others from the side", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 800 });

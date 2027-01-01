@@ -1,0 +1,159 @@
+/* 四种天色。文字、屏幕边框、水面倒影都从这里取颜色。 */
+.scene {
+  --ink: #f8ecd2;
+  --line: rgb(248 236 210 / 0.22);
+  --faint: 0.62;
+  --soft: 0.76;
+  --paper: #0a1f55;
+  --top: #081a4d;
+  --sky: linear-gradient(var(--top), #14337a 63%);
+  --sea-top: #0b2566;
+  --sea-deep: #050f33;
+  --disc: #f6d592;
+  --halo: 0 0 12vmin 2vmin rgb(246 213 146 / 0.38);
+  --glint: rgb(246 213 146 / 0.6);
+  --frame: #f8ecd2;
+  --glow: rgb(255 214 140 / 0.2);
+  --disc-top: 12svh;
+  /* 页面可以自己定：--disc-left、--disc-at（离顶多远）、--disc-unit（大小）、--sun-y（霞光的高度）、--haze（晚霞多大） */
+  --unit: var(--disc-unit, 2.3vw);
+  --disc-size: calc(19 * var(--unit));
+  --left: var(--disc-left, 26vw);
+  position: relative;
+  isolation: isolate;
+  background: var(--sea-deep);
+  color: var(--ink);
+}
+
+/* 清晨：太阳刚从水里露出一半 */
+.scene[data-sky="dawn"] {
+  --ink: #18224a;
+  --line: rgb(24 34 74 / 0.24);
+  --faint: 0.84;
+  --soft: 0.94;
+  --paper: #fff1dc;
+  --top: #9db7d8;
+  --sky: radial-gradient(calc(62 * var(--unit)) calc(29 * var(--unit)) at calc(var(--left) + var(--disc-size) / 2) var(--sun-y, 63%), #ffd9a0, rgb(255 206 168 / 0.72) 42%, transparent), linear-gradient(var(--top), #e9c6c0 63%);
+  --sea-top: #eab9a6;
+  --sea-deep: #9ab0cd;
+  --disc: #ff8a5b;
+  --halo: 0 0 14vmin 3vmin rgb(255 170 110 / 0.55);
+  --glint: rgb(255 138 91 / 0.62);
+  --frame: #fffaf0;
+  --glow: rgb(255 246 226 / 0.5);
+  --disc-top: calc(63svh - 9.5 * var(--unit));
+  --left: var(--disc-left, 29.5vw);
+}
+
+/* 白天：太阳挂得高，水是亮的 */
+.scene[data-sky="day"] {
+  --ink: #0b2a52;
+  --line: rgb(11 42 82 / 0.24);
+  --faint: 0.84;
+  --soft: 0.94;
+  --paper: #f4fbff;
+  --top: #63b4ea;
+  --sky: linear-gradient(var(--top), #d8effa 63%);
+  --sea-top: #7ccbd9;
+  --sea-deep: #55b2ca;
+  --disc: #fff4c9;
+  --halo: 0 0 16vmin 5vmin rgb(255 250 224 / 0.75);
+  --glint: rgb(255 255 255 / 0.72);
+  --frame: #fff;
+  --glow: rgb(255 255 255 / 0.5);
+  --disc-top: 13svh;
+  --disc-size: calc(15 * var(--unit));
+}
+
+/* 傍晚：太阳碰到水面，只有它周围还亮着 */
+.scene[data-sky="dusk"] {
+  --ink: #ffeeda;
+  --line: rgb(255 238 218 / 0.26);
+  --faint: 0.78;
+  --soft: 0.84;
+  --paper: #47204f;
+  --top: #2b2152;
+  --sky: radial-gradient(calc(41 * var(--haze, 1) * var(--unit)) calc(31 * var(--haze, 1) * var(--unit)) at calc(var(--left) + var(--disc-size) / 2) var(--sun-y, 63%), #f5813f, rgb(206 76 78 / 0.84) 30%, rgb(140 46 90 / 0.5) 56%, transparent), linear-gradient(var(--top), #7c2f5c 63%);
+  --sea-top: #64284f;
+  --sea-deep: #1b1338;
+  --disc: #ffc35c;
+  --halo: 0 0 10vmin 1vmin rgb(255 160 80 / 0.42);
+  --glint: rgb(255 178 92 / 0.7);
+  --frame: #fff0d6;
+  --glow: rgb(255 190 120 / 0.2);
+  --disc-top: calc(63svh - 16 * var(--unit));
+  --left: var(--disc-left, 30.5vw);
+}
+
+@media (min-width: 600px) and (min-height: 340px) and (min-aspect-ratio: 6/5) {
+  .scene {
+    --unit: 1vw;
+  }
+}
+
+.sky {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  overflow: hidden;
+  background: var(--sky);
+}
+
+.sky i {
+  position: absolute;
+  display: block;
+}
+
+.sky svg {
+  position: absolute;
+}
+
+.disc {
+  top: var(--disc-at, var(--disc-top));
+  left: var(--left);
+  width: var(--disc-size);
+  height: var(--disc-size);
+  border-radius: 50%;
+  background: var(--disc);
+  box-shadow: var(--halo);
+}
+
+.sea {
+  inset: var(--horizon, 63%) 0 0;
+  background: linear-gradient(var(--sea-top), var(--sea-deep));
+}
+
+/* 光碎在水上。两层慢慢错开，看着水在动；纹路只画一次，动的只是位置。 */
+.sky .glint {
+  display: var(--glint-display, block);
+  top: 63%;
+  bottom: 0;
+  left: var(--left);
+  width: var(--disc-size);
+  background: repeating-linear-gradient(var(--glint) 0 3px, transparent 3px 13px);
+  -webkit-mask: linear-gradient(90deg, transparent, #000 30% 70%, transparent), linear-gradient(#000, transparent);
+  -webkit-mask-composite: source-in;
+  mask: linear-gradient(90deg, transparent, #000 30% 70%, transparent), linear-gradient(#000, transparent);
+  mask-composite: intersect;
+  filter: url(#sea-ripple);
+  animation: drift 7s ease-in-out infinite alternate;
+  will-change: transform;
+}
+
+.sky .glint + .glint {
+  background-position: 0 6px;
+  opacity: 0.6;
+  animation-duration: 11s;
+  animation-direction: alternate-reverse;
+}
+
+@keyframes drift {
+  from { transform: translateX(-0.7vw); }
+  to { transform: translateX(0.7vw); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sky .glint {
+    animation: none;
+  }
+}

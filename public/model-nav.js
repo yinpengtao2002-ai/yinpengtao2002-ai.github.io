@@ -13,8 +13,8 @@
     { href: "/charts/", label: "图表制作", title: "图表制作工具", icon: '<rect x="3" y="13" width="4" height="8" rx="1" fill="#23895a"/><rect x="8" y="9" width="4" height="12" rx="1" fill="#8d2250"/><rect x="13" y="6" width="4" height="15" rx="1" fill="#1f3fae"/><rect x="18" y="3" width="4" height="18" rx="1" fill="#e2412d"/>' },
     { href: "/design/", label: "预算看板", title: "部门预算看板", icon: '<rect x="3" y="3" width="8" height="8" rx="1.5" fill="#23895a"/><rect x="13" y="3" width="8" height="8" rx="1.5" fill="#f2b62c"/><rect x="3" y="13" width="8" height="8" rx="1.5" fill="#f0a08f"/><rect x="13" y="13" width="8" height="8" rx="1.5" fill="#1f3fae"/>' },
   ];
-  // 这两个模型上传的数据只在当前页面里，离开就没了
-  const KEEPS_DATA_IN_PAGE = ["/checkmi/", "/finance/margin-analysis/"];
+  // 这个模型上传的数据只在当前页面里，离开就没了
+  const KEEPS_DATA_IN_PAGE = ["/finance/margin-analysis/"];
   const WIDE = "(min-width: 1024px)", RAIL = 72;
 
   const here = () => location.pathname.replace(/\/?$/, "/");

@@ -19,7 +19,6 @@ test("goalkeeper starts when opened from the thinking lab", async ({ page }) => 
 });
 
 for (const { href, heading } of [
-  { href: "/checkmi/", heading: "BC 经济性分析" },
   { href: "/design/", heading: "部门预算看板" },
   { href: "/charts/", heading: "图表工坊 V1.1" },
 ]) {

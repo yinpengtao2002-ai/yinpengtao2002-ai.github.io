@@ -8,9 +8,9 @@ const LINKS = [
 ];
 
 /** 首页以外的页面共用的导航，位置和字号都和首页那条一样，切换页面时它像没动过。 */
-export default function SiteBar({ current, night }: { current?: string; night?: boolean }) {
+export default function SiteBar({ current }: { current?: string }) {
   return (
-    <header className={styles.bar} data-night={night || undefined}>
+    <header className={styles.bar}>
       <Link href="/">Lucas Yin</Link>
       <nav aria-label="网站导航">
         {LINKS.map(({ href, label }) => (

@@ -1,12 +1,12 @@
 import type { Metadata, Viewport } from "next";
 import JsonLd from "@/components/seo/JsonLd";
-import Night from "@/components/night/Night";
+import Sea from "@/components/sea/Sea";
 import { financeModels } from "@/lib/finance/modelRegistry";
 import { collectionJsonLd, dateUpdateMeta } from "@/lib/site/structuredData";
 
 const TITLE = "财务模型";
 const DESCRIPTION = "Lucas Yin 自己搭建并持续打磨的财务模型和分析工具。";
-const COUNT = "零一两三四五六七八九十"[financeModels.length];
+const COUNT = "零一两三四五六七八九十"[financeModels.length] ?? financeModels.length;
 const dateMeta = dateUpdateMeta(...financeModels.map((model) => model.date));
 
 export const metadata: Metadata = {
@@ -22,10 +22,10 @@ export default function FinancePage() {
   return (
     <>
       <JsonLd data={collectionJsonLd({ title: TITLE, description: DESCRIPTION, href: "/finance", date: dateMeta.dateUpdate })} />
-      <Night
+      <Sea
         path="/finance"
         title={TITLE}
-        intro={`自己搭的${COUNT}个模型，打开就有示例数据，可以直接试。`}
+        intro={`自己搭的${COUNT}个模型，大多打开就能直接试。`}
         groups={[{
           id: "models",
           items: financeModels.map(({ slug, title, href, standalone, previewImage, previewAlt, card }) => ({

@@ -93,6 +93,65 @@ test("everything stays on one screen from laptops to a phone on its side", async
   }
 });
 
+test("the unpublished model opens on one big sentence and nothing else", async ({ page }) => {
+  await page.goto("/finance/");
+  await page.waitForLoadState("networkidle");
+  await name(page, "BC 经济性分析").click();
+  await name(page, "BC 经济性分析").click();
+  await page.waitForURL("**/checkmi/");
+  for (const [width, height] of [[1920, 970], [1366, 625], [844, 390], [820, 1180], [390, 844], [320, 568]]) {
+    await page.setViewportSize({ width, height });
+    expect((await page.locator("main").innerText()).trim()).toBe("暂不公开发布");
+    await expect(page.getByRole("heading", { name: "暂不公开发布" })).toBeInViewport({ ratio: 1 });
+    expect(await page.evaluate(() => [document.documentElement.scrollWidth - innerWidth, document.documentElement.scrollHeight - innerHeight].every((over) => over <= 0))).toBe(true);
+  }
+  await expect(page.getByRole("link")).toHaveCount(0);
+  await expect(page.getByRole("button")).toHaveCount(0);
+});
+
+test.describe("the sky follows Beijing time", () => {
+  // 访客在纽约也一样按北京时间
+  test.use({ viewport: { width: 1440, height: 810 }, timezoneId: "America/New_York" });
+  const scene = (page: Page) => page.locator("[data-sky]");
+
+  for (const [time, sky] of [["06:30", "dawn"], ["12:00", "day"], ["18:00", "dusk"], ["23:00", "night"]]) {
+    test(`${time} is ${sky}, from the first paint on`, async ({ page }) => {
+      const errors: string[] = [];
+      page.on("pageerror", (error) => errors.push(error.message));
+      page.on("console", (message) => { if (message.type() === "error") errors.push(message.text()); });
+      await page.addInitScript(() => {
+        const seen: (string | undefined)[] = [];
+        Object.assign(window, { seenSkies: seen });
+        // 每画一帧记一次，从场景出现的第一帧开始
+        const look = () => {
+          const at = document.querySelector<HTMLElement>("[data-sky]")?.dataset.sky;
+          if (at) seen.push(at);
+          requestAnimationFrame(look);
+        };
+        requestAnimationFrame(look);
+      });
+      await page.clock.setFixedTime(new Date(`2027-01-02T${time}:00+08:00`));
+      for (const path of ["/finance/", "/thinking-lab/", "/checkmi/"]) {
+        await page.goto(path);
+        await page.waitForLoadState("networkidle");
+        await expect(scene(page)).toHaveAttribute("data-sky", sky);
+        expect([...new Set(await page.evaluate(() => Reflect.get(window, "seenSkies")))], path).toEqual([sky]);
+      }
+      const top = await scene(page).evaluate((element) => getComputedStyle(element).getPropertyValue("--top"));
+      await expect(page.locator('meta[name="theme-color"]')).toHaveAttribute("content", top);
+      expect(errors).toEqual([]);
+    });
+  }
+
+  test("a page left open changes when the hour comes", async ({ page }) => {
+    await page.clock.install({ time: new Date("2027-01-02T16:59:30+08:00") });
+    await page.goto("/finance/");
+    await expect(scene(page)).toHaveAttribute("data-sky", "day");
+    await page.clock.runFor(60_000);
+    await expect(scene(page)).toHaveAttribute("data-sky", "dusk");
+  });
+});
+
 test.describe("phones", () => {
   test.use({ viewport: { width: 390, height: 664 }, hasTouch: true, isMobile: true });
 

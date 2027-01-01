@@ -11,9 +11,9 @@
 │   └─ PageTransition：路由进入动画，包着各页面
 │   （哪些路由有这两样，由路由外壳注册表决定；导航由各页面自己画，首页以外共用 SiteBar）
 ├─ 页面（src/app/**/page.tsx，默认是 Server Component）
-│   ├─ 内容页：首页、财务模型、工具与思考（后两页共用 components/night）、文章阅读
+│   ├─ 内容页：首页、财务模型、工具与思考（后两页共用 components/sea）、文章阅读
 │   └─ 全屏工具：单车归因、守门游戏
-└─ 嵌入式工具：public/ 下的静态应用（单车归因 iframe、/checkmi/、/design/、/charts/）
+└─ 嵌入式工具：public/ 下的静态应用（单车归因 iframe、/design/、/charts/）
 
 src/lib/**：内容数据、站点配置、模型清单
 ```
@@ -39,12 +39,13 @@ src/lib/**：内容数据、站点配置、模型清单
 1. `src/app/finance/<slug>/page.tsx`。
 2. `src/lib/finance/model-registry.json` 加一条：财务模型页和站点地图会自动带上它。`card` 里写一句说明，标题长的再写个短名字；预览图在 `scripts/capture-previews.mjs` 里加一项。
 3. 全屏工作台在 `src/lib/site/route-chrome.ts` 的 `finance-workbench` 规则里加上路由。
-4. 独立静态页面（`public/` 下的单页，如 `/checkmi/`、`/design/`、`/charts/`）不需要第 1、3 步：在 `next.config.ts` 加 rewrite，登记项写 `standalone: true`；不希望被搜索引擎收录的再写 `noindex: true`。
+4. 独立静态页面（`public/` 下的单页，如 `/design/`、`/charts/`）不需要第 1、3 步：在 `next.config.ts` 加 rewrite，登记项写 `standalone: true`；不希望被搜索引擎收录的再写 `noindex: true`。
 5. 按 `agent.md` 的要求同步 `docs/finance-*.md`。
 
 **托管工具**
 1. `src/app/tools/<slug>/page.tsx`。
-2. `hostedToolContent` 加一条（会进入站点地图），再到 `src/app/thinking-lab/page.tsx` 加一面墙。
+2. `hostedToolContent` 加一条（会进入站点地图），再到 `src/app/thinking-lab/page.tsx` 的“工具”组加一项：名字、一句说明和 1.6:1 的真实截图。
+   文章不用改代码：在 Notion 勾选“已发布”，重新部署后自动出现在“文章”组，按日期从新到旧排。
 3. 全屏或沉浸式工具在 `route-chrome.ts` 里加一条规则。
 
 ## 约定

@@ -1,5 +1,5 @@
 // Auto-generated content data from markdown + Notion
-// Generated at: 2026-12-23T16:43:59.299Z
+// Generated at: 2027-01-01T18:02:38.668Z
 // DO NOT EDIT MANUALLY - run 'npm run prebuild' to regenerate
 
 export interface ContentItem {
@@ -30,10 +30,10 @@ export const financeContent: ContentItem[] = [
   {
     "slug": "checkmi",
     "title": "BC 经济性分析",
-    "description": "上传车型损益表，测算生命周期净收入、毛利和 EBIT；也能由一张海外总表生成各国损益表，并比较不同版本。",
+    "description": "测算一款车全周期的收入、毛利和 EBIT。暂不公开发布。",
     "date": "2026-09-07",
     "href": "/checkmi",
-    "content": "用于车型项目的经济性测算，把多个版型和年度的销量、售价、成本与费用串成完整损益，并比较不同经营假设下的净收入、毛利和 EBIT；海外部分由一张总表生成各国损益表，可看单国、分组和全部国家合计。\n\n使用步骤：\n1. 打开后先查看自动加载的示例数据，了解总览和损益结构。\n2. 点右上角“导入 Excel”上传车型损益表或海外总表；窗口里可以下载空白模板和示例总表。\n3. 用“科目与数据”核对或修正底表，用“项目参数”调整经营假设，再到“版本比较”查看差别。\n4. 海外数据在“海外损益”查看，每次导入存成一条历史记录；需要留存的结果用“导出”保存成 Excel。",
+    "content": "",
     "source": "registry",
     "id": 2
   },

@@ -73,7 +73,7 @@ test("the attribution screen's illustrative numbers add up", () => {
 });
 
 test("homepage links stay inside the site and reach the backup pages", () => {
-  for (const href of ["/checkmi/", "/finance/margin-analysis", "/charts/", "/tools/goalkeeper-landscape", "/thinking-lab", "/finance", "/tools/subtitle-workbench", "/design/"]) {
+  for (const href of ["/checkmi", "/finance/margin-analysis", "/charts/", "/tools/goalkeeper-landscape", "/thinking-lab", "/finance", "/tools/subtitle-workbench", "/design/"]) {
     assert.ok(homeStage.includes(`"${href}"`), `homepage should link to ${href}`);
   }
   assert.doesNotMatch(homeStage, /https:\/\/yinpengtao\.cn/);

@@ -7,12 +7,9 @@
   right: clamp(20px, 4.4vw, 72px);
   display: flex;
   justify-content: space-between;
-  color: #1b1a17;
+  /* 海面场景里跟着天色变（components/sea） */
+  color: var(--ink, #1b1a17);
   font: 500 16px/1.7 "PingFang SC", "HarmonyOS Sans SC", "Microsoft YaHei", sans-serif;
-}
-
-.bar[data-night] {
-  color: #f8ecd2;
 }
 
 .bar nav {

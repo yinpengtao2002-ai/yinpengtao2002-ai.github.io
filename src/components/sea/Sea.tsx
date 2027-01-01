@@ -4,8 +4,8 @@ import Link from "next/link";
 import { useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type MouseEvent, type PointerEvent, type ReactNode } from "react";
 import SiteBar from "@/components/layout/SiteBar";
 import { createWheelSteps } from "@/lib/site/wheelSteps";
-import NightSky from "./NightSky";
-import styles from "./Night.module.css";
+import Sky from "./Sky";
+import styles from "./Sea.module.css";
 
 type Base = {
   /** 地址里 # 后面那段：打开过哪个，返回时就停在哪个 */
@@ -24,7 +24,7 @@ export type Exhibit = Base & (
 
 export type ExhibitGroup = { id: string; label?: string; items: Exhibit[] };
 
-type NightProps = {
+type SeaProps = {
   /** 当前页的地址，用来标出导航里的这一项 */
   path: string;
   title: string;
@@ -82,13 +82,14 @@ function Book({ item }: { item: Extract<Exhibit, { kind: "book" }> }) {
 const oneScreen = () => document.documentElement.scrollHeight <= window.innerHeight + 1;
 
 /**
- * 夜里的海面，一次亮一样东西；换下一个时，旧的沉进水里，新的升上来，倒影跟着动。
+ * 一片海，一次亮一样东西；换下一个时，旧的沉进水里，新的升上来，倒影跟着动。
  * 滚轮、方向键、手指划动都能换，到头接着从第一个开始。名字点一下换到它，再点一下打开。
  */
-export default function Night({ path, title, intro, groups }: NightProps) {
+export default function Sea({ path, title, intro, groups }: SeaProps) {
   const items = groups.flatMap((group) => group.items);
   const count = items.length;
   const page = useRef<HTMLDivElement>(null);
+  const list = useRef<HTMLDivElement>(null);
   const touch = useRef<{ x: number; y: number }>(undefined);
   const [picked, setPicked] = useState<number>();
   const [stepped, setStepped] = useState(false);
@@ -127,6 +128,31 @@ export default function Night({ path, title, intro, groups }: NightProps) {
     };
   }, []);
 
+  // 名字多到左边放不下时，整列跟着挪，亮着的那个始终看得见；放得下就不动。
+  // 说明的展开收起还在动画里，所以按动画结束后的高度算。
+  useEffect(() => {
+    const box = list.current!;
+    const names = box.firstElementChild as HTMLElement;
+    const place = () => {
+      const entries = [...names.querySelectorAll("li")];
+      const more = entries.map((entry) => entry.lastElementChild as HTMLElement);
+      const open = more[on].firstElementChild!.scrollHeight;
+      const sum = (parts: HTMLElement[]) => parts.reduce((total, { offsetHeight }) => total + offsetHeight, 0);
+      const top = entries[on].offsetTop - sum(more.slice(0, on));
+      const end = names.offsetHeight - sum(more) + open - box.clientHeight;
+      const middle = top + (entries[on].offsetHeight - more[on].offsetHeight + open - box.clientHeight) / 2;
+      const shift = Math.round(Math.max(0, Math.min(middle, end)));
+      names.style.setProperty("--shift", `${-shift}px`);
+      box.toggleAttribute("data-above", shift > 1);
+      box.toggleAttribute("data-below", shift < end - 1);
+    };
+    place();
+    const watch = new ResizeObserver(place);
+    watch.observe(box);
+    watch.observe(names);
+    return () => watch.disconnect();
+  }, [on]);
+
   const pointerDown = (event: PointerEvent) => {
     touch.current = event.pointerType === "touch" ? { x: event.clientX, y: event.clientY } : undefined;
   };
@@ -151,7 +177,7 @@ export default function Night({ path, title, intro, groups }: NightProps) {
   };
 
   return (
-    <div
+    <Sky
       className={styles.page}
       ref={page}
       style={{ "--rows": count + groups.filter(({ label }) => label).length } as CSSProperties}
@@ -159,8 +185,7 @@ export default function Night({ path, title, intro, groups }: NightProps) {
       onPointerUp={pointerUp}
       onPointerCancel={() => { touch.current = undefined; }}
     >
-      <NightSky />
-      <SiteBar current={path} night />
+      <SiteBar current={path} />
       <div className={styles.head}>
         <h1>{title}</h1>
         <p>{clauses(intro)}</p>
@@ -187,45 +212,47 @@ export default function Night({ path, title, intro, groups }: NightProps) {
         </div>
       </div>
 
-      <div className={styles.list}>
-        {groups.map(({ id, label, items: own }) => (
-          <section key={id} aria-label={label}>
-            {label && <h2 className={styles.label}>{label}</h2>}
-            <ul>
-              {own.map((item) => {
-                const index = items.indexOf(item);
-                return (
-                  <li key={item.id} className={styles.entry} data-on={index === on || undefined}>
-                    <ExhibitLink
-                      item={item}
-                      className={styles.name}
-                      aria-current={index === on ? "true" : undefined}
-                      onClick={(event) => open(event, index)}
-                      // 键盘走到哪个就亮哪个；鼠标按下也会触发 focus，那一下留给 click
-                      onFocus={({ currentTarget }) => { if (currentTarget.matches(":focus-visible")) setPicked(index); }}
-                    >
-                      {item.name}
-                    </ExhibitLink>
-                    <div className={styles.more}>
-                      <div>
-                        <p>{clauses(item.line)}</p>
-                        <ExhibitLink item={item} className={styles.action} tabIndex={-1} onClick={(event) => open(event, index)}>
-                          {item.action}
-                          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 8h11M9 3.5 13.5 8 9 12.5" /></svg>
-                        </ExhibitLink>
+      <div className={styles.list} ref={list}>
+        <div className={styles.names}>
+          {groups.map(({ id, label, items: own }) => (
+            <section key={id} aria-label={label}>
+              {label && <h2 className={styles.label}>{label}</h2>}
+              <ul>
+                {own.map((item) => {
+                  const index = items.indexOf(item);
+                  return (
+                    <li key={item.id} className={styles.entry} data-on={index === on || undefined}>
+                      <ExhibitLink
+                        item={item}
+                        className={styles.name}
+                        aria-current={index === on ? "true" : undefined}
+                        onClick={(event) => open(event, index)}
+                        // 键盘走到哪个就亮哪个；鼠标按下也会触发 focus，那一下留给 click
+                        onFocus={({ currentTarget }) => { if (currentTarget.matches(":focus-visible")) setPicked(index); }}
+                      >
+                        {item.name}
+                      </ExhibitLink>
+                      <div className={styles.more}>
+                        <div>
+                          <p>{clauses(item.line)}</p>
+                          <ExhibitLink item={item} className={styles.action} tabIndex={-1} onClick={(event) => open(event, index)}>
+                            {item.action}
+                            <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 8h11M9 3.5 13.5 8 9 12.5" /></svg>
+                          </ExhibitLink>
+                        </div>
                       </div>
-                    </div>
-                  </li>
-                );
-              })}
-            </ul>
-          </section>
-        ))}
+                    </li>
+                  );
+                })}
+              </ul>
+            </section>
+          ))}
+        </div>
       </div>
       <p className={styles.hint} data-done={stepped || undefined}>
         <svg viewBox="0 0 16 22" aria-hidden="true"><rect x="1.5" y="1.5" width="13" height="19" rx="6.5" /><path d="M8 6v3.5" /></svg>
         滚轮切换
       </p>
-    </div>
+    </Sky>
   );
 }

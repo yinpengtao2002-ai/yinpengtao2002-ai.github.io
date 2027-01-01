@@ -44,14 +44,19 @@ export const ROUTE_CHROME_RULES: readonly RouteChromeRule[] = Object.freeze([
         chrome: { decorations: false, transition: false },
     },
     {
-        // One night scene shared by both index pages; it has its own motion.
-        name: "finance-night",
+        // One sea scene shared by both index pages; it has its own motion.
+        name: "finance-sea",
         exact: "/finance",
         chrome: { decorations: false, transition: false },
     },
     {
-        name: "thinking-lab-night",
+        name: "thinking-lab-sea",
         exact: "/thinking-lab",
+        chrome: { decorations: false, transition: false },
+    },
+    {
+        name: "checkmi-sea",
+        exact: "/checkmi",
         chrome: { decorations: false, transition: false },
     },
     {

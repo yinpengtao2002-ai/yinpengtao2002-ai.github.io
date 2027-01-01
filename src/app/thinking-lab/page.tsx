@@ -1,6 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import JsonLd from "@/components/seo/JsonLd";
-import Night, { type ExhibitGroup } from "@/components/night/Night";
+import Sea, { type ExhibitGroup } from "@/components/sea/Sea";
 import { thinkingContent } from "@/lib/data/generated/content";
 import { goalkeeperLandscapeContent, subtitleWorkbenchContent, thinkingLabContent } from "@/lib/data/thinkingLabContent";
 import { creditedAuthor, openingParagraphs } from "@/lib/markdown/opening";
@@ -63,7 +63,7 @@ export default function ThinkingLabPage() {
   return (
     <>
       <JsonLd data={collectionJsonLd({ title: TITLE, description: DESCRIPTION, href: "/thinking-lab", date: dateMeta.dateUpdate })} />
-      <Night path="/thinking-lab" title={TITLE} intro="两个用 AI 做的小工具，和几篇文章。" groups={groups} />
+      <Sea path="/thinking-lab" title={TITLE} intro={`${"零一两三四五六七八九十"[groups[0].items.length] ?? groups[0].items.length}个用 AI 做的小工具，和几篇文章。`} groups={groups} />
     </>
   );
 }

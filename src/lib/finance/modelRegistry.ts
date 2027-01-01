@@ -31,7 +31,8 @@ export interface FinanceModelItem {
   card: { line: string; name?: string };
   previewImage: string;
   previewAlt: string;
-  aiGuide: FinanceModelGuide;
+  /** Missing for a model that is shown but not open to the public. */
+  aiGuide?: FinanceModelGuide;
 }
 
 export const financeModels = registry.models as FinanceModelItem[];
