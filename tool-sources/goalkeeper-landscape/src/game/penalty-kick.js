@@ -206,12 +206,18 @@ function normalize3(v) {
 // Player strike: direction + power + timing, never a target point.
 
 export const AIM = Object.freeze({
-  maxYaw: 0.43, // radians at full stick deflection (~4.9 m wide at the goal line)
+  // Radians at full stick deflection: 4.9 m outside the post, so that a fully
+  // curled ball can set off there and still come back in beside it.
+  maxYaw: 0.66,
+  fine: 0.58, // share of the stick's travel that turns evenly; the rest comes in towards the edge
   minHeight: 0.12,
   maxHeight: 2.3,
   sweetPower: [0.55, 0.82],
-  bow: 0.75, // metres a fully curled ball swings out of the straight line
+  bow: 1.3, // metres a fully curled ball swings out of the straight line
 });
+
+// Fine near the middle, where the goal is, and quick towards the edge.
+const stickYaw = (stick) => (AIM.fine * stick + (1 - AIM.fine) * stick ** 3) * AIM.maxYaw;
 
 const CHARGE_TIME = 1.05; // seconds from nothing to full power
 
@@ -224,7 +230,7 @@ export function chargePower(seconds) {
 // `yaw` is the way the ball sets off; curl then carries it away from that
 // line, so `x` is where it gets to.
 export function aimToIntent(aim) {
-  const yaw = clamp(aim.yaw, -1, 1) * AIM.maxYaw;
+  const yaw = stickYaw(clamp(aim.yaw, -1, 1));
   const dz = GOAL_LINE_Z - SPOT.z;
   return {
     x: Math.tan(yaw) * dz + 4 * AIM.bow * clamp(aim.curl || 0, -1, 1),

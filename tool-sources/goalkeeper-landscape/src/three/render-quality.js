@@ -4,11 +4,11 @@
 
 // `pixels` caps the drawn picture, `minRatio` lets it go below one pixel per CSS pixel.
 export const QUALITY_TIERS = [
-  { name: "high", pixels: 3_200_000, minRatio: 1, samples: 4, lens: true, bloom: true, smaa: true, shadow: 2048, hairShadow: true, takerCam: true },
-  { name: "balanced", pixels: 2_000_000, minRatio: 0.75, samples: 4, lens: true, bloom: true, smaa: false, shadow: 2048, hairShadow: true, takerCam: true },
-  { name: "light", pixels: 1_300_000, minRatio: 0.6, samples: 2, lens: false, bloom: false, smaa: false, shadow: 1024, hairShadow: false, takerCam: false },
-  { name: "low", pixels: 700_000, minRatio: 0.4, samples: 0, lens: false, bloom: false, smaa: true, shadow: 1024, hairShadow: false, takerCam: false },
-  { name: "minimum", pixels: 300_000, minRatio: 0.25, samples: 0, lens: false, bloom: false, smaa: false, shadow: 512, hairShadow: false, takerCam: false },
+  { name: "high", pixels: 3_200_000, minRatio: 1, samples: 4, lens: true, bloom: true, smaa: true, shadow: 2048, hairShadow: true, takerCam: true, figures: true },
+  { name: "balanced", pixels: 2_000_000, minRatio: 0.75, samples: 4, lens: true, bloom: true, smaa: false, shadow: 2048, hairShadow: true, takerCam: true, figures: true },
+  { name: "light", pixels: 1_300_000, minRatio: 0.6, samples: 2, lens: false, bloom: false, smaa: false, shadow: 1024, hairShadow: false, takerCam: false, figures: false },
+  { name: "low", pixels: 700_000, minRatio: 0.4, samples: 0, lens: false, bloom: false, smaa: true, shadow: 1024, hairShadow: false, takerCam: false, figures: false },
+  { name: "minimum", pixels: 300_000, minRatio: 0.25, samples: 0, lens: false, bloom: false, smaa: false, shadow: 512, hairShadow: false, takerCam: false, figures: false },
 ];
 const LAST = QUALITY_TIERS.length - 1;
 // From this tier on a page load also builds simpler lights, cloth and hair.

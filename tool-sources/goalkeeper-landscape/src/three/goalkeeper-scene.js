@@ -5,7 +5,7 @@ import { createMatchActors } from "./match-actors.js";
 import { createStadium } from "./stadium.js";
 import { createQualityGovernor, LEAN_FROM, QUALITY_TIERS, readGpuName, readStartTier } from "./render-quality.js";
 import { createGradePass, createLensPass, createSceneTarget } from "./cinema-lens.js";
-import { KEEPER_Z as KEEPER_LINE_Z } from "../game/penalty-kick.js";
+import { KEEPER_Z as KEEPER_LINE_Z, aimToIntent } from "../game/penalty-kick.js";
 import { PENALTY_SPOT } from "../game/player-penalty.js";
 import { createContactShadowGeometry } from "./training-ground.js";
 import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
@@ -2233,6 +2233,7 @@ export function createGoalkeeperScene(canvas, onAssetsChanged) {
     quality = QUALITY_TIERS[index];
     postprocessingPipeline?.setQuality(quality);
     stadium.setShadowSize(quality.shadow);
+  stadium.setCrowdDetail(quality.figures);
     actors.setHairShadow(quality.hairShadow);
     resize({ width: canvas.clientWidth, height: canvas.clientHeight });
   }
@@ -2241,6 +2242,7 @@ export function createGoalkeeperScene(canvas, onAssetsChanged) {
   });
   postprocessingPipeline?.setQuality(quality);
   stadium.setShadowSize(quality.shadow);
+  stadium.setCrowdDetail(quality.figures);
   actors.setHairShadow(quality.hairShadow);
 
   function setBallViewVisible(view, visible) {
@@ -2890,6 +2892,17 @@ export function createGoalkeeperScene(canvas, onAssetsChanged) {
     var beyond = Math.abs(x) - FOLLOW_FREE_X;
     return beyond <= 0 ? x : Math.sign(x) * (FOLLOW_FREE_X + FOLLOW_SLACK_X * (1 - Math.exp(-beyond / FOLLOW_SLACK_X)));
   }
+  // A ball aimed past the taker would be hidden behind him, so the camera steps
+  // the other way as the aim goes out to his side.
+  var aimStep = 0;
+  function stepAsideForAim(aim, dt) {
+    var target = aim ? Math.max(0, aimToIntent(aim).x - 1.5) * 0.2 : 0;
+    var moved = (Math.min(1.5, target) - aimStep) * (1 - Math.exp(-5 * Math.max(0, dt)));
+    if (Math.abs(moved) < 1e-5) return;
+    aimStep += moved;
+    cameraFraming.position.x -= moved;
+    cameraFraming.lookAt.x += moved * 0.25;
+  }
   var followCam = { amount: 0, pos: new THREE.Vector3(), look: new THREE.Vector3(), lastKey: "" };
   function updateShooterFollowCamera(snapshot, dt) {
     var kick = snapshot.playerKick;
@@ -3083,6 +3096,8 @@ export function createGoalkeeperScene(canvas, onAssetsChanged) {
       return;
     }
     replayStatus = status;
+    if (status.newClip) stadium.calm();
+    for (const cue of status.events) if (cue !== "kick") reactInTheStands(status.role, cue);
     leftGlove.visible = rightGlove.visible = false;
     lingeringBallViews.forEach((view) => setBallViewVisible(view, false));
     updateBallSpinGlints(null, null);
@@ -3122,17 +3137,26 @@ export function createGoalkeeperScene(canvas, onAssetsChanged) {
         netContact: snapshot.ball?.netContact || null,
         contact: snapshot.ball?.lastContact || null,
         contactTime: match.kick.plan.contactTime,
+        meta: match.meta || null,
       });
     }
   }
 
   var lastCheerKey = "";
+  // Our end is happy about our goals and our saves, theirs about the others.
+  function reactInTheStands(role, outcome) {
+    const ours = (role === "shooter") === (outcome === "goal");
+    stadium.cheer(outcome === "goal" ? 1 : 0.85, ours ? 1 : -1);
+  }
   function updateVisuals(snapshot, dt = 1 / 60) {
+    const plan = snapshot.match?.kick?.plan, clock = snapshot.match?.kick?.time ?? 0;
+    const replaying = actors.isReplaying();
+    stadium.watch(replaying ? activeBall.mesh.position : snapshot.ball?.position || PENALTY_SPOT, replaying || Boolean(plan && clock > plan.contactTime - 1.6 && clock < plan.contactTime + 1.5));
     stadium.update(Math.min(0.1, dt || 0));
     var outcomeKey = (snapshot.match?.kick?.key || "") + ":" + (snapshot.match?.outcome || "");
     if (snapshot.match?.outcome && outcomeKey !== lastCheerKey) {
       lastCheerKey = outcomeKey;
-      stadium.cheer(snapshot.match.outcome === "goal" ? 1 : 0.65);
+      reactInTheStands(snapshot.match.role, snapshot.match.outcome);
     }
     if (actors.isReplaying()) {
       if (replayTime == null) setNetView(1);
@@ -3182,6 +3206,7 @@ export function createGoalkeeperScene(canvas, onAssetsChanged) {
     gloveHoldTime = !kick && isBallHeld(snapshot.ball) ? gloveHoldTime + dt : 0;
     updateGloves(snapshot.gloves);
     updateEffects();
+    if (attacking && snapshot.match?.aim) stepAsideForAim(snapshot.match.aim, dt);
     if (!updateShooterFollowCamera(snapshot, dt)) applyFeedbackCamera();
     updatePresentationLayer();
     updatePostprocessingLayer();
@@ -3214,6 +3239,7 @@ export function createGoalkeeperScene(canvas, onAssetsChanged) {
     setNetView(attacking || actors.isReplaying() ? 1 : 0);
     // A replay camera's shallow focus must never outlive the replay.
     camera.userData.lens = null;
+    aimStep = 0;
     if (attacking) {
       camera.fov=Math.max(27,THREE.MathUtils.radToDeg(2*Math.atan(.45/camera.aspect)));
       camera.position.set(0.4,1.95,PENALTY_SPOT.z-9.3);
@@ -3243,6 +3269,18 @@ export function createGoalkeeperScene(canvas, onAssetsChanged) {
     startReplay(full = false) {
       replayStatus = null;
       return actors.startReplay(full);
+    },
+    /** The film of the match; null when there was nothing to show. */
+    startFilm(won) {
+      replayStatus = null;
+      return actors.startFilm(won);
+    },
+    getFilm(won) {
+      const { kicks, hasLast } = actors.getFilm(won);
+      return { clips: kicks.length, hasLast };
+    },
+    forgetKicks() {
+      actors.forgetKicks();
     },
     stopReplay() {
       actors.stopReplay();

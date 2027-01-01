@@ -4,7 +4,7 @@ import { goalkeeperLandscapeContent } from "@/lib/data/thinkingLabContent";
 import { dateUpdateMeta, webApplicationJsonLd } from "@/lib/site/structuredData";
 import GoalkeeperLandscapeRuntime, { GOALKEEPER_SCRIPT_SRC } from "./GoalkeeperLandscapeRuntime";
 
-const GOALKEEPER_STYLESHEET_HREF = "/tools/goalkeeper-landscape/assets/index-BW7Th9dj.css";
+const GOALKEEPER_STYLESHEET_HREF = "/tools/goalkeeper-landscape/assets/index-C2DR2j_z.css";
 
 export const metadata: Metadata = {
   title: "守门挑战",

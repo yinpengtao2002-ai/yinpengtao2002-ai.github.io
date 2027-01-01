@@ -3325,6 +3325,101 @@ button {
   transform: scaleX(0);
   background: linear-gradient(90deg, #e5262f, #ff8a6a);
 }
+/* The film after a match: an opening title, a caption for each kick and a
+   wipe in the team's colours between them. */
+.replay-overlay[data-kind="film"] .replay-badge {
+  background: linear-gradient(135deg, #ff7a1a, #d9480a);
+  box-shadow: 0 8px 20px rgba(255, 122, 26, 0.35);
+}
+.replay-overlay[data-kind="film"] .replay-progress span { background: linear-gradient(90deg, #ff7a1a, #ffc46b); }
+.replay-overlay[data-kind="film"] :is(.replay-camera, .replay-outcome, .replay-slowmo) { display: none; }
+.replay-overlay:not([data-kind="film"]) :is(.film-title, .film-caption, .film-wipe),
+.replay-overlay:not([data-state="playing"]) :is(.film-title, .film-caption, .film-wipe) { display: none; }
+.film-title {
+  position: absolute;
+  inset: 9vh 0;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 10px;
+  background: radial-gradient(ellipse at center, rgba(8, 12, 24, 0.62), rgba(8, 12, 24, 0.2) 70%);
+  opacity: 0;
+}
+.film-title strong {
+  font-size: clamp(34px, 7.5vh, 76px);
+  font-weight: 900;
+  letter-spacing: 0.16em;
+  text-indent: 0.16em;
+  text-shadow: 0 6px 26px rgba(0, 0, 0, 0.5);
+}
+.film-title span {
+  font-size: clamp(20px, 4vh, 38px);
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: #ffb26b;
+}
+.film-title.is-on { animation: film-title 1.35s ease both; }
+@keyframes film-title {
+  0%, 72% { opacity: 1; }
+  100% { opacity: 0; }
+}
+.film-caption {
+  --tone: #ff7a1a;
+  position: absolute;
+  left: max(26px, env(safe-area-inset-left));
+  bottom: calc(9vh + 20px);
+  display: flex;
+  align-items: stretch;
+  overflow: hidden;
+  border-radius: 12px;
+  background: rgba(9, 13, 24, 0.82);
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.35);
+  opacity: 0;
+}
+.film-caption[data-tone="save"] { --tone: #7b5cff; }
+.film-count {
+  display: grid;
+  place-items: center;
+  padding: 0 16px;
+  background: var(--tone);
+  font-size: 20px;
+  font-weight: 900;
+}
+.film-caption > div {
+  display: grid;
+  grid-template-columns: auto auto;
+  align-items: baseline;
+  column-gap: 12px;
+  row-gap: 2px;
+  padding: 9px 20px 10px 16px;
+}
+.film-caption strong { font-size: 22px; font-weight: 900; letter-spacing: 0.06em; }
+.film-caption small { order: 1; font-size: 13px; font-weight: 700; color: rgba(255, 255, 255, 0.72); }
+.film-caption small:empty { display: none; }
+.film-caption span { order: 2; grid-column: 1 / -1; font-size: 14px; color: rgba(255, 255, 255, 0.86); }
+.film-caption.is-on { animation: film-caption 0.5s 0.25s cubic-bezier(0.2, 0.9, 0.25, 1) both; }
+.film-title.is-on ~ .film-caption.is-on { animation-delay: 0.25s; }
+@keyframes film-caption {
+  0% { opacity: 0; transform: translateX(-28px); }
+  100% { opacity: 1; transform: none; }
+}
+.film-wipe { position: absolute; inset: 0; overflow: hidden; }
+.film-wipe i {
+  position: absolute;
+  inset: -2% -18%;
+  transform: translateX(-130%) skewX(-14deg);
+}
+.film-wipe i:nth-child(1) { background: #26314f; }
+.film-wipe i:nth-child(2) { background: #fff3e2; }
+.film-wipe i:nth-child(3) { background: #ff7a1a; }
+.film-wipe.is-on i { animation: film-wipe 0.62s cubic-bezier(0.6, 0.05, 0.4, 0.95) both; }
+.film-wipe.is-on i:nth-child(2) { animation-duration: 0.56s; animation-delay: 0.03s; }
+.film-wipe.is-on i:nth-child(3) { animation-duration: 0.5s; animation-delay: 0.06s; }
+@keyframes film-wipe {
+  0% { transform: translateX(-130%) skewX(-14deg); }
+  42%, 58% { transform: translateX(0) skewX(-14deg); }
+  100% { transform: translateX(130%) skewX(-14deg); }
+}
 /* Both replay buttons are one family with the red REPLAY badge: an icon tile,
    a heavy label and a raised key cap. */
 .replay-button {
@@ -3414,7 +3509,11 @@ button {
   .replay-button svg,
   .replay-again .is-turning { transition: none; }
   .replay-again:hover .is-turning { transform: none; }
+  .film-wipe { display: none; }
+  .film-caption.is-on { animation-duration: 0.01s; }
 }
+.stage[data-replay="playing"] .bottom-controls,
+.stage[data-replay="playing"] .penalty-scoreboard,
 .stage[data-replay="playing"] .utility-button,
 .stage[data-replay="playing"] .sound-status,
 .stage[data-replay="playing"] .game-hud,
@@ -3427,9 +3526,6 @@ button {
 .stage[data-replay="playing"] .penalty-round-break {
   opacity: 0 !important;
   pointer-events: none !important;
-}
-.stage[data-replay="playing"] .penalty-scoreboard {
-  top: calc(9vh + 14px);
 }
 .stage[data-player-kick="aim"] .penalty-announcement,
 .stage[data-player-kick="runup"] .penalty-announcement,

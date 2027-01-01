@@ -6,6 +6,7 @@ import { CAST } from "./athlete-cast.js";
 import { keeperReady, poseGloveKeeper, poseKeeperSave, poseKicker } from "../game/athlete-motion.js";
 import { bakeReplayKeeper } from "../game/replay-dive.js";
 import { AI_KEEPER_HEIGHT } from "../physics/avatar-keeper-body.js";
+import { buildFilm, describeKick, pickHighlights } from "../game/highlights.js";
 import { AIM, GOAL_LINE_Z, KEEPER_Z, SPOT, aimArrow } from "../game/penalty-kick.js";
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -33,6 +34,11 @@ function keeperDiveEnd(rec) {
   const dive = rec.role === "keeper" ? rec.gloveKeeper?.dive : rec.live.keeper.plan;
   if (!dive) return null;
   return dive.t0 + dive.landT + (rec.role === "keeper" ? 0 : rec.live.keeper.offset);
+}
+
+// When he is worth a close-up again.
+function keeperUp(rec) {
+  return Math.max(rec.outcomeTime + 1.0, (keeperDiveEnd(rec) ?? rec.outcomeTime) + 0.75);
 }
 
 export function buildReplayShots(rec, full = false) {
@@ -90,7 +96,7 @@ export function buildReplayShots(rec, full = false) {
   // taker who scored or missed. Played on past the end of the recording.
   const hero = rec.outcome === "save" ? "keeper" : "kicker";
   if (rec.live?.plan && (hero === "kicker" || rec.role === "keeper" || rec.live.keeper?.plan)) {
-    const up = hero === "keeper" ? Math.max(outcome + 1.0, (keeperDiveEnd(rec) ?? outcome) + 0.75) : Math.max(outcome + 0.3, contact + 0.75);
+    const up = hero === "keeper" ? keeperUp(rec) : Math.max(outcome + 0.3, contact + 0.75);
     shots.push({ name: "特写", from: up, to: up + 2.1, speed: 0.9, camera: "portrait", hero, side });
   }
   let total = 0;
@@ -368,6 +374,10 @@ export function createMatchActors(scene, { lean = false } = {}) {
   let recording = null;
   let lastReplay = null;
   let playback = null;
+  // Every kick of the match, kept from just before the strike for the film at the end.
+  const KEPT_BEFORE = 1;
+  const KEPT_KICKS = 40;
+  let kept = [];
   const tmpQuat = new THREE.Quaternion();
 
   // What the men were doing, so a replay can carry on where the tape ends.
@@ -381,6 +391,8 @@ export function createMatchActors(scene, { lean = false } = {}) {
     if (!recording) return;
     if (Number.isFinite(info.contactTime)) recording.contactTime = info.contactTime;
     if (live) recording.live = live;
+    if (info.meta) recording.meta = info.meta;
+    recording.look ||= currentLooks.get(recording.role === "keeper" ? awayShooter : homeShooter);
     const last = recording.frames[recording.frames.length - 1];
     if (last && kickTime <= last.t + 1e-4) return;
     const frame = {
@@ -447,6 +459,8 @@ export function createMatchActors(scene, { lean = false } = {}) {
       );
     }
     lastReplay = recording;
+    kept.push({ ...recording, frames: recording.frames.filter((f) => f.t >= recording.contactTime - KEPT_BEFORE) });
+    if (kept.length > KEPT_KICKS) kept.shift();
     recording = null;
   }
 
@@ -455,20 +469,55 @@ export function createMatchActors(scene, { lean = false } = {}) {
   }
 
   // ---- replay playback ---------------------------------------------------------
+  function play(rec, shots, total, film = null) {
+    playback = { shots, total, film, elapsed: 0, shotIndex: -1, sounded: new Set(), looks: playback?.looks || [awayShooter, homeShooter].map((a) => [a, currentLooks.get(a)]) };
+    arrowGroup.visible = false;
+    bringOn(rec);
+  }
+
+  // The two men of a kick, the taker dressed as he was then.
+  function bringOn(rec) {
+    playback.rec = rec;
+    const taker = rec.role === "keeper" ? awayShooter : homeShooter;
+    for (const a of [awayShooter, homeShooter, aiKeeper, userKeeper]) a.root.visible = false;
+    taker.root.visible = true;
+    (rec.role === "keeper" ? userKeeper : aiKeeper).root.visible = true;
+    if (rec.look && currentLooks.get(taker) !== rec.look) applyLook(taker, rec.look);
+  }
+
+  function endPlayback() {
+    for (const [athlete, look] of playback?.looks || []) if (currentLooks.get(athlete) !== look) applyLook(athlete, look);
+    playback = null;
+  }
+
+  // ---- the film of the match ---------------------------------------------------
+  // `won`: the last kick settled the match for the player.
+  function getFilm(won) {
+    if (recording && recording.outcomeTime != null) finishRecording();
+    const last = kept[kept.length - 1];
+    if (last) last.decisive = Boolean(won);
+    const kicks = pickHighlights(kept);
+    return { kicks, hasLast: kicks.includes(last) };
+  }
+  function startFilm(won) {
+    const { kicks } = getFilm(won);
+    if (!kicks.length) return null;
+    const { shots, total } = buildFilm(kicks, keeperUp);
+    const clips = kicks.map(describeKick);
+    play(kicks[0], shots, total, clips);
+    return { total, film: clips };
+  }
+
   function startReplay(full = false) {
     if (recording && recording.outcomeTime != null) finishRecording();
     if (!lastReplay) return null;
     const { shots, total } = buildReplayShots(lastReplay, full);
-    playback = { rec: lastReplay, shots, total, elapsed: 0, full, shotIndex: -1 };
-    for (const a of [awayShooter, homeShooter, aiKeeper, userKeeper]) a.root.visible = false;
-    (lastReplay.role === "keeper" ? awayShooter : homeShooter).root.visible = true;
-    (lastReplay.role === "keeper" ? userKeeper : aiKeeper).root.visible = true;
-    arrowGroup.visible = false;
+    play(lastReplay, shots, total);
     return { total, shots: shots.map((s) => s.name), role: lastReplay.role, outcome: lastReplay.outcome, held: Boolean(lastReplay.keeperTouch?.held) };
   }
 
   function stopReplay() {
-    playback = null;
+    endPlayback();
   }
 
   function sampleFrames(frames, t) {
@@ -500,23 +549,28 @@ export function createMatchActors(scene, { lean = false } = {}) {
     if (!playback) return null;
     if (!playback.hold) playback.elapsed += dt;
     if (playback.elapsed >= playback.total) {
-      playback = null;
+      endPlayback();
       return { done: true };
     }
-    const { shots, rec } = playback;
+    const { shots } = playback;
     let index = shots.findIndex((s) => playback.elapsed < s.start + s.duration);
     if (index < 0) index = shots.length - 1;
     const shot = shots[index];
     const cut = index !== playback.shotIndex;
+    const newClip = playback.film && shot.clip !== shots[playback.shotIndex]?.clip;
     playback.shotIndex = index;
+    if (shot.rec && shot.rec !== playback.rec) bringOn(shot.rec);
+    const { rec } = playback;
     const local = playback.elapsed - shot.start;
     const t = shot.from + local * shot.speed;
-    // Sound cues re-fire for every angle, as broadcast replays do.
-    const events = [];
+    // Sound cues re-fire for every angle, as broadcast replays do; the film is
+    // too quick for that and sounds each of them once.
+    let events = [];
     const prevT = cut ? shot.from - 1e-3 : playback.prevT ?? t;
     if (prevT < rec.contactTime && t >= rec.contactTime) events.push("kick");
     if (rec.outcomeTime != null && prevT < rec.outcomeTime && t >= rec.outcomeTime) events.push(rec.outcome || "goal");
     playback.prevT = t;
+    if (playback.film) events = events.filter((cue) => !playback.sounded.has(shot.clip + cue) && playback.sounded.add(shot.clip + cue));
     const [a, b, u] = sampleFrames(rec.frames, t);
     const kicker = rec.role === "keeper" ? awayShooter : homeShooter;
     // Past the last recorded frame both men play on from their plans.
@@ -585,6 +639,22 @@ export function createMatchActors(scene, { lean = false } = {}) {
       camTarget.set(lerp(lerp(keeperPos.x, ball.x, 0.35) * 0.85, after, held), lerp(1.0, 0.8 + 0.2 * beaten, held), KEEPER_Z - 0.3);
       camera.fov = 24 + beaten * clamp((Math.abs(keeperPos.x - ball.x) - 2.4) * 3, 0, 10);
       lens = { focus: 10.5, range: 9, radius: 8 };
+    } else if (shot.camera === "chase") {
+      // Riding along just behind the ball and outside its bend, up to the goalmouth.
+      const [p, q] = [sampleFrames(rec.frames, t - 0.12), sampleFrames(rec.frames, t)].map(([m, n, v]) => ({ x: lerp(m.ball.x, n.ball.x, v), z: lerp(m.ball.z, n.ball.z, v) }));
+      const along = Math.hypot(q.x - p.x, q.z - p.z);
+      const aim = along > 0.3 && ball.z < GOAL_LINE_Z - 0.4 ? { x: (q.x - p.x) / along, z: (q.z - p.z) / along } : null;
+      if (cut || !shot.way) shot.way = aim || { x: 0, z: 1 };
+      else if (aim) {
+        const turn = 1 - Math.exp(-7 * Math.max(dt, 1 / 120));
+        shot.way.x += (aim.x - shot.way.x) * turn;
+        shot.way.z += (aim.z - shot.way.z) * turn;
+      }
+      const z = Math.min(ball.z - shot.way.z * 2.5, KEEPER_Z - 3.1);
+      camPos.set(ball.x - shot.way.x * 2.5 - shot.side * 0.55, 0.62 + 0.45 * ball.y, z);
+      camTarget.set(ball.x + shot.way.x * 1.5, 0.35 + ball.y * 0.75, Math.max(ball.z, z + 2) + 1.5);
+      camera.fov = 46;
+      lens = { focus: 9, range: 14, radius: 6 };
     } else if (shot.camera === "portrait") {
       // Close, low and on a long lens, drifting in; the ground melts behind him.
       const isKeeper = shot.hero === "keeper";
@@ -615,6 +685,7 @@ export function createMatchActors(scene, { lean = false } = {}) {
     camera.updateProjectionMatrix();
     return {
       done: false,
+      role: rec.role,
       cut,
       shotName: shot.name,
       shotIndex: index,
@@ -624,6 +695,10 @@ export function createMatchActors(scene, { lean = false } = {}) {
       ball: { position: ball, quaternion: tmpQuat },
       net: b.net,
       slowMotion: shot.speed < 0.95,
+      film: Boolean(playback.film),
+      clip: shot.clip ?? 0,
+      newClip: Boolean(newClip),
+      clipLeft: playback.film ? shots.reduce((end, s) => (s.clip === shot.clip ? s.start + s.duration : end), 0) - playback.elapsed : Infinity,
       events,
     };
   }
@@ -688,11 +763,16 @@ export function createMatchActors(scene, { lean = false } = {}) {
     stopReplay,
     updateReplay,
     seekReplay,
+    startFilm,
+    getFilm,
+    forgetKicks() {
+      kept = [];
+    },
     getReplayInfo: () => (playback ? {
       total: playback.total,
       touch: playback.rec.keeperTouch?.t ?? null,
       contact: playback.rec.contactTime,
-      shots: playback.shots.map((s) => ({ name: s.name, start: s.start, duration: s.duration, from: s.from, speed: s.speed })),
+      shots: playback.shots.map((s) => ({ name: s.name, camera: s.camera, clip: s.clip, start: s.start, duration: s.duration, from: s.from, speed: s.speed })),
     } : null),
     hasReplay: () => Boolean(lastReplay || (recording && recording.outcomeTime != null)),
     isReplaying: () => Boolean(playback),

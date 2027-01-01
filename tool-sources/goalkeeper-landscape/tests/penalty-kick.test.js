@@ -36,6 +36,18 @@ describe("player strike", () => {
     expect(high.y).toBeGreaterThan(2);
   });
 
+  it("lets a ball set off far wide of the post and curl back in beside it", () => {
+    const wide = aimToIntent({ yaw: 1, loft: 0.3 });
+    expect(wide.x).toBeGreaterThan(GOAL_HALF_WIDTH + 4.5);
+    const back = aimToIntent({ yaw: 1, loft: 0.3, curl: -1 });
+    expect(back.yaw).toBe(wide.yaw);
+    expect(back.x).toBeGreaterThan(2.8);
+    expect(back.x).toBeLessThan(GOAL_HALF_WIDTH - 0.2);
+    // The goal itself still has more than half of the stick to aim with.
+    expect(aimToIntent({ yaw: 0.6, loft: 0.3 }).x).toBeLessThan(GOAL_HALF_WIDTH);
+    for (let y = -1; y < 1; y += 0.05) expect(aimToIntent({ yaw: y + 0.05, loft: 0 }).x).toBeGreaterThan(aimToIntent({ yaw: y, loft: 0 }).x);
+  });
+
   it("adds error on every strike, more with overhit power and less with good timing", () => {
     const aim = { yaw: 0.55, loft: 0.3 };
     const sweet = spread(aim, 0.7, null);
@@ -147,8 +159,8 @@ describe("AI keeper and AI taker", () => {
         const drag = 0.035;
         const pathX = (t) => strike.velocity.x * (-Math.expm1(-drag * t) / drag) + 0.5 * strike.curveForce.x * t * t;
         expect(pathX(strike.flightTime)).toBeCloseTo(target.x, 1);
-        // Pushed the way he bent it, about a goal post's distance at full curl.
-        expect(target.x - straight.target.x).toBeCloseTo(3 * curl, 0);
+        // Pushed the way he bent it.
+        expect(Math.abs(target.x - straight.target.x - 4 * AIM.bow * curl)).toBeLessThan(0.3);
         // The ball leaves the way the arrow does...
         const { start, bend, end } = aimArrow({ yaw: 0.2, loft: 0.4, curl });
         const launch = strike.velocity.x / strike.velocity.z;

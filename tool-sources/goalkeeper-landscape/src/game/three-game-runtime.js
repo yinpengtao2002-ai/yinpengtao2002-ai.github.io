@@ -734,6 +734,8 @@ export async function createThreeGameRuntime(options) {
   var autoReplayed = new Set();
   var kickSerial = 0;
   var endReplay = null;
+  var filmShown = false;
+  var filmClips = null;
   var penaltyAnnouncement = "";
   var penaltyRoundBreak = null;
   var penaltyRoundBreakTimer = 0;
@@ -818,6 +820,9 @@ export async function createThreeGameRuntime(options) {
       replay = { active: false, auto: false, after: null };
       replayOverlay.hide();
     }
+    scene.forgetKicks?.();
+    filmShown = false;
+    filmClips = null;
     autoReplayed = new Set();
     endReplay = null;
     keeperKickOutcome = null;
@@ -979,6 +984,20 @@ export async function createThreeGameRuntime(options) {
     playerKick=null;
   }
 
+  // What the film of the match says about this kick.
+  function getKickCaption() {
+    if (state.mode === "shooting") return "第 " + String(countTrainingKicks(state.training).taken + 1) + " 脚";
+    if (state.mode !== "penalty") return "";
+    return (state.shootout?.suddenDeath ? "骤死第 " : "第 ") + String(state.shootout?.round || 1) + " 轮";
+  }
+
+  // Pace, and how many metres it swings out of the straight line.
+  function describeBall(plan) {
+    if (!plan?.velocity) return {};
+    var flight = (plan.target.z - plan.origin.z) / Math.max(1, plan.velocity.z);
+    return { speed: Math.hypot(plan.velocity.x, plan.velocity.y, plan.velocity.z), bow: ((plan.curveForce?.x || 0) * flight * flight) / 8 };
+  }
+
   // A curled ball is struck along the aimed line, not at where it ends up.
   function curlLead(aim) {
     return 4 * AIM.bow * (aim.curl || 0);
@@ -1080,6 +1099,7 @@ export async function createThreeGameRuntime(options) {
     var kick = playerKick;
     var result = playerStrike(kick.aim, kick.power, kick.timingOffset, Math.random);
     kick.strike = result;
+    kick.meta = { when: getKickCaption(), speed: result.speed, curl: result.curl };
     var keeperPose = physics.getPenaltyPose();
     var dive = chooseAiDive(result, selectedDifficulty, Math.random);
     kick.dive = dive;
@@ -1205,7 +1225,8 @@ export async function createThreeGameRuntime(options) {
         var key = kick.key;
         if (!autoReplayed.has(key)) {
           autoReplayed.add(key);
-          startReplay(false, true, null);
+          if (state.ended) startClosingReplays();
+          else startReplay(false, true, null);
         }
       }
       return;
@@ -1268,6 +1289,36 @@ export async function createThreeGameRuntime(options) {
     lifecycle?.invalidate();
   }
 
+  // ---- the film of the match -------------------------------------------------
+  function hasWon() {
+    return state.mode === "penalty" && (state.shootout?.teamGoals || 0) > (state.shootout?.opponentGoals || 0);
+  }
+  function hasFilm() {
+    // (Asking closes the recording, so not while the last kick is still being taped.)
+    if (!state.ended || endReplayPending()) return false;
+    filmClips ??= scene.getFilm?.(hasWon()).clips || 0;
+    return filmClips > 0;
+  }
+  function startFilm() {
+    var info = hasFilm() ? scene.startFilm(hasWon()) : null;
+    if (!info) return false;
+    filmShown = true;
+    replay = { active: true, auto: false, after: null, film: true };
+    input.cancelGesture();
+    shotControls.setPhase("hidden");
+    replayOverlay.setAgainVisible(false);
+    replayOverlay.show({ ...info, score: state.mode === "penalty" ? String(state.shootout?.teamGoals || 0) + " : " + String(state.shootout?.opponentGoals || 0) : "" });
+    lifecycle?.invalidate();
+    return true;
+  }
+  // The last kick of a shoot-out: its replay and then the film, or the film
+  // alone if that kick closes it anyway.
+  function startClosingReplays() {
+    if (filmShown) return false;
+    if (scene.getFilm?.(hasWon()).hasLast) return startFilm();
+    return startReplay(false, true, startFilm);
+  }
+
   function canWatchReplay() {
     if (replay.active || !scene.hasReplay?.()) return false;
     if (state.ended) return true;
@@ -1282,7 +1333,7 @@ export async function createThreeGameRuntime(options) {
   replayOverlay.onAgain(() => {
     if (!canWatchReplay()) return;
     audio.prime?.();
-    startReplay(true, false, null);
+    if (!startFilm()) startReplay(true, false, null);
   });
 
   function handleBallOutcome(ball) {
@@ -1293,6 +1344,7 @@ export async function createThreeGameRuntime(options) {
     if (!["goal", "saved", "missed"].includes(ball.outcome)) return;
     var kickClockNow = getKeeperKickTime();
     keeperKickOutcome = {
+      meta: { when: getKickCaption(), ...describeBall(director.currentShot?.ballPlan) },
       result: ball.outcome === "goal" ? "goal" : "miss",
       time: kickClockNow,
       record: ball.outcome === "goal" ? "goal" : ball.outcome === "saved" ? "save" : "miss",
@@ -1380,7 +1432,7 @@ export async function createThreeGameRuntime(options) {
       playBoardContactAudio();
       if (endReplay.timer >= 1.35) {
         endReplay.started = true;
-        startReplay(false, true, null);
+        startClosingReplays();
       }
       return;
     }
@@ -1478,6 +1530,7 @@ export async function createThreeGameRuntime(options) {
           outcome: playerKick.kickOutcome,
         },
         outcome: playerKick.recordOutcome || null,
+        meta: playerKick.meta || null,
         aiKeeper: physics.getPenaltyPose(),
         aim: aimVisible
           ? { yaw: playerKick.aim.yaw, loft: playerKick.aim.loft, curl: playerKick.aim.curl, power: playerKick.power, phase: playerKick.phase }
@@ -1497,6 +1550,7 @@ export async function createThreeGameRuntime(options) {
         outcome: sameShot ? keeperKickOutcome : null,
       },
       outcome: sameShot ? keeperKickOutcome.record : null,
+      meta: sameShot ? keeperKickOutcome.meta : null,
     };
   }
 
@@ -1597,7 +1651,7 @@ export async function createThreeGameRuntime(options) {
       }
       return;
     }
-    replayOverlay.setAgainVisible(canWatchReplay());
+    replayOverlay.setAgainVisible(canWatchReplay(), hasFilm());
     render((state.running && !state.paused && !state.ended) || finalDiveInMotion() || endReplayPending() ? dt : 0);
   }
 
@@ -1821,6 +1875,9 @@ export async function createThreeGameRuntime(options) {
     },
     forceFrame() {
       forcePlan(createDebugFramePlan(), { x: 0, y: 3, z: 3.15 });
+    },
+    debugFilm() {
+      return startFilm();
     },
     debugReplay(full = false) {
       return startReplay(full, false, null);

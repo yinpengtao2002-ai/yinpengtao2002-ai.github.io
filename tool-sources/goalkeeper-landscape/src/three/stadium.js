@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { createCrowd, SEAT_PITCH } from "./crowd.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { BOARDS, BOARD_DEPTH, BOARD_HEIGHT } from "../config/boards.js";
 
@@ -195,262 +196,6 @@ float pitchLines(vec2 p){
 }
 
 // ---------------------------------------------------------------------------
-// Crowd
-
-function crowdAtlas() {
-  // 16 figure variants, 128x256 each. Channels carry masks with soft shading
-  // baked in: R = clothing, G = skin, B = hair/dark accessories, and R+B
-  // together = scarf in the team's second colour.
-  return canvasTex(2048, 256, (ctx, w, h) => {
-    const random = rand(11);
-    ctx.clearRect(0, 0, w, h);
-    const shade = (ch, v) => (ch === "r" ? `rgb(${v},0,0)` : ch === "g" ? `rgb(0,${v},0)` : ch === "b" ? `rgb(0,0,${v})` : `rgb(${v},0,${v})`);
-    for (let i = 0; i < 16; i++) {
-      const ox = i * 128 + 64;
-      const kid = i === 13 || i === 7;
-      const k = kid ? 0.82 : 1;
-      const top = kid ? 40 : 0;
-      const shoulders = (34 + random() * 14) * k;
-      const headR = (16 + random() * 4) * k;
-      const lean = (random() - 0.5) * 12;
-      const hx = ox + lean * 0.35;
-      const neckY = top + 92;
-      const mode = [0, 3, 2, 0, 3, 0, 1, 3, 0, 2, 3, 0, 3, 2, 0, 3][i]; // 0 seated-ish, 1 scarf up, 2 clapping, 3 arms down
-      // Torso with a soft vertical light gradient (lit from the roof lights).
-      const torso = ctx.createLinearGradient(0, neckY, 0, h);
-      torso.addColorStop(0, shade("r", 255));
-      torso.addColorStop(1, shade("r", 150));
-      ctx.fillStyle = torso;
-      ctx.beginPath();
-      ctx.moveTo(ox - shoulders, h);
-      ctx.lineTo(ox - shoulders + 3, neckY + 30);
-      ctx.quadraticCurveTo(ox - shoulders + 6, neckY + 10, ox - 12, neckY + 6);
-      ctx.lineTo(ox + 12, neckY + 6);
-      ctx.quadraticCurveTo(ox + shoulders - 6, neckY + 10, ox + shoulders - 3, neckY + 30);
-      ctx.lineTo(ox + shoulders, h);
-      ctx.closePath();
-      ctx.fill();
-      // Hood / collar shadow.
-      if (random() < 0.35) {
-        ctx.fillStyle = shade("r", 120);
-        ctx.beginPath();
-        ctx.ellipse(ox, neckY + 10, 20 * k, 9, 0, 0, Math.PI * 2);
-        ctx.fill();
-      }
-      ctx.lineCap = "round";
-      ctx.lineWidth = 14 * k;
-      const shoulderY = neckY + 24;
-      if (mode === 1) {
-        // Scarf held up over the head, stretched between both hands.
-        const y = top + 30 + random() * 10;
-        for (const sgn of [-1, 1]) {
-          ctx.strokeStyle = shade("r", 220);
-          ctx.beginPath();
-          ctx.moveTo(ox + sgn * (shoulders - 6), shoulderY);
-          ctx.lineTo(ox + sgn * (shoulders + 2), y + 8);
-          ctx.stroke();
-        }
-        ctx.fillStyle = shade("rb", 235);
-        ctx.fillRect(ox - shoulders - 4, y - 4, (shoulders + 4) * 2, 13);
-        ctx.fillStyle = shade("r", 230);
-        for (let s = -shoulders; s < shoulders; s += 14) ctx.fillRect(ox + s, y - 4, 6, 13);
-        for (const sgn of [-1, 1]) {
-          ctx.fillStyle = shade("g", 225);
-          ctx.beginPath();
-          ctx.arc(ox + sgn * (shoulders + 2), y + 3, 6.5 * k, 0, Math.PI * 2);
-          ctx.fill();
-        }
-      } else if (mode === 2) {
-        // Clapping: forearms up in front of the chest.
-        for (const sgn of [-1, 1]) {
-          ctx.strokeStyle = shade("r", 200);
-          ctx.beginPath();
-          ctx.moveTo(ox + sgn * (shoulders - 6), shoulderY);
-          ctx.lineTo(ox + sgn * (shoulders - 2), shoulderY + 44);
-          ctx.lineTo(ox + sgn * 9, shoulderY + 22);
-          ctx.stroke();
-        }
-        ctx.fillStyle = shade("g", 230);
-        ctx.beginPath();
-        ctx.ellipse(ox, shoulderY + 20, 11 * k, 8 * k, 0, 0, Math.PI * 2);
-        ctx.fill();
-      } else {
-        for (const sgn of [-1, 1]) {
-          ctx.strokeStyle = shade("r", 185);
-          ctx.beginPath();
-          ctx.moveTo(ox + sgn * (shoulders - 6), shoulderY);
-          ctx.lineTo(ox + sgn * (shoulders + 2), h - 6);
-          ctx.stroke();
-        }
-        if (mode === 0 && random() < 0.5) {
-          // Scarf round the neck.
-          ctx.fillStyle = shade("rb", 230);
-          ctx.fillRect(ox - 18 * k, neckY + 4, 36 * k, 10);
-          ctx.fillRect(ox + 6 * k, neckY + 8, 10 * k, 46);
-        }
-      }
-      // Neck and head with a light from above.
-      ctx.fillStyle = shade("g", 190);
-      ctx.fillRect(ox - 7 * k, neckY - 12, 14 * k, 18);
-      const head = ctx.createRadialGradient(hx - 4, top + 66, 2, hx, top + 74, headR * 1.2);
-      head.addColorStop(0, shade("g", 255));
-      head.addColorStop(1, shade("g", 170));
-      ctx.fillStyle = head;
-      ctx.beginPath();
-      ctx.ellipse(hx, top + 74, headR * 0.86, headR, 0, 0, Math.PI * 2);
-      ctx.fill();
-      // Hair, cap or beanie.
-      const hat = random();
-      ctx.fillStyle = shade("b", 200);
-      ctx.beginPath();
-      if (hat < 0.22) {
-        ctx.ellipse(hx, top + 62, headR * 1.0, headR * 0.62, 0, Math.PI, 0);
-        ctx.fill();
-        ctx.fillRect(hx - headR * 0.4, top + 59, headR * 1.7, 5);
-      } else if (hat < 0.34) {
-        ctx.fillStyle = shade("rb", 210);
-        ctx.ellipse(hx, top + 64, headR * 0.98, headR * 0.82, 0, Math.PI, 0);
-        ctx.fill();
-      } else if (hat < 0.44) {
-        // Bald or very short: skin stays visible.
-      } else {
-        ctx.ellipse(hx, top + 66, headR * 0.92, headR * (0.6 + random() * 0.25), 0, Math.PI, 0);
-        ctx.fill();
-      }
-    }
-  }, { srgb: false });
-}
-
-// Tens of thousands of people fill the bowl, but a camera only ever sees one side
-// of it. They are grouped into sectors so everyone out of view is skipped.
-const CROWD_SECTORS = 24;
-
-function createCrowd(seats) {
-  const random = rand(3);
-  const palette = seats.palette;
-  const c = new THREE.Color();
-  const sectors = Array.from({ length: CROWD_SECTORS }, () => []);
-  const middle = (GOAL_LINE_Z + FAR_LINE_Z) / 2;
-  for (const s of seats) {
-    const r = random();
-    const team = s.team || palette.home;
-    c.set(r < 0.62 ? team[Math.floor(random() * team.length)] : palette.neutral[Math.floor(random() * palette.neutral.length)]);
-    c.offsetHSL(0, 0, (random() - 0.5) * 0.12);
-    const shirt = c.toArray();
-    const scarf = c.set(team[(Math.floor(random() * team.length) + 1) % team.length]).toArray();
-    const person = { seat: s, shirt, scarf, phase: random() * Math.PI * 2, variant: Math.floor(random() * 16), scale: 0.88 + random() * 0.24 };
-    const turn = Math.atan2(s.x, s.z - middle) / (Math.PI * 2) + 0.5;
-    sectors[Math.min(CROWD_SECTORS - 1, Math.floor(turn * CROWD_SECTORS))].push(person);
-  }
-  const geometries = sectors.filter((people) => people.length).map((people) => {
-    const n = people.length * 4;
-    const position = new Float32Array(n * 3), uv = new Float32Array(n * 2);
-    const shirt = new Uint16Array(n * 3), scarf = new Uint16Array(n * 3), extra = new Float32Array(n * 2); // phase, foot height
-    const index = new Uint32Array(people.length * 6);
-    people.forEach((person, i) => {
-      const { seat, scale, phase, variant } = person;
-      for (let k = 0; k < 4; k++) {
-        const v = i * 4 + k, across = (k % 2) - 0.5, up = k < 2 ? 1 : 0;
-        position[v * 3] = seat.x + Math.cos(seat.yaw) * across * 0.64 * scale;
-        position[v * 3 + 1] = seat.y + up * 1.04 * scale;
-        position[v * 3 + 2] = seat.z - Math.sin(seat.yaw) * across * 0.64 * scale;
-        uv[v * 2] = (across + 0.5 + variant) / 16;
-        uv[v * 2 + 1] = up;
-        for (let j = 0; j < 3; j++) {
-          shirt[v * 3 + j] = Math.round(Math.min(1, Math.max(0, person.shirt[j])) * 65535);
-          scarf[v * 3 + j] = Math.round(Math.min(1, Math.max(0, person.scarf[j])) * 65535);
-        }
-        extra[v * 2] = phase;
-        extra[v * 2 + 1] = seat.y;
-      }
-      index.set([0, 2, 1, 2, 3, 1].map((k) => i * 4 + k), i * 6);
-    });
-    const geometry = new THREE.BufferGeometry();
-    geometry.setIndex(new THREE.BufferAttribute(index, 1));
-    geometry.setAttribute("position", new THREE.BufferAttribute(position, 3));
-    geometry.setAttribute("uv", new THREE.BufferAttribute(uv, 2));
-    geometry.setAttribute("aShirt", new THREE.BufferAttribute(shirt, 3, true));
-    geometry.setAttribute("aScarf", new THREE.BufferAttribute(scarf, 3, true));
-    geometry.setAttribute("aExtra", new THREE.BufferAttribute(extra, 2));
-    geometry.computeBoundingSphere();
-    geometry.boundingSphere.radius += 0.5; // room to jump
-    return geometry;
-  });
-  const material = new THREE.ShaderMaterial({
-    uniforms: {
-      uAtlas: { value: crowdAtlas() },
-      uTime: { value: 0 },
-      uExcite: { value: 0 },
-      fogColor: { value: new THREE.Color("#16233f") },
-      fogNear: { value: 40 },
-      fogFar: { value: 230 },
-    },
-    vertexShader: `
-      attribute vec3 aShirt; attribute vec3 aScarf; attribute vec2 aExtra;
-      uniform float uTime; uniform float uExcite;
-      varying vec2 vUv; varying vec3 vShirt; varying vec3 vScarf; varying float vShade; varying float vFogDepth; varying float vSkin; varying float vFar; varying float vTop;
-      void main(){
-        float phase = aExtra.x;
-        vUv = uv;
-        vShirt = aShirt;
-        vScarf = aScarf;
-        vSkin = fract(phase * 3.17);
-        float bob = sin(uTime * (1.6 + fract(phase) * 1.4) + phase) * 0.035 + uExcite * abs(sin(uTime * 6.0 + phase)) * 0.22;
-        vec3 p = position + vec3(0.0, bob, 0.0);
-        // Floodlit front rows, the back rows in the shade of the roof.
-        vShade = (0.55 + 0.45 * fract(phase * 7.3)) * mix(0.62, 0.2, smoothstep(1.0, 24.0, aExtra.y));
-        vTop = uv.y;
-        vec4 mv = modelViewMatrix * vec4(p, 1.0);
-        vFogDepth = -mv.z;
-        vFar = smoothstep(32.0, 105.0, vFogDepth);
-        gl_Position = projectionMatrix * mv;
-      }`,
-    fragmentShader: `
-      uniform sampler2D uAtlas; uniform vec3 fogColor; uniform float fogNear; uniform float fogFar; uniform float uTime; uniform float uExcite;
-      varying vec2 vUv; varying vec3 vShirt; varying vec3 vScarf; varying float vShade; varying float vFogDepth; varying float vSkin; varying float vFar; varying float vTop;
-      void main(){
-        vec4 m = texture2D(uAtlas, vUv);
-        float scarf = min(m.r, m.b);
-        float cloth = max(m.r - scarf, 0.0);
-        float dark = max(m.b - scarf, 0.0);
-        float a = max(max(m.r, m.g), m.b);
-        // Far away the silhouettes fill out so the stand reads as a packed
-        // crowd instead of flickering dots.
-        if (a < mix(0.4, 0.2, vFar)) discard;
-        vec3 skin = mix(vec3(0.93, 0.72, 0.56), vec3(0.36, 0.23, 0.15), vSkin);
-        vec3 hair = mix(vec3(0.07, 0.05, 0.04), vec3(0.3, 0.22, 0.14), step(0.8, fract(vSkin * 5.3)));
-        vec3 col = vShirt * cloth + vScarf * scarf + skin * m.g + hair * dark;
-        col /= max(a, 0.2);
-        col *= a;
-        float luma = dot(col, vec3(0.299, 0.587, 0.114));
-        col = mix(col, mix(vec3(luma), vShirt * 0.75, 0.5), 0.12 + vFar * 0.3);
-        // Whites are the first thing to jump out of a dark stand.
-        col *= mix(1.0, 0.5, smoothstep(0.45, 0.9, luma));
-        // Roof lamps catch heads and shoulders; laps and rows sink into shade.
-        col *= vShade * mix(0.18, 1.25, smoothstep(0.1, 0.78, vTop)) * vec3(0.9, 0.96, 1.14);
-        // Phone and camera flashes around the bowl, more of them on a goal.
-        float tick = floor(uTime * 7.0);
-        float spark = fract(sin(vSkin * 917.3 + tick * 13.17 + vShade * 71.1) * 43758.5453);
-        float flash = step(0.9992 - uExcite * 0.004, spark) * step(0.66, vUv.y) * step(vUv.y, 0.74);
-        col += vec3(1.5, 1.6, 1.9) * flash;
-        float f = smoothstep(fogNear, fogFar, vFogDepth);
-        gl_FragColor = vec4(mix(col, fogColor, f), 1.0);
-        #include <tonemapping_fragment>
-        #include <colorspace_fragment>
-      }`,
-  });
-  const crowd = new THREE.Group();
-  crowd.name = "stadium-crowd";
-  crowd.userData.uniforms = material.uniforms;
-  for (const geometry of geometries) {
-    const mesh = new THREE.Mesh(geometry, material);
-    mesh.name = "stadium-crowd-sector";
-    crowd.add(mesh);
-  }
-  return crowd;
-}
-
-// ---------------------------------------------------------------------------
 // Stands
 
 function seatTexture(colors) {
@@ -466,6 +211,17 @@ function seatTexture(colors) {
     }
     ctx.fillStyle = "#0c111d";
     ctx.fillRect(0, h - 10, w, 10);
+  }, { repeat: true });
+}
+
+function stepTexture() {
+  return canvasTex(64, 64, (ctx, w, h) => {
+    ctx.fillStyle = "#39404e";
+    ctx.fillRect(0, 0, w, h);
+    ctx.fillStyle = "#232833";
+    ctx.fillRect(0, h * 0.5, w, h * 0.5);
+    ctx.fillStyle = "#c9a227";
+    ctx.fillRect(0, h * 0.44, w, 5);
   }, { repeat: true });
 }
 
@@ -501,9 +257,11 @@ export function createDeckGeometry(tier, length) {
   return dropFlatTriangles(new THREE.ExtrudeGeometry(shape, { depth: length, bevelEnabled: false }));
 }
 
+const AISLE_WIDTH = 1.15;
+
 // A straight stand along an edge. `frame` maps (u along, d depth, h height) -> world.
 function buildStand(opts, seats, group, materials) {
-  const { length, tiers, place, yaw, team } = opts;
+  const { length, tiers, place, yaw, side } = opts;
   for (const tier of tiers) {
     const rows = tier.rows;
     const rowDepth = tier.depth / rows;
@@ -527,7 +285,7 @@ function buildStand(opts, seats, group, materials) {
     const mat = seatPlane.material;
     void mat;
     seatPlane.geometry.attributes.uv.array.forEach((_, i, arr) => {
-      if (i % 2 === 0) arr[i] *= length / 4.4;
+      if (i % 2 === 0) arr[i] *= length / (8 * SEAT_PITCH);
       else arr[i] *= rows;
     });
     seatPlane.rotation.x = -Math.PI / 2 + slope;
@@ -535,18 +293,32 @@ function buildStand(opts, seats, group, materials) {
     const seatHolder = new THREE.Group();
     seatHolder.add(seatPlane);
     place(seatHolder);
+    // Gangways: bare steps with a painted edge, as wide as two seats.
+    for (const along of opts.aisles || []) {
+      const steps = new THREE.Mesh(new THREE.PlaneGeometry(AISLE_WIDTH, Math.hypot(tier.depth, tier.rise)), materials.steps);
+      steps.geometry.attributes.uv.array.forEach((_, i, arr) => { if (i % 2) arr[i] *= rows; });
+      steps.rotation.x = -Math.PI / 2 + slope;
+      steps.position.set(along, tier.h0 + tier.rise / 2 + 0.29, -(tier.d0 + tier.depth / 2));
+      const stepHolder = new THREE.Group();
+      stepHolder.add(steps);
+      place(stepHolder);
+    }
     // Crowd positions.
     const random = rand(Math.floor(length * 13 + tier.h0 * 7));
+    const aisles = opts.aisles || [];
     const fill = tier.fill ?? 0.95;
     const local = new THREE.Vector3();
     for (let r = 0; r < rows; r++) {
-      const count = Math.floor(length / 0.52);
+      const count = Math.floor(length / SEAT_PITCH);
       for (let i = 0; i < count; i++) {
         if (random() > fill) continue;
-        local.set(-length / 2 + (i + 0.5 + (random() - 0.5) * 0.2) * (length / count), tier.h0 + r * rise + 0.02, -(tier.d0 + (r + 0.55) * rowDepth));
+        // Every other row sits half a place along, so nobody is hidden behind a head.
+        const along = -length / 2 + (i + 0.5 + (r % 2) * 0.5 + (random() - 0.5) * 0.16) * (length / count);
+        if (Math.abs(along) > length / 2 || aisles.some((a) => Math.abs(along - a) < AISLE_WIDTH / 2 + 0.24)) continue;
+        local.set(along, tier.h0 + r * rise + 0.02, -(tier.d0 + (r + 0.55) * rowDepth));
         holder.updateWorldMatrix(true, false);
         const world = local.clone().applyMatrix4(holder.matrixWorld);
-        seats.push({ x: world.x, y: world.y, z: world.z, yaw, team });
+        seats.push({ x: world.x, y: world.y, z: world.z, yaw, side, near: opts.near && tier === tiers[0] ? r : null });
       }
     }
   }
@@ -635,36 +407,93 @@ function createRibbon(nearFront, farFront) {
   return mesh;
 }
 
-function createStands(group) {
+// The wall in front of the fans behind the goal, hung with what they brought.
+function createFanWall() {
+  const LENGTH = 48, HEIGHT = 1.05;
+  const texture = canvasTex(3072, 72, (ctx, w, h) => {
+    const m = w / LENGTH;
+    ctx.fillStyle = "#141b30";
+    ctx.fillRect(0, 0, w, h);
+    const cloth = (x, width, back, draw) => {
+      ctx.save();
+      ctx.translate(x * m, 4);
+      ctx.beginPath();
+      ctx.rect(0, 0, width * m, h - 10);
+      ctx.clip();
+      ctx.fillStyle = back;
+      ctx.fillRect(0, 0, width * m, h);
+      draw(width * m, h - 10);
+      // Folds where it hangs from its corners.
+      for (let i = 0; i < width * 2; i++) {
+        ctx.fillStyle = i % 2 ? "rgba(0,0,0,0.1)" : "rgba(255,255,255,0.06)";
+        ctx.fillRect((i + 0.3) * m * 0.5, 0, m * 0.17, h);
+      }
+      ctx.restore();
+    };
+    const words = (text, colour) => (bw, bh) => {
+      ctx.fillStyle = colour;
+      ctx.font = `900 ${bh * 0.72}px "Arial Black", "PingFang SC", "Microsoft YaHei", sans-serif`;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(text, bw / 2, bh / 2 + 2, bw * 0.92);
+    };
+    const hoops = (colour) => (bw, bh) => {
+      ctx.fillStyle = colour;
+      for (let y = 0; y < bh; y += bh / 2.5) ctx.fillRect(0, y, bw, bh / 5);
+    };
+    const O = "#ff7a1a", W = "#fff3e2", N = "#26314f", T = "#28c7b7";
+    let x = 0.7;
+    for (const [width, back, draw] of [
+      [3.6, O, hoops(W)], [5, W, words("加油！", O)], [3.2, N, words("10", O)], [5.6, O, words("LUCAS YIN", W)], [3.6, W, hoops(N)], [4.6, T, words("进一个！", W)],
+      [3.4, O, hoops(N)], [5.2, N, words("yinpengtao.cn", W)], [3.2, W, words("7", O)], [4.6, O, words("守住！", W)],
+    ]) {
+      cloth(x, width, back, draw);
+      x += width + 0.48;
+    }
+  });
+  const material = new THREE.MeshLambertMaterial({ map: texture, color: "#b9bdc8" });
+  const wall = new THREE.Mesh(new THREE.PlaneGeometry(LENGTH, HEIGHT), material);
+  wall.rotation.y = Math.PI;
+  wall.position.set(0, 0.95, 17.32);
+  wall.name = "stadium-fan-wall";
+  const rail = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, LENGTH, 6), new THREE.MeshLambertMaterial({ color: "#aab2c2" }));
+  rail.rotation.z = Math.PI / 2;
+  rail.position.set(0, 1.5, 17.32);
+  return [wall, rail];
+}
+
+function createStands(group, renderer, lean) {
   const materials = {
     concrete: new THREE.MeshLambertMaterial({ color: "#070a12" }),
-    seats: new THREE.MeshLambertMaterial({ map: seatTexture(["#0f1d4a", "#0c183e", "#0f1d4a", "#132458"]) }),
+    seats: new THREE.MeshLambertMaterial({ map: seatTexture(["#1a2547", "#16203e", "#1a2547", "#1e2a50"]) }),
+    steps: new THREE.MeshLambertMaterial({ map: stepTexture() }),
     roof: new THREE.MeshLambertMaterial({ color: "#06080f", side: THREE.DoubleSide }),
     truss: new THREE.MeshStandardMaterial({ color: "#c9ced8", roughness: 0.45, metalness: 0.6 }),
     facade: new THREE.MeshLambertMaterial({ color: "#05070d" }),
   };
   materials.seats.map.repeat.set(1, 1);
   const seats = [];
-  seats.palette = {
-    home: ["#1d3f9a", "#2a56c8", "#1a2f6e", "#1d3f9a", "#f2f2f2"],
-    away: ["#c8202b", "#e2333c", "#8f1219", "#c8202b", "#f2f2f2"],
-    neutral: ["#2b2f36", "#3b4250", "#4b5563", "#c9a227", "#1f6f50", "#6b7280", "#5a3b2e", "#1d2a44"],
+  // The colours the two sides play in.
+  const palette = {
+    home: ["#ff7a1a", "#fff3e2", "#f2660a", "#ff8a2e", "#26314f"],
+    away: ["#2b6cff", "#fff3e2", "#1f55d6", "#3f7dff", "#14245e"],
+    neutral: ["#2b2f36", "#3b4250", "#8b95a5", "#ffc83a", "#1f8f78", "#c93a4b", "#7b5cff", "#1d2a44"],
   };
   const tiersMain = [
-    { d0: 0, depth: 14, h0: 0.9, rise: 9.2, rows: 18 },
-    { d0: 17, depth: 13, h0: 13.2, rise: 9.4, rows: 15, fill: 0.9 },
+    { d0: 0, depth: 14, h0: 0.9, rise: 9.2, rows: 14, fill: 0.98 },
+    { d0: 17, depth: 13, h0: 13.2, rise: 9.4, rows: 13, fill: 0.9 },
   ];
   // Behind the near goal (seen in the shooter's view): faces -Z.
   const north = new THREE.Group();
   north.position.set(0, 0, 17.5);
   north.rotation.y = Math.PI;
   group.add(north);
-  buildStand({ length: 86, tiers: tiersMain, yaw: Math.PI, team: seats.palette.home, place: (g) => north.add(g) }, seats, group, materials);
+  buildStand({ length: 86, tiers: tiersMain, yaw: Math.PI, side: 1, near: true, aisles: [-34, -22.5, -11.5, 11.5, 22.5, 34], place: (g) => north.add(g) }, seats, group, materials);
   // Far end (seen in the keeper's view): faces +Z.
   const south = new THREE.Group();
   south.position.set(0, 0, FAR_LINE_Z - 9);
   group.add(south);
-  buildStand({ length: 86, tiers: tiersMain, yaw: 0, team: seats.palette.away, place: (g) => south.add(g) }, seats, group, materials);
+  buildStand({ length: 86, tiers: tiersMain, yaw: 0, side: -1, aisles: [-34, -22.5, -11.5, 0, 11.5, 22.5, 34], place: (g) => south.add(g) }, seats, group, materials);
   // Sides, running exactly between the two end stands' front lines.
   const NEAR_FRONT = 17.5;
   const FAR_FRONT = FAR_LINE_Z - 9;
@@ -676,25 +505,25 @@ function createStands(group) {
     buildStand({
       length: NEAR_FRONT - FAR_FRONT,
       tiers: [
-        { d0: 0, depth: 13, h0: 0.9, rise: 8.6, rows: 16 },
-        { d0: 17, depth: 12, h0: 12.6, rise: 9, rows: 14, fill: 0.9 },
+        { d0: 0, depth: 13, h0: 0.9, rise: 8.6, rows: 13 },
+        { d0: 17, depth: 12, h0: 12.6, rise: 9, rows: 12, fill: 0.9 },
       ],
       yaw: -side * Math.PI / 2,
-      team: side < 0 ? seats.palette.home : seats.palette.away,
+      side: side < 0 ? 1 : -1,
       place: (h) => g.add(h),
     }, seats, group, materials);
   }
   // Curved corner stands close the bowl: fans of short straight sections
   // turning from each end stand into the side stand, with crowd all the way.
   const cornerTiers = [
-    { d0: 0, depth: 13.5, h0: 0.9, rise: 8.9, rows: 17 },
-    { d0: 16.5, depth: 12.5, h0: 12.8, rise: 9.2, rows: 14, fill: 0.9 },
+    { d0: 0, depth: 13.5, h0: 0.9, rise: 8.9, rows: 13 },
+    { d0: 16.5, depth: 12.5, h0: 12.8, rise: 9.2, rows: 12, fill: 0.9 },
   ];
   const fanFront = 0.5;
   const SEGMENTS = 12;
   const corners = [];
   for (const sx of [-1, 1]) {
-    for (const [sz, zFront, team] of [[1, NEAR_FRONT, seats.palette.home], [-1, FAR_FRONT, seats.palette.away]]) {
+    for (const [sz, zFront, team] of [[1, NEAR_FRONT, 1], [-1, FAR_FRONT, -1]]) {
       for (let i = 0; i < SEGMENTS; i++) {
         const phi = ((i + 0.5) / SEGMENTS) * (Math.PI / 2);
         const dPhi = Math.PI / 2 / SEGMENTS;
@@ -709,7 +538,7 @@ function createStands(group) {
             length: radius * dPhi * 1.12,
             tiers: [{ ...tier, d0: tier.d0 + fanFront }],
             yaw,
-            team: sx > 0 === sz > 0 ? seats.palette.away : team,
+            side: sx > 0 === sz > 0 ? -1 : team,
             place: (h) => g.add(h),
           }, seats, group, materials);
         }
@@ -717,11 +546,11 @@ function createStands(group) {
       corners.push({ sx, sz, zFront });
     }
   }
-  group.add(createRibbon(NEAR_FRONT, FAR_FRONT));
+  group.add(createRibbon(NEAR_FRONT, FAR_FRONT), ...createFanWall());
   group.updateMatrixWorld(true);
   // Rebuild crowd positions now that every holder has its final transform.
-  const crowd = createCrowd(seats);
-  group.add(crowd);
+  const crowd = createCrowd(seats, { renderer, palette, middle: (GOAL_LINE_Z + FAR_LINE_Z) / 2, detail: !lean });
+  group.add(crowd.group);
 
   // Roofs with floodlight banks along the front edge.
   const lightGeo = new THREE.BoxGeometry(1.3, 0.35, 0.9);
@@ -1079,7 +908,7 @@ export function createStadium(renderer, scene, { lean = false } = {}) {
   surround.position.set(0, -0.03, (GOAL_LINE_Z + FAR_LINE_Z) / 2);
   surround.receiveShadow = true;
   group.add(surround);
-  const { crowd } = createStands(group);
+  const { crowd } = createStands(group, renderer, lean);
   const ribbon = group.getObjectByName("stadium-led-ribbon");
   mergeStatic(group);
   const boards = createBoards(group);
@@ -1128,7 +957,9 @@ export function createStadium(renderer, scene, { lean = false } = {}) {
   scene.background = null;
 
   let time = 0;
-  let excite = 0;
+  // How loudly each end is celebrating, 1 home and -1 away, and whether a kick is on.
+  let home = 0, away = 0, tense = 0, waiting = 0;
+  const people = crowd.uniforms;
   return {
     group,
     pitch,
@@ -1136,11 +967,26 @@ export function createStadium(renderer, scene, { lean = false } = {}) {
     keyLight: key,
     update(dt) {
       time += dt;
-      excite = Math.max(0, excite - dt * 0.45);
-      crowd.userData.uniforms.uTime.value = time;
-      crowd.userData.uniforms.uExcite.value = Math.min(1, excite);
-      updateBoards(boards, time, Math.min(1, excite));
+      home = Math.max(0, home - dt * 0.28);
+      away = Math.max(0, away - dt * 0.28);
+      tense += (waiting - tense) * (1 - Math.exp(-dt * 2.5));
+      people.uTime.value = time;
+      people.uHome.value = Math.min(1, home);
+      people.uAway.value = Math.min(1, away);
+      people.uTense.value = tense;
+      updateBoards(boards, time, Math.min(1, Math.max(home, away)));
       if (ribbon) ribbon.userData.scroll.offset.x = (time * 0.05) % 1;
+    },
+    /** What the people are looking at, and whether somebody is about to kick it. */
+    watch(ball, kicking) {
+      if (ball) people.uBall.value.set(ball.x, ball.y, ball.z);
+      waiting = kicking ? 1 : 0;
+    },
+    calm() {
+      home = away = 0;
+    },
+    setCrowdDetail(on) {
+      crowd.setDetail(on);
     },
     setShadowSize(size) {
       for (const light of [key, far]) {
@@ -1150,10 +996,13 @@ export function createStadium(renderer, scene, { lean = false } = {}) {
         light.shadow.map = null;
       }
     },
-    cheer(amount = 1) {
-      excite = Math.max(excite, amount);
+    /** One end is happy: `side` 1 for the home fans, -1 for the visitors. */
+    cheer(amount = 1, side = 1) {
+      if (side > 0) home = Math.max(home, amount * 1.25);
+      else away = Math.max(away, amount * 1.25);
     },
     dispose() {
+      crowd.dispose();
       group.traverse((n) => {
         n.geometry?.dispose();
         const mats = Array.isArray(n.material) ? n.material : n.material ? [n.material] : [];
@@ -1161,7 +1010,6 @@ export function createStadium(renderer, scene, { lean = false } = {}) {
           m.map?.dispose();
           m.emissiveMap?.dispose();
           m.normalMap?.dispose();
-          m.uniforms?.uAtlas?.value?.dispose?.();
           m.dispose();
         });
       });
